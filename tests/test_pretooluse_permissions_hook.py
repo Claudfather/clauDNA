@@ -21,6 +21,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import json
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -465,3 +466,78 @@ class TestGhReadGuard:
         assert '"permissionDecision":"deny"' in proc.stdout
         log = (tmp_path / "state" / "sessions" / "decider-silent" / "hooks" / "permissions.log").read_text()
         assert "exit 7" in log
+
+
+MATCH_MAX = 4096  # the hook's MATCH_MAX
+
+
+def run_hook(tmp_path: Path, command: str, allow: list[str], timeout: int = 60) -> subprocess.CompletedProcess:
+    """The hook's whole run on ``command`` under ``allow``, logged for session ``bound`` under tmp_path/state."""
+    claude = tmp_path / ".claude"
+    claude.mkdir(exist_ok=True)
+    (claude / "settings.json").write_text(json.dumps({"permissions": {"allow": allow}}))
+    payload = json.dumps({"session_id": "bound", "tool_name": "Bash", "tool_input": {"command": command}})
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "CLAUDNA_STATE_DIR": str(tmp_path / "state")}
+    return subprocess.run(["bash", str(HOOK)], input=payload, capture_output=True, text=True,
+                          cwd=tmp_path, env=env, timeout=timeout)
+
+
+class TestTheHookBlocksOnFailureAndBoundsItsMatching:
+    """hooks.json refuses the Bash call when this hook fails (onFailure: block), so the hook keeps its own
+    matching short: under allow patterns, a command over MATCH_MAX characters gets the permission prompt
+    at once, unmatched, after the guards have read it. Below bash 4 the matching strips quotes with tr, as
+    the triggers do."""
+
+    def test_hooks_json_refuses_the_call_when_the_permissions_hook_fails(self):
+        groups = json.loads((REPO_ROOT / "plugin-hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]
+        handlers = [h for g in groups if g.get("matcher") == "Bash" for h in g["hooks"]
+                    if h["command"].endswith("/pretooluse-permissions.sh")]
+        assert len(handlers) == 1
+        assert handlers[0].get("onFailure") == "block"
+
+    def test_a_command_at_the_bound_is_matched(self, tmp_path):
+        command = "echo " + "x" * (MATCH_MAX - len("echo "))
+        assert len(command) == MATCH_MAX
+        assert decision(tmp_path, command, ["Bash(echo *)"], timeout=60) == "allow"
+
+    @pytest.mark.parametrize("size", [MATCH_MAX + 1, 128 * 1024], ids=["one-over", "128KiB"])
+    def test_a_command_over_the_bound_gets_the_prompt_at_once(self, tmp_path, size):
+        command = "echo " + "x" * (size - len("echo "))
+        start = time.perf_counter()
+        proc = run_hook(tmp_path, command, ["Bash(echo *)"])
+        assert time.perf_counter() - start < 20
+        assert (proc.returncode, proc.stdout) == (0, "")
+        log = (tmp_path / "state" / "sessions" / "bound" / "hooks" / "permissions.log").read_text()
+        assert f"(over {MATCH_MAX} characters, prompt kept)" in log
+
+    def test_a_bare_grant_still_approves_a_command_over_the_bound(self, tmp_path):
+        assert decision(tmp_path, "echo " + "x" * MATCH_MAX, ["Bash"], timeout=60) == "allow"
+
+    def test_the_guards_still_deny_a_command_over_the_bound(self, tmp_path):
+        command = "gh pr list --json number --jq env.X # " + "x" * MATCH_MAX
+        assert decision(tmp_path, command, ["Bash(gh *)"], timeout=60) == "deny"
+
+    def test_below_bash_4_the_matching_strips_quotes_with_tr_too(self, tmp_path):
+        shim = tmp_path / "shim"
+        shim.mkdir()
+        calls = tmp_path / "tr-calls"
+        (shim / "tr").write_text(
+            f'#!/bin/sh\nprintf "%s\\n" "$1" >> "{calls}"\nPATH=/usr/bin:/bin\nexport PATH\nexec tr "$@"\n'
+        )
+        (shim / "tr").chmod(0o755)
+        command = 'gh pr view 1 --json title --jq ".title" && gh pr view 2 --json body'
+        assert decision(tmp_path, command, ["Bash(gh *)"], {"PATH": f"{shim}:/usr/bin:/bin"}) == "allow"
+        called = calls.read_text().splitlines() if calls.exists() else []
+        major = subprocess.run(["bash", "-c", 'printf %s "${BASH_VERSINFO[0]}"'], capture_output=True,
+                               text=True, env={"PATH": "/usr/bin:/bin"}, timeout=20).stdout
+        # one call for the triggers, then one for each sub-command
+        assert called == (["-d"] * 3 if int(major) < 4 else [])
+
+    def test_a_long_quoted_gh_command_at_the_bound_is_matched_in_seconds(self, tmp_path):
+        head = "gh pr create --title t --body '"
+        room = MATCH_MAX - len(head) - 1
+        command = head + ('a "word" ' * (room // 9 + 1))[:room] + "'"
+        assert len(command) == MATCH_MAX
+        start = time.perf_counter()
+        assert decision(tmp_path, command, ["Bash(gh *)"], timeout=60) == "allow"
+        assert time.perf_counter() - start < 20

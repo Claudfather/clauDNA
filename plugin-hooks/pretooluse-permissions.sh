@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -eo pipefail
+# hooks.json blocks the Bash call when this hook fails (onFailure: block): an exit other than 0,
+# output that does not parse, or a run past the hook's time limit refuses the call.
 
 # PreToolUse permissions hook for Claude Code
 #
@@ -20,7 +22,9 @@ set -eo pipefail
 #     fails, it reads the command with python3 (from the event text when
 #     python3 is absent or cannot read it), runs the gh read-guard and the
 #     git output-flag guard, and approves nothing
-#   - Falls through (no output) for unrecognized or unparseable commands
+#   - Falls through (no output) for unrecognized or unparseable commands, and
+#     for a command over MATCH_MAX (4,096) characters: the allow patterns are
+#     matched against shorter ones only
 #   - Returns "deny" for the gh read-guard shapes (a granted gh read that would
 #     read the environment or reach a host other than github.com), for a git
 #     output flag the decider reads (--output on any verb, or -o on diff, log,
@@ -96,7 +100,7 @@ json_text() {
 
 approve() {
     local reason="${1:-all sub-commands match allow patterns}"
-    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","reason":"%s"}}\n' "$(json_text "$reason")"
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"%s"}}\n' "$(json_text "$reason")"
     log "ALLOW: $COMMAND ($reason)"
     exit 0
 }
@@ -316,6 +320,17 @@ if [[ ${#SPECS[@]} -eq 0 ]]; then
     exit 0
 fi
 
+# ─── A long command → fall through ────────────────────────────────────
+# The matching below reads a command one character at a time, in time that grows with the square of
+# its length, and a run past the hook's time limit refuses the call. So a command over MATCH_MAX
+# characters gets the permission prompt at once, unmatched; the guards above have read it already.
+
+MATCH_MAX=4096
+if (( ${#COMMAND} > MATCH_MAX )); then
+    log "PASS: $COMMAND (over $MATCH_MAX characters, prompt kept)"
+    exit 0
+fi
+
 # ─── Detect unparseable constructs → fall through ─────────────────────
 
 case "$COMMAND" in
@@ -458,8 +473,15 @@ matches_any() {
 # the gh guard also looks through. An echo that mentions gh is not a gh command.
 is_gh_command() {
     local -a w
-    local k=0 x
-    read -ra w <<< "${1//[\"\'\\]/}"
+    local k=0 x s=$1
+    # One tr below bash 4, as for NOQ above. If tr fails, the sub-command is read as a gh one, so the
+    # check after this one still reads it.
+    if (( BASH_VERSINFO[0] < 4 )); then
+        s=$(printf '%s' "$s" | LC_ALL=C tr -d "\"'\\\\") || return 0
+    else
+        s=${s//[\"\'\\]/}
+    fi
+    read -ra w <<< "$s"
     while [[ "${w[k]:-}" == [A-Za-z_]*=* ]]; do k=$((k + 1)); done
     case "${w[k]:-}" in
         gh|*/gh) return 0 ;;

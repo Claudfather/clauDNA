@@ -6,7 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/pretooluse-permissions.sh"
+            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/pretooluse-permissions.sh",
+            "onFailure": "block"
           }
         ]
       }
