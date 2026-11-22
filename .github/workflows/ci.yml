@@ -107,7 +107,7 @@ jobs:
         run: /bin/bash -c 'echo "$BASH_VERSION"; (( BASH_VERSINFO[0] < 4 ))'
 
       - name: Run the hook's tests
-        run: make test-runtime RUNTIME_TESTS="tests/test_gh_guard_limits.py tests/test_pretooluse_permissions_hook.py"
+        run: make test-runtime RUNTIME_TESTS="tests/test_gh_guard_limits.py tests/test_pretooluse_permissions_hook.py tests/test_gh_guard_bash32_strings.py"
 
   claudron-contract:
     # clauDNA's Claudron door and harvest against the real engine, at the

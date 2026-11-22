@@ -27,7 +27,8 @@ does not approve a gh command in which an expansion can form or change an option
 That includes a command substitution inside a ``GH_HOST=`` / ``GH_REPO=`` prefix value:
 ``GH_HOST=$(echo evil.example.com) gh pr list`` is read as the literal text. A ``$'...'`` or
 ``$"..."`` string is quoting, not a value assembled at run time: the decider also reads the
-command with each one written as the value bash gives it (``_dollar_quotes``).
+command with each one written as the value bash 5.2 gives it, and again with each written as the
+value bash 3.2, the /bin/bash of macOS, gives it (``_dollar_quotes``).
 
 It answers for ``git`` too: it denies the git output flags it reads:
 ``--output`` (or a leading part of that name, or ``--output-directory``) on any verb, except one
@@ -395,12 +396,17 @@ class _Unreadable(ValueError):
     """A string whose value the decider does not give the way bash does; ``decide`` denies the command."""
 
 
-def _ansi_c_value(body: str) -> str:
+def _ansi_c_value(body: str, bash32: bool = False) -> str:
     """The value bash gives the body of a ``$'...'`` string: its backslash escapes decoded, an octal
     one to eight bits, and the value cut at a NUL. An escape bash does not decode keeps its backslash.
     A value above 0x7F is read as a character, not as bash's bytes. ``_Unreadable`` for a ``\\c``
     before a backslash pair, a DEL byte or a 0x01 byte: bash 5.2 takes the pair whole, and its reader
-    keeps a DEL or 0x01 byte behind a 0x01 byte of its own, which the ``\\c`` then takes."""
+    keeps a DEL or 0x01 byte behind a 0x01 byte of its own, which the ``\\c`` then takes.
+
+    With ``bash32``, the value bash 3.2 (the /bin/bash of macOS) gives: it keeps ``\\u`` and ``\\U``
+    as typed, gives ``\\c?`` as 0x1F and a final ``\\c`` as a backslash, and takes one backslash after
+    ``\\c``. jq reads a ``\\u`` escape inside its own strings, so one value can hold a jq string where
+    the other holds code."""
     out: list[str] = []
     i, n = 0, len(body)
     while i < n:
@@ -413,14 +419,22 @@ def _ansi_c_value(body: str) -> str:
             out.append(_ANSI_C_SIMPLE[nxt])
             i += 2
             continue
-        if nxt == "c" and i + 2 < n:  # \cX: the control character, and \c? is DEL
+        if bash32 and nxt in "uU":  # bash 3.2 decodes neither: the backslash stays, and the digits are text
+            out.append(body[i : i + 2])
+            i += 2
+            continue
+        if bash32 and nxt == "c" and i + 2 == n:  # bash 3.2 gives a final \c as a backslash
+            out.append("\\")
+            i += 2
+            continue
+        if nxt == "c" and i + 2 < n:  # \cX: the control character; \c? is DEL to bash 5.2 and 0x1F to 3.2
             x = body[i + 2]
-            if x in "\x01\x7f" or body.startswith("\\\\", i + 2):
+            if x in "\x01\x7f" or (not bash32 and body.startswith("\\\\", i + 2)):
                 raise _Unreadable(
                     "the gh read-guard does not read a $'...' string in which \\c comes before a backslash"
                     " pair, a DEL byte or a 0x01 byte"
                 )
-            if x == "?":
+            if x == "?" and not bash32:
                 out.append("\x7f")
             elif x < "\x80":
                 out.append(chr(ord(x.upper()) & 0x1F))
@@ -459,11 +473,12 @@ def _ansi_c_end(command: str, start: int) -> int:
     return n
 
 
-def _dollar_quotes(command: str) -> str:
+def _dollar_quotes(command: str, bash32: bool = False) -> str:
     """The text with each ``$'...'`` string written as the single-quoted value bash gives it, and the
     ``$`` of each ``$"..."`` string dropped: with no message catalog, bash reads that string as the
     double-quoted one. Read in one pass from the left with the quoting carried, as ``_shell_text``
-    reads it, so a ``$'`` inside another string or in a comment stays as it is."""
+    reads it, so a ``$'`` inside another string or in a comment stays as it is. With ``bash32``, each
+    value is the one bash 3.2 gives (``_ansi_c_value``)."""
     out: list[str] = []
     quote = ""  # "", "'" or '"'
     prev = "\n"
@@ -492,7 +507,7 @@ def _dollar_quotes(command: str) -> str:
             prev, i = "$", i + 2
         elif ch == "$" and command.startswith("'", i + 1):
             end = _ansi_c_end(command, i + 2)
-            out.append(shlex.quote(_ansi_c_value(command[i + 2 : end])))
+            out.append(shlex.quote(_ansi_c_value(command[i + 2 : end], bash32)))
             prev, i = "'", end + 1
         elif ch == "$" and command.startswith('"', i + 1):
             out.append('"')
@@ -513,11 +528,12 @@ _MAX_HEREDOCS = 16
 _MAX_HEREDOC_TEXT = 1 << 20
 
 
-def _heredoc_word(command: str, i: int) -> tuple[str, bool] | None:
+def _heredoc_word(command: str, i: int, bash32: bool = False) -> tuple[str, bool] | None:
     """The delimiter bash makes of the word at ``i`` after a here-document operator, and whether any
     part of that word is quoted. bash removes the word's quotes and backslashes, decodes a ``$'...'``
     string in it, drops the ``$`` of a ``$"..."`` one and expands nothing else, so ``<<$X`` ends at a
-    line that reads ``$X``. ``None`` when no word starts at ``i``."""
+    line that reads ``$X``. ``None`` when no word starts at ``i``. With ``bash32``, a ``$'...'``
+    string in the word is decoded as bash 3.2 decodes it."""
     out: list[str] = []
     quoted = False
     start, n = i, len(command)
@@ -548,7 +564,7 @@ def _heredoc_word(command: str, i: int) -> tuple[str, bool] | None:
         elif ch == "$" and command.startswith("'", i + 1):
             quoted = True
             end = _ansi_c_end(command, i + 2)
-            out.append(_ansi_c_value(command[i + 2 : end]))
+            out.append(_ansi_c_value(command[i + 2 : end], bash32))
             i = end + 1
         else:
             out.append(ch)
@@ -576,11 +592,13 @@ def _heredoc_restarts(command: str) -> list[int] | None:
     joins = [(len(ln) - len(ln.rstrip("\\"))) % 2 == 1 for ln in plain]
     delims: dict[tuple[str, bool, bool], int] = {}  # (delimiter, <<-, quoted) -> the first operator's line
     for m in _HEREDOC_OP.finditer(command):
-        word = _heredoc_word(command, m.end())
-        if word is not None:
-            delims.setdefault((word[0], m.group(1) == "-", word[1]), bisect.bisect_right(starts, m.start()) - 1)
-            if len(delims) > _MAX_HEREDOCS:
-                return None
+        # the delimiter as bash 5.2 and as bash 3.2 decode a $'...' string in it: 3.2 keeps \u as typed
+        for bash32 in (False, True):
+            word = _heredoc_word(command, m.end(), bash32)
+            if word is not None:
+                delims.setdefault((word[0], m.group(1) == "-", word[1]), bisect.bisect_right(starts, m.start()) - 1)
+                if len(delims) > _MAX_HEREDOCS:
+                    return None
     found: set[int] = set()
     walk = 64 * len(lines) + 4096  # the joined lines walked, over every delimiter
     for (delim, strip, quoted), first in delims.items():
@@ -653,16 +671,18 @@ def _texts(command: str) -> list[str]:
     """The command's text, then the text with its $'...' and $"..." strings as bash gives them, read
     after it: as it stands, with its continuations joined (bash joins a line that ends in `$\\` to the
     next, so a quote there opens a string), and line by line (an apostrophe in a heredoc body opens
-    no string)."""
+    no string). Each is read with the values bash 5.2 gives those strings, then with the values bash 3.2
+    gives them."""
     joined = _joined(command)
     texts = [command]
-    for raw, text in (
-        (command, _dollar_quotes(command)),
-        (joined, _dollar_quotes(joined)),
-        (joined, "\n".join(_dollar_quotes(line) for line in joined.split("\n"))),
-    ):
-        if text != raw and text not in texts:
-            texts.append(text)
+    for bash32 in (False, True):
+        for raw, text in (
+            (command, _dollar_quotes(command, bash32)),
+            (joined, _dollar_quotes(joined, bash32)),
+            (joined, "\n".join(_dollar_quotes(line, bash32) for line in joined.split("\n"))),
+        ):
+            if text != raw and text not in texts:
+                texts.append(text)
     return texts
 
 
