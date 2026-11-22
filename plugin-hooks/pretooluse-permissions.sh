@@ -210,14 +210,23 @@ eval "$JQ_RESULT"
 # after it has two slashes: HOST/OWNER/REPO names its host like -R does.
 # The shell removes quotes and backslashes before gh runs, so a flag spelled --j"q" or
 # -\q is the flag. The prefilter reads the command without them; the decider gets the
-# real text. Parameter expansions only, no fork.
+# real text. Parameter expansions only, no fork, except for one tr on bash 3.2.
 NL=$'\n'
 NOQ=${COMMAND//\\\\/}      # bash pairs backslashes from the left: an escaped one continues no line
 NOQ=${NOQ//\\"$NL"/}       # bash joins a backslash-newline before it splits words
-# Literal patterns avoid Bash 3.2's slow bracket-class substitution on long commands.
-NOQ=${NOQ//\"/}
-NOQ=${NOQ//\'/}
-NOQ=${NOQ//\\/}
+if (( BASH_VERSINFO[0] < 4 )); then
+    # bash 3.2 (/bin/bash on macOS) takes time that grows at least with the square of the text's
+    # length to strip it with a pattern, bracket or literal, and tr reads the text once. LC_ALL=C:
+    # BSD tr refuses a byte that is not a character in the locale. The dot keeps a trailing newline,
+    # which $( ) drops.
+    NOQ=$(printf '%s.' "$NOQ" | LC_ALL=C tr -d "\"'\\\\")
+    NOQ=${NOQ%.}
+else
+    # Bash 4 and later: three literal patterns, one for each character.
+    NOQ=${NOQ//\"/}
+    NOQ=${NOQ//\'/}
+    NOQ=${NOQ//\\/}
+fi
 
 # Run the guards' decider on the command; $1 names the guard in a refusal. It exits 0 to allow
 # and 10 to deny. errexit-safe: an assignment that inherits exit 10 would end the hook here. The
