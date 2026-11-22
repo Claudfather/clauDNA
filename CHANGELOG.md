@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Correct setup prerequisites, contributor guidance, and historical documentation status.
 - Clarify which historical plan version the Codex workflow audit receipt identifies.
 - Archive the landed package-foundations plans, retaining the separate native acceptance and release queue.
+- **Under allow patterns, the permissions hook gives a command over 4,096 characters the permission prompt at once.** `plugin-hooks/pretooluse-permissions.sh` matches a command against the allow patterns one character at a time, in time that grows with the square of its length. It now matches only a command of 4,096 characters or less; a longer one gets the prompt, unmatched, after the gh read-guard and the git output guard have read it. A bare `Bash` grant still approves it. `tests/test_pretooluse_permissions_hook.py` checks a command of 4,096 characters, one of 4,097 and one of 128 KiB.
+- **CI runs the permissions hook's tests on macOS.** A new job, `permissions hook on macOS`, runs `tests/test_gh_guard_limits.py` and `tests/test_pretooluse_permissions_hook.py` on macos-latest, under the `/bin/bash` (3.2) and the userland of stock macOS, after a step that checks that `/bin/bash` is bash 3.2.
+
+### Fixed
+- **A Bash call is refused when the permissions hook fails.** `plugin-hooks/hooks.json` sets `onFailure` to `block` on the hook (Claude Code 2.1.295 or later), so an exit other than 0, output that does not parse, or a run past the hook's time limit now refuses the call. When the hook cannot run at all, every Bash call is refused until it can. The hook's approval now gives its reason as `permissionDecisionReason`, the field the hooks reference lists, in place of a `reason` key. `tests/test_pretooluse_permissions_hook.py` checks the entry, and `tests/test_pretooluse_permissions_json.py` the key.
+- **Below bash 4, the permissions hook strips quotes with `tr`.** On bash 3.2, the `/bin/bash` of macOS, stripping quotes and backslashes with a pattern, bracket or literal, takes time that grows at least with the square of the text's length. Below bash 4 the hook now uses one `tr -d` for the text its triggers read and one for each sub-command it reads, so a long command reaches the gh read-guard and the git output guard in seconds there. `tests/test_gh_guard_limits.py` and `tests/test_pretooluse_permissions_hook.py` record the `tr` calls under the bash the tests run.
 
 ## [0.36.0] - 2026-12-04
 ### Added
