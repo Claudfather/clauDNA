@@ -35,7 +35,7 @@ Each agent file begins with YAML frontmatter delimited by `---` lines, followed 
 | `memory` | string | Memory scope: `none`, `user`, or `project`. |
 | `tools` | list | List of tool names available to the agent (e.g. `Read`, `Grep`, `Glob`, `Bash`, `Write`, `Edit`). Must be a YAML list of strings. |
 | `background` | boolean | Whether the agent runs in the background. |
-| `isolation` | string | Isolation mode (e.g. `worktree`). |
+| `isolation` | string | Isolation mode (e.g. `worktree`). `worktree` runs the agent in a temporary git worktree, a copy of the repository; with no `isolation` field, the agent works in the caller's own working tree. |
 
 ### Frontmatter example
 
