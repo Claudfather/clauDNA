@@ -2,8 +2,10 @@
 
 The agent makes the bounded edits its caller names in the caller's own
 checkout and runs nothing. Its tools are the five file tools and no others: a
-shell, or any further tool, would let it run what it edits. It declares no
-isolation, so its edits land in the caller's working tree, not in a copy.
+shell, or any further tool, would let it run what it edits. It keeps no
+memory, so each call works from its own brief and nothing read in one
+checkout carries into the next call. It declares no isolation, so its edits
+land in the caller's checkout, not in a copy.
 """
 
 from __future__ import annotations
@@ -34,6 +36,10 @@ def test_its_tools_are_the_five_file_tools_and_no_others():
 
 def test_it_runs_on_sonnet():
     assert _frontmatter().get("model") == "sonnet"
+
+
+def test_it_keeps_no_memory():
+    assert _frontmatter().get("memory") == "none"
 
 
 def test_it_edits_in_place_with_no_isolation():
