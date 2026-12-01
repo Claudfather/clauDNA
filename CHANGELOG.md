@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`checkout-editor`, an agent that applies the bounded edits its caller names in the caller's own checkout.** File tools only (Read, Edit, Write, Grep and Glob), Sonnet, and no worktree isolation; it runs and commits nothing and reports each change for review. The agents' ceiling in `scripts/catalog-budget.json` rises to take its listing, and `AGENT_CONTRACT.md` now says what an absent `isolation` field means.
+
 ### Fixed
 - Match dollar-quote and heredoc guard test observations to the system Bash version, retain the full denial corpus and explicit decoder expectations, and cover the macOS Bash 3.2 runtime floor in CI.
 - Avoid pathological Bash 3.2 quote stripping before the permissions hook's size-limit guard, preserving its command normalization and allow/deny policy.

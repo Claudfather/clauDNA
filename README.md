@@ -62,7 +62,7 @@ For bots, CI runners, and Docker images, drop a `settings.json` with `enabledPlu
 | Directory | Count | Contents |
 |-----------|-------|----------|
 | `skills/` | [Derived by host](documentation/guides/PACKAGE_SUPPORT.md#declared-support) | User-invocable slash commands |
-| `agents/` | 8 | `snowflake-analyst`, `dbt-engineer`, `neon-analyst`, `modal-ops`, `railway-ops`, `vercel-ops`, `code-reviewer`, `spec-reviewer` |
+| `agents/` | 9 | `snowflake-analyst`, `dbt-engineer`, `neon-analyst`, `modal-ops`, `railway-ops`, `vercel-ops`, `code-reviewer`, `spec-reviewer`, `checkout-editor` |
 | `plugin-hooks/` | 6 wired + 1 opt-in | SessionStart briefing (opt-out `CLAUDNA_SESSION_BRIEFING=0`), auto-format on Write/Edit, PreToolUse permission expansion, PreCompact capture gate, macOS notifications, and the session store (boundaries, activity, summaries, draft harvest and local skill telemetry, all on by default; SETUP_GUIDE §3.7). (`statusline.sh` is opt-in — see [SETUP_GUIDE §3.2](./SETUP_GUIDE.md#32-statusline-optional).) Named `plugin-hooks/` to avoid a Claude Code bug that deletes any project-root `hooks/` directory between tool calls. |
 
 Codex receives its manifest-selected skill set and store/startup handlers; role prompts are read-and-dispatch only. Claude Code gets all three component types. Cursor gets `skills/` (minus a few host-/context-restricted skills, #340) and `agents/` only — see [Cursor](#cursor) above. The `plugin-hooks/` name does double duty: besides dodging the Claude Code bug, it keeps the hooks out of `hooks/`, which is where Cursor's folder discovery would otherwise find and wire them.
@@ -208,6 +208,7 @@ Specialized personas invoked by skills or directly:
 "Use modal-ops to check GPU utilization"
 "Use code-reviewer to assess this PR for correctness and test coverage"
 "Use spec-reviewer to verify the implementation matches the plan"
+"Use checkout-editor to rename load_config to read_config in lib/ and report each edit"
 ```
 
 ## Safety
