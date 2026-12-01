@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-11-30
 ### Added
 - **`checkout-editor`, an agent that applies the bounded edits its caller names in the caller's own checkout.** File tools only (Read, Edit, Write, Grep and Glob), Sonnet, and no worktree isolation; it runs and commits nothing and reports each change for review. The agents' ceiling in `scripts/catalog-budget.json` rises to take its listing, and `AGENT_CONTRACT.md` now says what an absent `isolation` field means.
 - Retain selected plan, review, and completion evidence across a scoped handoff. Verify its exact bytes and detect changed tracked review inputs, including staged changes at the same HEAD. Leave unresolved external actions pending readback.
