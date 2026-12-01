@@ -41,14 +41,18 @@ Every check-set target invokes its tool as `python3 -m <tool>` rather than by ba
 
 Release qualification deliberately uses a private HOME and excludes user-site packages. For that maintainer workflow, install the same pinned dependencies in a Python 3.12 virtual environment as described in the [package release guide](documentation/guides/PACKAGE_RELEASE.md). Qualification preflights the selected interpreter; `release.sh` performs that check before changing files or committing a version bump. Ordinary `make check` retains its user-install support.
 
-The unified CI workflow runs the check-set on pull requests (including stacked
-branches) and pushes to `main`. Add validation commands to Makefile targets, not
-standalone validation workflows; all use `requirements-dev.txt`.
-Main pushes set `FULL_VALIDATE=1`, so an empty diff against `origin/main` cannot
-demote skill errors to warnings. PRs retain touched-skill scoping and the
-`full-validate` label override, except that a diff touching `scripts/`,
-`contracts/`, `SKILL_CONTRACT.md` or `AGENT_CONTRACT.md` runs full validation,
-because a changed rule can change the verdict on every skill.
+The primary CI job runs `make check` under Python 3.12 on pull request open,
+synchronize, reopen and label events, and on pushes to `main`. Main pushes set
+`FULL_VALIDATE=1`. PRs ordinarily scope skill errors to touched skills, with full
+validation for overrides, rule inputs and shared skill files. See [SKILL_CONTRACT §5](SKILL_CONTRACT.md#5-validation).
+Separate jobs qualify the package on macOS, test runtime compatibility on Linux
+and macOS, and exercise the pinned and older Claudron releases. Define check
+commands in Makefile targets.
+
+The checked-in `.claude/settings.json` configures contributors working in this
+checkout. Plugin activation and ordinary repository work leave user-managed
+settings alone. The separate legacy cleanup procedure can migrate a legacy
+`statusLine` only with the operator's consent.
 
 ### Cloud Agents
 
@@ -70,17 +74,22 @@ There is no `start` command and no `terminals`, because the repo has no server o
    - `plugin-hooks/` — hook scripts + `hooks.json` wiring
    - `scripts/` — validation and release tooling
 
-3. **Test locally** by loading the plugin from your checkout:
-   ```bash
-   claude --plugin-dir /path/to/clauDNA
-   ```
-   Then invoke the skill you changed (e.g. `/claudna:audit tech-debt`) and verify it works.
+3. **Smoke the affected host** when changing a skill, hook, or host integration.
+   For Claude Code, load the checkout with `claude --plugin-dir /path/to/clauDNA`,
+   then run the affected workflow. Follow the [support guide](documentation/guides/PACKAGE_SUPPORT.md)
+   for Codex and Cursor. Record what the host actually discovered or executed.
 
 4. **Run the full check-set:**
    ```bash
    make check
    ```
-   This is the exact set CI runs — `.github/workflows/ci.yml` executes this same target, so a green `make check` is a green CI run. The check-set is defined once, in the [`Makefile`](./Makefile) (`make -n check` lists it); individual sub-targets (`make lint`, `make test`, `make check-skills`, ...) are available while iterating. Among the checks, `integration-test.py` covers reference-file resolution, tool-name validity, body-structure conventions, and cross-skill uniqueness. CI additionally forwards PR labels; to reproduce a label-gated run: `PR_LABELS=full-validate make check`. When a description changes, check that skills still trigger from plain prompts: `make routing-eval` (paid; needs Claude Code and a login or `ANTHROPIC_API_KEY`), or add the `routing-eval` label to the PR.
+   This is the primary CI check-set, defined in the [Makefile](./Makefile).
+   Run individual targets while iterating. The integration checker reports
+   conventions and reference issues. Reproduce a full-validation PR label with
+   `PR_LABELS=full-validate make check`. For routing changes, run the deterministic
+   floor with `make routing-eval-codex`. The separate paid Claude Code evaluation
+   is available via `make routing-eval` with credentials or the `routing-eval` label
+   on an eligible PR targeting `main` that touches routing inputs.
 
 5. **Update CHANGELOG.md** — add your change under the `[Unreleased]` section following the [Keep a Changelog](https://keepachangelog.com/) format.
 
@@ -95,9 +104,11 @@ Every skill must satisfy [SKILL_CONTRACT.md](./SKILL_CONTRACT.md). The short ver
 - Body is at least 200 characters of markdown
 - No hardcoded paths to `~/.claude/skills/`, `~/.claude/commands/`, or `~/.claude/agents/`
 - `name` is globally unique across the repo
-- **Add it to `.cursor-plugin/plugin.json`'s `skills` list**, unless it's restricted to a host or a context (below) — the list is explicit, not directory-discovered (#340), so a new portable skill that's missing from it fails `make check-manifest` at CI time, not before. If the skill needs Claude Code's own plugin/hook internals, or a clone of this repo, mark it instead of listing it: `hosts: [claude-code]` or `requires-context: repo-clone` in its frontmatter (SKILL_CONTRACT §2.2) — the gate then requires it to be *absent* from the Cursor list.
+- Update the explicit Cursor and Codex manifest lists according to each host's eligibility rules in [SKILL_CONTRACT §2.2](SKILL_CONTRACT.md#22-host-and-context-scoping).
+- Regenerate the support inventory with `python3 scripts/generate_package_support.py` and update routing fixtures when the change affects routing behavior.
 
-Run `make check-skills` to catch contract violations while iterating, `make check-manifest` for the Cursor-list step specifically, and `make check` before pushing.
+Run `make check-skills` for authoring violations, `make check-manifest` for host
+selection, and `make check` before pushing.
 
 ### Modifying Hooks
 
@@ -113,8 +124,8 @@ The directory is named `plugin-hooks/` (not `hooks/`) to work around a Claude Co
 
 Before opening a PR, verify:
 
-- [ ] `make check` passes — the exact check-set CI runs, defined once in the `Makefile`
-- [ ] You tested the affected skill/hook locally with `claude --plugin-dir`
+- [ ] `make check` passes (the primary CI check-set)
+- [ ] You exercised the changed workflow on the affected host where applicable
 
 ### The Claudron contract
 
@@ -126,24 +137,22 @@ clauDNA drives the Claudron engine through its CLI, and mirrors a few parts of i
 
 **Moving to a new Claudron release** is mostly automatic. When Claudron has a newer release, the daily `claudron-release` workflow moves to it on a `claudron/<tag>` branch and runs `make check` and the live suite there. GitHub Actions may not open PRs in this repo (#432), so the workflow then leaves one issue for the release, and a person or the fleet opens the PR from that branch, as the issue says. Later runs stop at that PR, or find the issue again while the branch waits. By hand: install the release, run `python3 scripts/sync_claudron_contract.py --ref <its tag>` (it writes the contract and the pin and re-renders output-guide §3's status table), and commit the result along with whatever the move changes here. `make check` then tells you which mirror has to follow.
 
-CI runs the same `make check` target, so local green means CI green. If CI fails where local passed, your checkout is either behind `origin/main` or missing the pinned toolchain (`make deps`); CI runs Python 3.12.
-
 ## PR Expectations
 
 - **One concern per PR.** A skill fix and an unrelated hook change should be separate PRs.
 - **Descriptive title.** Use conventional commits: `feat:`, `fix:`, `docs:`, `chore:`.
 - **Fill out the PR template.** The checkboxes are there for a reason.
-- **Version bumps.** If your change affects what users get (new skill, changed behavior, hook change), bump `version` in **all three** `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json` and `.codex-plugin/plugin.json`. Marketplace users only receive updates on version bumps, and `make check-manifest` fails if these versions disagree. Bug fixes to docs or tests don't need a bump.
-- **CI must pass.** CI runs `make check` — the same command you run locally, so there are no CI-only surprises. Run it before pushing.
+- **Version bumps.** When cutting a release, change `version` in all three plugin manifests together and regenerate the package support inventory. `make check-manifest` checks that the versions agree. See the [release process](#release-process) for the version bump and the commit a marketplace entry resolves.
+- **CI must pass.** Run `make check` before pushing and check the separate CI job results on the PR.
 
 ## Release Process
 
-Maintainers use `scripts/release.sh` to cut releases:
+Maintainers running from a plain shell use `scripts/release.sh --standalone` to cut releases.
 
 ```bash
-./scripts/release.sh patch   # 0.3.0 → 0.3.1
-./scripts/release.sh minor   # 0.3.0 → 0.4.0
-./scripts/release.sh major   # 0.3.0 → 1.0.0
+./scripts/release.sh --standalone patch   # 0.3.0 → 0.3.1
+./scripts/release.sh --standalone minor   # 0.3.0 → 0.4.0
+./scripts/release.sh --standalone major   # 0.3.0 → 1.0.0
 ```
 
 The script preflights the isolated development interpreter and package support generator, bumps all three `plugin.json` manifests together, regenerates the support catalog/table, rewrites the CHANGELOG's `[Unreleased]` section under the new version, then commits the release outputs. It qualifies that exact commit before creating a local tag. It refuses to start if manifest versions disagree or the support projection is stale; set up the release virtual environment, run `make deps`, regenerate and commit as needed before releasing. `--dry-run` validates without changing files, commits or tags. See the [package release guide](documentation/guides/PACKAGE_RELEASE.md) for qualification commands, receipts, and native acceptance limits.

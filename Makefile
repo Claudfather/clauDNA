@@ -1,9 +1,9 @@
 # Single source of truth for the clauDNA check-set (#303).
 #
-# CI (.github/workflows/ci.yml) runs exactly `make check`, so a green
-# `make check` locally is a green CI run — same commands, same order,
-# same pinned toolchain (requirements-dev.txt). Add or change checks
-# HERE, never in the workflow.
+# The primary CI job runs `make check` with the pinned toolchain and
+# event-specific validation settings. Separate CI jobs run packaged macOS
+# qualification, runtime compatibility, and live Claudron integration.
+# Define check commands in Makefile targets.
 #
 # Every tool is invoked as `python3 -m <tool>`, never by bare name. `make deps`
 # has no writeable system site-packages on most hosts, so pip does a user

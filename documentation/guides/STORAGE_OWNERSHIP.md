@@ -4,7 +4,7 @@ type: knowledge
 status: current
 owner: claudna
 created: 2026-11-11
-updated: 2026-11-11
+updated: 2026-11-30
 ---
 
 # Storage ownership
@@ -96,22 +96,18 @@ authorized. Durable artifacts and operation markers survive scratch cleanup.
 | Codex skill | Surface-provided native thread/session ID; present aliases agree | Bind the actual surface and qualify each materially different identity-delivery mechanism |
 | Cursor hook-free skill | Native identity transport remains to be established | Actual hook-free invocation and write receipt; no added hooks |
 
-Each receipt binds loaded revision, host version/surface, identity source,
-ordinary write outcome, capture-off behavior and observed filesystem effects.
-Missing evidence is unverified, not unsupported. A hook-only transport cannot
-qualify a hook-free workflow. No global grants or authentication changes are
-part of qualification. These prerequisites gate merge/release of broad workflow
-defaults; the held draft implementation may proceed before acceptance. One smoke
-test per materially different identity-delivery mechanism is sufficient when
-source equivalence is recorded; unrelated host mechanisms do not inherit a pass.
+Each receipt binds loaded revision, host version and surface, identity source,
+ordinary write outcome, capture-off behavior, and observed filesystem effects.
+Unobserved surfaces remain unverified. Qualify each materially different identity
+mechanism. Reuse a result only when the relevant source is equivalent.
 
-The first three phases supply allocation/classification, runtime ownership and
-scoped continuity; phase04 supplies the broad workflow defaults on the held draft
-stack. Maintainer callers use the explicit ownership contract below. Existing tests passing
-does not establish package-wide root compliance. The integration stack remains
-unmerged and unreleased pending native and consumer acceptance, a compatible
-recovery candidate or approved forward recovery, and the owner's breaking-release
-decision. An arbitrary old package is not a qualified rollback.
+The five-phase implementation landed in [#477](https://github.com/Claudfather/clauDNA/pull/477)
+and shipped in [v0.35.0](https://github.com/Claudfather/clauDNA/releases/tag/v0.35.0)
+under an owner-approved D6 exception. The shipped defaults cover allocation,
+runtime ownership, scoped continuity, and native-session workflow artifacts.
+[Post-merge evaluation](https://github.com/Claudfather/clauDNA/issues/476) tracks
+deferred native, publication, consumer, and recovery checks. Future storage
+cutovers need a specific qualified recovery artifact or approved forward recovery.
 
 ## Runtime writers
 
@@ -131,15 +127,17 @@ create lifecycle records. Capture-off suppresses background writes; an explicit
 manual user request may still write when native identity is verified. No writer
 manages `.gitignore`.
 
-For a compatibility window, `handoff-write` also refreshes the per-cwd file
-0.34.x wrote, `<cwd>/.claude/session.md`, with each verified write, so readers
-outside clauDNA that still read it keep working (Claudfather/Claudlobby#2924).
+For a compatibility window, `handoff-write` can also refresh the per-cwd file
+0.34.x wrote, `<cwd>/.claude/session.md`, for readers that still use that
+location (Claudfather/Claudlobby#2924).
 The copy is the same bytes, written atomically, and only over an existing
 regular file in a real `<cwd>/.claude/` directory. It never creates the file or
 the directory, because a repository can track `.claude/` without ignoring
 `session.md`; it never follows a symlink at either, and never fails the
-session-owned write. A captured private session's handoff is never copied; a
-capture-off session's is. The result reports the outcome as `legacy_copy`.
+session-owned write. Captured private handoffs and handoffs with the
+[session-owned workflow evidence section](../../skills/session/templates.md#format-rules)
+stay in the session store. A capture-off handoff without that section remains
+eligible. The result reports the outcome as `legacy_copy`.
 `CLAUDNA_HANDOFF_LEGACY_COPY=0` turns it off. Resume and the SessionStart
 briefing read the per-cwd file only when no scoped pointer resolves. Once
 Claudlobby reads the session-owned path, a later release removes the copy, with
@@ -270,8 +268,7 @@ Internal work and canonical receipts stay beneath that owner's scratch and
 artifacts. Explicit package, release, routing and canary destinations remain
 fresh exports. Private HOME/TMP/profile controls cannot redirect the previously
 selected clauDNA root. The release script's same-directory temporary manifest
-and changelog replacements are intentional project edits. No release is part
-of this held implementation.
+and changelog replacements are intentional project edits.
 
 Qualification extends the existing package fixture: snapshots record paths,
 types, modes and content digests before and after hooks; host settings, auth,
@@ -281,10 +278,8 @@ helpers with bytecode caching otherwise enabled. A candidate-as-mock-recovery
 fixture reads retained new-layout continuity and writes only under R. It does
 not qualify a rollback artifact or native/consumer recovery acceptance.
 
-Exported qualification reports explicitly distinguish fixture success from
-unknown native/consumer acceptance and blocked storage cutover. Canonical
-private receipts bind the source commit, archive hash, export digest and
-write-set evidence. Static Markdown checks remain separate from native skill
-and publication execution. The held implementation includes broad workflow
-defaults and executable write-set qualification; native workflow/publication,
-consumer, recovery and release decisions remain pending before cutover.
+Exported qualification reports distinguish fixture results from native and
+consumer acceptance. Canonical private receipts bind the source commit, archive
+hash, export digest, and write-set evidence. The fixture's storage-cutover
+verdict describes the evidence in that report. The v0.35.0 exception and future
+release decisions are separate records.

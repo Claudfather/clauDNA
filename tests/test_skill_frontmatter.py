@@ -12,11 +12,33 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from skill_checks import parse_frontmatter as parse_compat  # noqa: E402
+from skill_checks import validate_skill_md  # noqa: E402
 from skill_frontmatter import parse_frontmatter  # noqa: E402
 
 SPEC = importlib.util.spec_from_file_location("integration_test", ROOT / "scripts/integration-test.py")
 integration = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(integration)
+
+AGENT_SPEC = importlib.util.spec_from_file_location("validate_agents", ROOT / "scripts/validate-agents.py")
+agents = importlib.util.module_from_spec(AGENT_SPEC)
+AGENT_SPEC.loader.exec_module(agents)
+
+
+@pytest.mark.parametrize("filename,validator", [("SKILL.md", validate_skill_md), ("demo.md", agents.validate_agent)])
+@pytest.mark.parametrize("field", ["name", "description"])
+@pytest.mark.parametrize("present", [True, False], ids=["explicit-null", "missing"])
+def test_required_frontmatter_reports_one_diagnostic(tmp_path, filename, validator, field, present):
+    fields = {"name": "demo", "description": "Use when testing required authoring fields."}
+    if present:
+        fields[field] = "null"
+        expected = f"{field} must be a string, got NoneType"
+    else:
+        del fields[field]
+        expected = f"frontmatter missing required field {field!r}"
+    frontmatter = "".join(f"{key}: {value}\n" for key, value in fields.items())
+    path = tmp_path / filename
+    path.write_text(f"---\n{frontmatter}---\n" + "Valid body for the authoring validator. " * 6)
+    assert validator(path) == [expected]
 
 
 @pytest.mark.parametrize("parser", [parse_frontmatter, parse_compat, integration.parse_frontmatter])

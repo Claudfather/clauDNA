@@ -8,8 +8,12 @@ Do NOT approve or express satisfaction with changes until verification commands 
 
 ## Procedure
 
-1. Run `git status` to see what's changed
-2. Run `git diff` to see the actual changes
+1. Run `git status` to see what's changed. For a review intended to carry into
+   another session, apply the tracked snapshot and independent dispatch procedure
+   in [workflow continuity](../_shared/workflow-continuity.md) before review.
+2. For ordinary review, inspect `git diff` and `git diff --cached`, and inspect
+   selected untracked files from status as needed. For transferable review,
+   review the captured immutable inputs using the shared procedure.
 3. For each modified file, analyze:
    - Is the change correct and complete?
    - Are there any potential bugs?

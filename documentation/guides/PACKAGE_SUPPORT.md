@@ -4,7 +4,7 @@ type: knowledge
 status: current
 owner: claudna
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-11-30
 ---
 
 # Package support and lifecycle
@@ -244,15 +244,14 @@ retention contract is [SETUP_GUIDE §3.7](../../SETUP_GUIDE.md#37-session-store-
   it does not erase earlier records. A Codex procedure-entry record proves only
   agent-attested procedure entry; missing records mean unobserved activity.
 
-Native uninstall removes the host installation, not clauDNA's separately stored
-history in `~/.claudna/`, Claude's compatibility telemetry in
-`~/.claude/telemetry/skill-events.jsonl`, or legacy project handoff sources.
-New continuity is session-owned under `R/sessions/<native-sid>/handoff.md`;
-compatibility by existing external readers remains pending their acceptance.
-Overrides may place data elsewhere. Retained historical state from pre-0.22
-installs may also exist at `${XDG_STATE_HOME:-~/.local/state}/claudna/`. Review
-these locations before explicitly deleting personal history. Preserve unrelated
-plugins and project files; removal never requires deleting a shared marketplace.
+Native uninstall removes the host installation. Retained history stays under
+the effective state root `R` (`CLAUDNA_STATE_DIR` or `~/.claudna`), including
+native handoffs at `R/sessions/<native-sid>/handoff.md` and the default
+compatibility feed at `R/telemetry/skill-events.jsonl`. Historical copies may
+remain at `~/.claude/telemetry/skill-events.jsonl`, in legacy project handoffs, and
+for pre-0.22 installs at `${XDG_STATE_HOME:-~/.local/state}/claudna/`. Review
+these locations and any configured overrides before deleting personal history.
+Reader acceptance is tracked separately from retention.
 
 For an installation problem, use the existing `using-claudna health` skill where
 selected. Its pipeline view is the read-only

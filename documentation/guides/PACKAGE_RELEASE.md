@@ -91,6 +91,79 @@ The source archive retains Git's `0644`/`0755` modes; its staged tree uses
 `0444`/`0555` so checks cannot casually modify the candidate. Checksums establish
 consistency, not publisher authenticity.
 
+## Inspect supplied workflow observations
+
+Retain the SHA-256 of the trusted export's exact `receipt.json` bytes at build
+time. The package producer's retained maintainer export record has this digest
+in `receipt_sha256`. Use a digest you obtained independently of the directory
+under inspection. It binds the full commit in that receipt to the staged file
+hashes and modes, archive digest and pinned descriptor.
+
+```sh
+python3 scripts/qualify_package.py --inspect-workflow \
+  --package /absolute/release-output \
+  --expected-receipt-sha256 "$retained_package_receipt_sha256" \
+  --observation native /absolute/native.json "$retained_native_sha256" \
+  --observation consumer /absolute/consumer.json "$retained_consumer_sha256" \
+  --observation recovery /absolute/recovery.json "$retained_recovery_sha256"
+```
+
+Each optional `--observation` selects a kind, a file and the independently
+retained SHA-256 of its exact bytes. Observation files may be up to 1 MiB.
+You can repeat a kind for different scenarios. Running
+without observations gives the verified candidate identity for matching future
+records. The command prints a JSON report to stdout. It works with existing
+qualified exports, reads no owner state, writes no receipts, executes no packaged
+scripts and needs only the Python standard library.
+
+An observation is one JSON object. Native and recovery observations use the
+following fields. A consumer observation also requires `consumer`,
+`consumer_version` and `contract`.
+
+```json
+{
+  "schema": "claudna.package-workflow-observation/1",
+  "kind": "recovery",
+  "candidate": {
+    "commit": "<full commit SHA>",
+    "version": "<package version>",
+    "archive_sha256": "<archive digest>",
+    "files_sha256": "<tracked file ledger digest>"
+  },
+  "host": "<observed host surface>",
+  "host_version": "<observed host version>",
+  "scenario": "<scenario exercised>",
+  "loaded_package": {
+    "loaded_from": "<observed loaded package location>",
+    "files_sha256": "<digest of observed loaded file ledger>"
+  },
+  "status": "pass",
+  "outcome": "<what the observer captured>"
+}
+```
+
+The file ledger has the shape of the release receipt's `files` map. Its keys
+are tracked relative paths and each value contains the Git `mode` string and
+`sha256` of the file bytes. Hash the UTF-8 output of Python's
+`json.dumps(ledger, sort_keys=True, separators=(",", ":"))` without a trailing
+newline. Capture the loaded location and derive its ledger from the actual
+files selected by the host. Copying the candidate ledger or recording a
+displayed version alone provides no loaded-package proof. Record the outcome as
+`pass`, `fail` or `unknown` and retain the observation digest at capture time.
+
+The report identifies source checks and fixture qualification as
+`not_inspected`. Native, named-consumer and recovery rows report accepted
+supplied observations, including observed failures, or an `unknown` reason.
+Missing, malformed, changed, different-candidate and unattested evidence stays
+unknown. Repeated digests and multiple valid records for the same kind, host,
+host version and scenario are ambiguous. Consumer matching also uses name,
+version and contract. A failed package provenance check exits 1 and leaves all
+observation rows unknown. Exit 0 indicates package provenance verified and the
+report emitted, even if observations contain failures or unknowns. This
+inspection checks the supplied bytes and their bindings. Signer identity,
+truth of the reported observation, release certification and publication
+authority remain outside its scope.
+
 ## What staged qualification proves
 
 Qualification verifies that the archive, read-only tree, descriptor and receipt

@@ -59,6 +59,11 @@ These defaults apply even to project/legacy input. Missing verified native ident
 or ordinary write permission blocks the ledger write without an OS-temp or
 operation-ID fallback. Native acceptance remains a merge/release gate.
 
+For a resumable run, keep the plan digest, last accepted source and check, pending
+decision and unresolved action identity in this ledger using
+[workflow continuity](../_shared/workflow-continuity.md). Apply the read-only
+checks before reusing review or progress after an interruption.
+
 It carries, in order:
 
 1. **Kickoff gates** — every pre-flight gate from the epic and its disposition. A gate is *passed*, *waived by the owner in writing*, or *blocking*. A waiver records who granted it and the residual risk in plain words. **The runner never waives a gate.**

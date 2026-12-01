@@ -49,4 +49,8 @@ The three support files in this skill directory — `review-dimensions.md`, `sev
 
 ## After the review
 
+For an explicitly transferable tracked local review, run the
+[workflow continuity](../_shared/workflow-continuity.md) acceptance checks and
+record the parent-bound review in the current owner's artifacts.
+
 Whatever the verdict, if the review surfaced a **reusable lesson** — a non-obvious gotcha, a pattern worth repeating, a mistake worth not repeating — close with a one-line nudge: "worth keeping? `/claudna:capture` distills it into the vault for the next session." Keep it optional and light; skip it when the findings are purely local to this diff.

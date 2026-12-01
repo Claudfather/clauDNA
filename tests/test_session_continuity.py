@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import os
+import subprocess
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -36,15 +40,17 @@ def opened(store, sid: str, workspace: Path, *, provider: str = "claude", privat
     return handle
 
 
-def handoff(cwd: str = "/work", *, updated: str = "2026-11-11T12:00:00Z") -> str:
+def handoff(cwd: str = "/work", *, updated: str = "2026-11-11T12:00:00Z", workflow_section: str = "") -> str:
     return (f"---\ncwd: {cwd}\nlast_updated: {updated}\nschema_version: 2\n---\n\n"
+            f"{workflow_section}"
             "## Activity\n- 2026-11-11T12:00:00Z — completed work\n")
 
 
 @pytest.mark.parametrize("fraction", ["5", "123", "12345", "123456", "1234567"])
 def test_handoff_timestamp_accepts_iso_fractional_seconds(fraction):
     timestamp = f"2026-11-11T12:00:00.{fraction}Z"
-    fields = continuity._validate_handoff(handoff(updated=timestamp))
+    fields, has_workflow_evidence = continuity._validate_handoff(handoff(updated=timestamp))
+    assert not has_workflow_evidence
     assert fields["last_updated"] == timestamp
 
 
@@ -833,3 +839,293 @@ def test_explicit_artifact_cli_requires_source_and_rejects_workflow(store, monke
     assert json.loads(capsys.readouterr().out)["artifact_path"] is None
     assert main(args + ["--from-session", "owner"]) == 0
     assert json.loads(capsys.readouterr().out)["artifact_path"] == str(artifact)
+
+
+
+@pytest.fixture
+def tracked_review_workspace(tmp_path):
+    workspace = tmp_path / "worktree"
+    workspace.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(workspace), *args])
+
+    git("init", "-q")
+    tracked = workspace / "tracked.bin"
+    tracked.write_bytes(b"\x00base\n")
+    git("add", "tracked.bin")
+    git("-c", "user.email=fixture@example.invalid", "-c", "user.name=Fixture", "commit", "-qm", "base")
+    base = git("rev-parse", "HEAD").decode().strip()
+    tracked.write_bytes(b"\x00reviewed\n")
+    git("add", "tracked.bin")
+    return workspace, tracked, base, git
+
+
+def _session_cli(*args, data=None, env=None):
+    return subprocess.run(
+        [sys.executable, "-B", str(Path(__file__).resolve().parents[1] / "lib/claudna/session_store"), *args],
+        input=data, env=env, capture_output=True, check=False,
+    )
+
+
+def test_reusable_review_detects_same_head_staged_input(tracked_review_workspace):
+    workspace, tracked, base, git = tracked_review_workspace
+    baseline = os.environ.get("CLAUDNA_REVIEW_REGRESSION_BASELINE") == "1"
+
+    def review_input():
+        if baseline:
+            return git("diff")
+        result = _session_cli("review-snapshot", "capture", "--worktree", str(workspace), "--base", base)
+        assert result.returncode == 0, result.stderr.decode()
+        return result.stdout
+
+    previous = hashlib.sha256(review_input()).hexdigest()
+    tracked.write_bytes(b"\x00changed\n")
+    git("add", "tracked.bin")
+    current = hashlib.sha256(review_input()).hexdigest()
+    assert git("rev-parse", "HEAD").decode().strip() == base
+    assert previous != current, f"same HEAD staged-input change was invisible: {previous} == {current}"
+    compared = _session_cli("review-snapshot", "compare", "--worktree", str(workspace), "--base", base,
+                            "--sha256", previous)
+    assert compared.returncode == 1
+    assert b"stale" in compared.stderr
+
+
+def test_scoped_review_resume_fixture_preserves_unknown_effect(store, tmp_path, tracked_review_workspace):
+    from claudna.session_store import boundaries
+
+    workspace, tracked, base, git = tracked_review_workspace
+    env = {**os.environ, "CLAUDNA_STATE_DIR": str(store.root), "CLAUDNA_HANDOFF_LEGACY_COPY": "0"}
+    env.pop("CLAUDE_SESSION_ID", None)
+    env.pop("CODEX_SESSION_ID", None)
+    env.pop("CODEX_THREAD_ID", None)
+    claude, codex, private = "claude-owner", "codex-reader", "private-owner"
+    claude_env = {**env, "CLAUDE_SESSION_ID": claude}
+    codex_env = {**env, "CODEX_THREAD_ID": codex}
+    scope = f"workspace:{workspace}"
+    for sid, provider, identity_env in ((claude, "claude", claude_env), (codex, "codex", codex_env),
+                                        (private, "claude", {**env, "CLAUDE_SESSION_ID": private})):
+        transcript = tmp_path / f"{sid}.jsonl"
+        transcript.touch()
+        boundaries.handle("SessionStart", {"session_id": sid, "cwd": str(workspace), "source": "startup",
+                                           "transcript_path": str(transcript)},
+                          store=store, env=identity_env, host=boundaries.HOSTS[provider])
+        assert store.session(sid).capture_state() == "captured"
+    store.session(private).set_private(True)
+
+    def review(action, *args, data=None):
+        return _session_cli("review-snapshot", action, "--worktree", str(workspace), "--base", base, *args,
+                            data=data, env=env)
+
+    def artifact(sid, path, digest, *, reader=codex, host="codex", identity_env=codex_env):
+        return _session_cli("continuity", "artifact-read", "--session", reader, "--host", host, "--scope", scope,
+                            "--from-session", sid, "--path", str(path), "--sha256", digest, env=identity_env)
+
+    # Simulated earlier effect. Nothing after this point has an effect-dispatch path.
+    dispatches = tmp_path / "dispatches"
+    dispatches.write_text("action-fixture-1 attempted\n")
+    effect_before = dispatches.read_bytes()
+
+    captured = review("capture")
+    assert captured.returncode == 0, captured.stderr.decode()
+    snapshot_bytes = captured.stdout
+    snapshot_sha = hashlib.sha256(snapshot_bytes).hexdigest()
+    plan = b"# Selected synthetic plan\n"
+    plan_sha = hashlib.sha256(plan).hexdigest()
+    simulated_wait = b"synthetic completed wait for agent-fixture-1"
+    wait_sha = hashlib.sha256(simulated_wait).hexdigest()
+    parent_acceptance = json.dumps({
+        "format": 1, "snapshot_sha256": snapshot_sha, "plan_sha256": plan_sha, "base": base, "host": "claude",
+        "spawn_id": "agent-fixture-1", "completed_wait_id": "agent-fixture-1", "verdict": "accepted",
+        "reviewer_snapshot_sha256": snapshot_sha, "reviewer_plan_sha256": plan_sha,
+        "role_sha256": hashlib.sha256(b"fixture role").hexdigest(),
+        "completed_wait_sha256": wait_sha,
+        "findings": [], "verification_limits": ["synthetic reviewer receipt"],
+    }).encode()
+    receipt_sha = hashlib.sha256(parent_acceptance).hexdigest()
+    owner_artifacts = ensure_dir(store.session(claude).paths.artifacts)
+    snapshot_path = owner_artifacts / "snapshot.json"
+    plan_path = owner_artifacts / "plan.md"
+    receipt_path = owner_artifacts / "acceptance.json"
+    wait_path = owner_artifacts / "wait.txt"
+    for path, data in ((snapshot_path, snapshot_bytes), (plan_path, plan), (receipt_path, parent_acceptance),
+                       (wait_path, simulated_wait)):
+        path.write_bytes(data)
+    private_artifact = ensure_dir(store.session(private).paths.artifacts) / "plan.md"
+    private_artifact.write_bytes(plan)
+    work_record = json.dumps({
+        "plan_path": str(plan_path), "plan_sha256": plan_sha, "snapshot_sha256": snapshot_sha,
+        "acceptance_path": str(receipt_path), "acceptance_sha256": receipt_sha,
+        "action": {"id": "action-fixture-1", "status": "unknown", "next": "readback"},
+    }).encode()
+    work_record_path = owner_artifacts / "work-record.json"
+    work_record_path.write_bytes(work_record)
+    work_record_sha = hashlib.sha256(work_record).hexdigest()
+    marker = (f"{continuity.WORKFLOW_EVIDENCE_HEADING}\n"
+              f"Selected {claude} {work_record_path} at {work_record_sha}.\n\n")
+    content = (handoff(str(workspace), workflow_section=marker)
+               + "## Next Steps\n"
+               + "".join(f"- 2026-11-11T12:00:00Z — ordinary phase {n}\n" for n in range(12)))
+    written = _session_cli("handoff-write", "--session", claude, "--host", "claude", "--json",
+                           data=content.encode(), env=claude_env)
+    assert written.returncode == 0, written.stderr.decode()
+    assert json.loads(written.stdout)["publish"]["status"] == "published"
+
+    resolved = _session_cli("continuity", "resolve", "--session", codex, "--host", "codex", "--scope", scope,
+                            "--kind", "handoff", "--workflow", "session", "--json", env=codex_env)
+    assert resolved.returncode == 0, resolved.stdout
+    handoff_selection = json.loads(resolved.stdout)
+    assert handoff_selection["source_sid"] == claude
+    assert Path(handoff_selection["handoff_path"]).read_text() == content
+    assert artifact(claude, work_record_path, work_record_sha).stdout == work_record
+    assert artifact(claude, plan_path, plan_sha).stdout == plan
+    alternate_root = store.root / ".." / store.root.name
+    assert str(alternate_root) != str(store.root)
+    assert artifact(claude, plan_path, plan_sha,
+                    identity_env={**codex_env, "CLAUDNA_STATE_DIR": str(alternate_root)}).stdout == plan
+    assert artifact(claude, snapshot_path, snapshot_sha).stdout == snapshot_bytes
+    receipt = artifact(claude, receipt_path, receipt_sha)
+    assert receipt.stdout == parent_acceptance
+    assert artifact(claude, wait_path, wait_sha).stdout == simulated_wait
+    verify_args = ("--sha256", snapshot_sha, "--plan-sha256", plan_sha, "--wait-sha256", wait_sha,
+                   "--receipt-sha256", receipt_sha)
+    assert review("verify", *verify_args, data=receipt.stdout).stdout == b"matched\n"
+    wrong_wait = parent_acceptance.replace(b'"completed_wait_id": "agent-fixture-1"',
+                                           b'"completed_wait_id": "unrelated-agent"')
+    verify_wrong_wait = (*verify_args[:-1], hashlib.sha256(wrong_wait).hexdigest())
+    assert review("verify", *verify_wrong_wait, data=wrong_wait).returncode == 2
+    assert review("verify", *verify_args, data=wrong_wait).returncode == 2
+    mismatched_wait_bytes = (*verify_args[:5], "1" * 64, *verify_args[6:])
+    assert review("verify", *mismatched_wait_bytes, data=parent_acceptance).returncode == 2
+
+    mismatch = artifact(claude, plan_path, "0" * 64)
+    missing = artifact(claude, plan_path.with_name("absent.md"), plan_sha)
+    assert mismatch.returncode == missing.returncode == 2
+    assert not mismatch.stdout and not missing.stdout
+    denied = artifact(private, private_artifact, plan_sha)
+    assert denied.returncode == 2 and not denied.stdout and b"private" in denied.stderr
+    assert artifact(private, private_artifact, plan_sha, reader=private, host="claude",
+                    identity_env={**env, "CLAUDE_SESSION_ID": private}).stdout == plan
+
+    tracked.write_bytes(b"\x00changed\n")
+    git("add", "tracked.bin")
+    assert git("rev-parse", "HEAD").decode().strip() == base
+    assert review("verify", *verify_args, data=receipt.stdout).returncode == 1
+
+    tracked.write_bytes(b"\x00unstaged\n")
+    row, = json.loads(review("capture").stdout)["paths"]
+    assert row["worktree"]["base64"] == "AHVuc3RhZ2VkCg=="
+    (workspace / "untracked.txt").touch()
+    unavailable = review("capture")
+    assert unavailable.returncode == 2 and not unavailable.stdout and b"untracked" in unavailable.stderr
+    assert dispatches.read_bytes() == effect_before
+
+
+
+def test_review_snapshot_refuses_incomplete_git_inputs(tracked_review_workspace, monkeypatch):
+    from claudna.session_store import review_snapshot
+
+    workspace, tracked, base, git = tracked_review_workspace
+    git("update-index", "--assume-unchanged", "tracked.bin")
+    with pytest.raises(ValueError, match="assume-unchanged"):
+        review_snapshot.capture(workspace, base)
+    git("update-index", "--no-assume-unchanged", "tracked.bin")
+    git("update-index", "--skip-worktree", "tracked.bin")
+    with pytest.raises(ValueError, match="skip-worktree"):
+        review_snapshot.capture(workspace, base)
+    git("update-index", "--no-skip-worktree", "tracked.bin")
+    intent = workspace / "intent.txt"
+    intent.write_text("staged only as an intent")
+    git("add", "--intent-to-add", "intent.txt")
+    with pytest.raises(ValueError, match="intent-to-add"):
+        review_snapshot.capture(workspace, base)
+    git("reset", "--", "intent.txt")
+    intent.unlink()
+    monkeypatch.setattr(review_snapshot, "SCAN_LIMIT", len(tracked.read_bytes()) - 1)
+    with pytest.raises(ValueError, match="bytes scanned"):
+        review_snapshot.capture(workspace, base)
+
+
+
+@pytest.mark.parametrize("payload, message", [
+    (b'{"snapshot_sha256": "first", "snapshot_sha256": "second"}', b"repeats a JSON key"),
+    (b'{"findings": [{"decision": true, "decision": false}]}', b"repeats a JSON key"),
+    (b"[" * 3000 + b"0" + b"]" * 3000, b"nested too deeply"),
+], ids=["duplicate-top", "duplicate-nested", "deep-json"])
+def test_review_snapshot_rejects_ambiguous_or_nested_acceptance(tmp_path, payload, message):
+    expected = "a" * 64
+    result = _session_cli(
+        "review-snapshot", "verify", "--worktree", str(tmp_path), "--base", "b" * 40,
+        "--sha256", expected, "--plan-sha256", expected, "--wait-sha256", expected,
+        "--receipt-sha256", hashlib.sha256(payload).hexdigest(), data=payload,
+    )
+    assert result.returncode == 2 and not result.stdout
+    assert message in result.stderr and b"Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize("owner_kind", ["captured", "capture-off", "private-context", "captured-private"])
+def test_active_workflow_evidence_never_enters_legacy_copy(store, tmp_path, owner_kind):
+    workspace = tmp_path / "worktree"
+    legacy = workspace / ".claude" / "session.md"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("existing project compatibility copy\n")
+    original = legacy.read_bytes()
+    initial_sid = f"first-{owner_kind}"
+    later_sid = f"later-{owner_kind}"
+    marker = (f"{continuity.WORKFLOW_EVIDENCE_HEADING}\n"
+              f"Selected {initial_sid} /session-only/unresolved-job-42.json with SHA-256 {'a' * 64}.\n")
+    now = "2026-11-11T12:00:00Z"
+    content = (handoff(str(workspace), workflow_section=marker + "\n") + "\n## Next Steps\n"
+               + "".join(f"- {now} — completed phase {idx}\n" for idx in range(12)))
+    for sid in (initial_sid, later_sid):
+        env = {**os.environ, "CLAUDNA_STATE_DIR": str(store.root), "CLAUDE_SESSION_ID": sid,
+               "CLAUDNA_HANDOFF_LEGACY_COPY": "1"}
+        if owner_kind.startswith("captured"):
+            opened(store, sid, workspace, private=owner_kind == "captured-private")
+        else:
+            env["CLAUDNA_SESSION_STORE"] = "0"
+            if owner_kind == "private-context":
+                context = _session_cli("continuity", "context", "--session", sid, "--host", "claude",
+                                       "--scope", f"workspace:{workspace}", "--privacy", "private", env=env)
+                assert context.returncode == 0, context.stderr
+        commands = [("handoff-write", "--session", sid, "--host", "claude", "--json")]
+        # The reaper is procedural. This supplies its post-pruning v2 payload to the real writer,
+        # followed by a checkpoint of those same session-owned bytes.
+        if sid == later_sid:
+            content = handoff(str(workspace), workflow_section=marker + "\n")
+            commands.append((*commands[0], "--no-publish"))
+        for command in commands:
+            result = _session_cli(*command, data=content.encode(), env=env)
+            assert result.returncode == 0, result.stdout
+            output = json.loads(result.stdout)
+            assert output["legacy_copy"]["status"] == "skipped"
+            assert marker in Path(output["handoff_path"]).read_text()
+            assert legacy.read_bytes() == original
+            assert b"unresolved-job-42" not in legacy.read_bytes()
+
+
+@pytest.mark.parametrize("section", [
+    "",
+    "one\ntwo",
+    "one\n\n## Workflow Evidence (session-owned)\ntwo",
+    "a" * 4097,
+])
+def test_handoff_rejects_unbounded_workflow_marker(section):
+    content = handoff(workflow_section=f"{continuity.WORKFLOW_EVIDENCE_HEADING}\n{section}\n\n")
+    with pytest.raises(ContinuityError, match="one marker section with one bounded record"):
+        continuity._validate_handoff(content)
+
+
+@pytest.mark.parametrize("example", [
+    "```markdown\n## Workflow Evidence (session-owned)\nexample\n```",
+    "  ~~~~text\n## Workflow Evidence (session-owned)\nexample\n~~~\nmore\n  ~~~~",
+    "    ## Workflow Evidence (session-owned)\n    example",
+    "<!--\n## Workflow Evidence (session-owned)\nexample\n-->",
+])
+def test_legacy_v2_copies_workflow_marker_examples(tmp_path, example):
+    legacy = tmp_path / ".claude" / "session.md"
+    legacy.parent.mkdir()
+    legacy.write_text("old handoff\n")
+    content = handoff(str(tmp_path)) + "\n## Activity\n\n" + example + "\n"
+    assert continuity.write_legacy_copy(content, env={})["status"] == "written"
+    assert legacy.read_text() == content

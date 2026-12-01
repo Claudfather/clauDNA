@@ -8,7 +8,7 @@ clauDNA is a plugin pack (markdown skills/agents + shell hooks) shipped to Claud
 
 ### Dev toolchain and the one check-set
 
-- `make check` is the single source of truth for lint/test/validation and is exactly what CI runs (see `.github/workflows/ci.yml` and the `Makefile`). A green `make check` locally == a green CI run. Add or change checks in the `Makefile`, never in the workflow.
+- `make check` defines the primary CI check-set in the `Makefile`. The primary job in `.github/workflows/ci.yml` uses Python 3.12 and forwards PR labels and main-push full validation. Separate jobs qualify the macOS package, run the Python 3.9 runtime suite on Linux and macOS (with Bash 3.2 on macOS), and exercise the pinned and older Claudron releases. Define check commands in Makefile targets.
 - The check-set runs the deterministic `routing-eval-codex` floor, then: `validate-skills.py`, `integration-test.py`, `validate-agents.py`, `validate-manifest.py`, `generate_package_support.py --check`, `check-changelog.sh`, `python3 -m ruff check lib/ scripts/ tests/`, and `python3 -m pytest tests/`.
 - `integration-test.py` emits non-fatal warnings (e.g. "missing `## Procedure` heading"); these are expected and do not fail the run. It ends with `OK: N skills passed`.
 - Individual targets exist if you want to scope a run: `make lint`, `make test`, `make check-skills`, `make check-agents`, `make check-manifest`, `make check-changelog`.

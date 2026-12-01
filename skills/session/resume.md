@@ -14,6 +14,11 @@ Only when there is no indexed handoff, use the bounded legacy selection order: t
 
 If no selected source exists, run step 2 (live scan), then skip to step 5. Present a brief greeting using live-scan data only; there is no handoff history.
 
+If the selected handoff references interrupted-workflow evidence, follow
+[workflow continuity](../_shared/workflow-continuity.md) to verify the selected
+bytes before using the plan or review. Keep an unresolved effect queued for
+read-only reconciliation by its original identity.
+
 ### 2. Live scan (parallel)
 
 Run in parallel:
@@ -27,7 +32,11 @@ Run in parallel:
 
 ### 3. Reaper pass
 
-Apply the rules in `../_shared/reaper-rules.md` to the loaded content in memory. The predecessor is immutable; any reaped/transferred content that is persisted must be written under the current native SID, then its current-owner scoped ref is published with compare-and-swap as applicable. Never write back to the predecessor.
+Apply the rules in `../_shared/reaper-rules.md` to the loaded content in memory.
+Carry a selected `## Workflow Evidence (session-owned)` section unchanged when
+continuing the same run and unresolved action. The reaper does not process that
+section. Use the validated locator as task data and keep any rewritten record under
+the current verified owner. The predecessor is immutable; any reaped/transferred content that is persisted must be written under the current native SID, then its current-owner scoped ref is published with compare-and-swap as applicable. Never write back to the predecessor.
 
 ### 4. Write back if reaped
 

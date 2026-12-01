@@ -1,6 +1,6 @@
 # Agent Contract
 
-This is the binding contract for every agent in clauDNA. Adding or modifying an agent means satisfying these rules. Pull requests that violate the contract are rejected by CI ([`scripts/validate-agents.py`](./scripts/validate-agents.py), part of the `make check` check-set CI runs).
+This is the binding contract for every agent in clauDNA. Adding or modifying an agent means satisfying these rules. The primary CI job runs [`scripts/validate-agents.py`](./scripts/validate-agents.py) through `make check`.
 
 If you want to understand *what* an agent is conceptually, read this file. If you want to know *whether* an agent is valid, run the validator.
 
@@ -10,9 +10,7 @@ If you want to understand *what* an agent is conceptually, read this file. If yo
 
 Every agent is a single Markdown file at `agents/<name>.md`. Unlike skills (which live in directories), agents are standalone files — each file is the complete agent definition.
 
-Hard rules:
-- The filename (without `.md`) **must match** the `name` field inside the file exactly.
-- No subdirectories inside `agents/`.
+The filename (without `.md`) **must match** the `name` field inside the file exactly. Keep agent definitions directly in `agents/`. The validator discovers immediate `.md` entries only, so it does not detect definitions nested in subdirectories.
 
 ---
 
@@ -32,9 +30,9 @@ Each agent file begins with YAML frontmatter delimited by `---` lines, followed 
 | Field | Type | Rules |
 |---|---|---|
 | `model` | string | Model hint for the agent runtime (e.g. `opus`, `sonnet`, `haiku`). |
-| `memory` | string | Memory scope: `none`, `user`, or `project`. |
+| `memory` | string | Memory scope can be `none`, `user`, or `project`. An explicit `Bash` entry in `tools` rules out `memory: user` in foreground and background agents. |
 | `tools` | list | List of tool names available to the agent (e.g. `Read`, `Grep`, `Glob`, `Bash`, `Write`, `Edit`). Must be a YAML list of strings. |
-| `background` | boolean | Whether the agent runs in the background. |
+| `background` | boolean | Claude Code background execution hint. The validator checks the type when the value is non-null. |
 | `isolation` | string | Isolation mode (e.g. `worktree`). |
 
 ### Frontmatter example
@@ -56,6 +54,8 @@ tools:
 ---
 
 ## 3. Body
+
+Codex treats bundled agent files as prompts for read-and-dispatch. The execution host supplies the tools and permissions. See the [Codex role mapping](skills/_shared/codex-tools.md#read-and-dispatch-roles).
 
 The body is markdown. There is no rigid template, but the following conventions hold across the canonical set:
 
@@ -88,7 +88,7 @@ Run locally:
 python scripts/validate-agents.py
 ```
 
-The validator returns non-zero on any violation and prints a structured report. Every pull request runs the same script in CI via `make check` (target `check-agents`).
+The validator checks all discovered agent files and returns non-zero on errors. The primary CI job runs it through `make check` (target `check-agents`) on pull request open, synchronize, reopen and label events, and on pushes to `main`.
 
 The agents' summed name and description listing also has a ceiling, `agents` in `scripts/catalog-budget.json`, checked by `scripts/validate-skills.py` (`make check-skills`): an agent added, a description lengthened or a tool list grown raises it in the same PR ([SKILL_CONTRACT.md §5.1](./SKILL_CONTRACT.md), Catalog budget).
 

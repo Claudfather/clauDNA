@@ -17,6 +17,7 @@ The reaper runs in memory on handoff preparation and resume reads (`/claudna:ses
 | Section | Rule | Action |
 |---|---|---|
 | `State` | Never reaped — always overwritten from live scan | n/a |
+| `Workflow Evidence (session-owned)` | One active record outside the four reaped lists | Preserve the selected locator while the action outcome is unknown |
 | `Activity` | Item timestamp > 7d old | hard drop |
 | `Activity` | Item references a PR/branch that no longer exists | hard drop |
 | `Open Questions` | Item timestamp > 14d old | soft — see "LLM judgment" below; default to drop if no current signal |

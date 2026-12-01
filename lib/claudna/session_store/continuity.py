@@ -28,6 +28,8 @@ START_PATH = "artifacts/continuity-start.json"
 HANDOFF_WORKFLOW = "session"
 # Set to 0 to stop the compatibility copy at <cwd>/.claude/session.md (write_legacy_copy).
 LEGACY_COPY_ENV = "CLAUDNA_HANDOFF_LEGACY_COPY"
+WORKFLOW_EVIDENCE_HEADING = "## Workflow Evidence (session-owned)"
+WORKFLOW_EVIDENCE_LIMIT = 4096
 _SHA256_RE = re.compile(r"[0-9a-f]{64}", re.ASCII)
 _HANDOFF_TIME_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", re.ASCII)
 _CONTEXT_PROVIDERS = frozenset((*AGENT_CLIS, "cursor"))
@@ -533,7 +535,20 @@ def write_context(store: SessionStore, *, current_sid: str, host: str, scope: st
     return path
 
 
-def _validate_handoff(content: str) -> dict[str, str]:
+def _workflow_evidence_present(body: str) -> bool:
+    """Read the single optional leading section without scanning ordinary Markdown."""
+    lines = (line.rstrip() for line in body.splitlines() if line.strip())
+    if next(lines, "") != WORKFLOW_EVIDENCE_HEADING:
+        return False
+    record = next(lines, "")
+    following = next(lines, "")
+    if (not record or record.startswith("## ") or len(record.encode("utf-8")) > WORKFLOW_EVIDENCE_LIMIT
+            or (following and (not following.startswith("## ") or following == WORKFLOW_EVIDENCE_HEADING))):
+        raise ContinuityError("handoff workflow evidence must be one marker section with one bounded record")
+    return True
+
+
+def _validate_handoff(content: str) -> tuple[dict[str, str], bool]:
     if not isinstance(content, str) or len(content.encode("utf-8")) > HANDOFF_LIMIT or "\x00" in content:
         raise ContinuityError("handoff must be text no larger than 1 MiB")
     if not content.startswith("---\n"):
@@ -567,7 +582,7 @@ def _validate_handoff(content: str) -> dict[str, str]:
         raise ContinuityError("handoff last_updated is not a valid timestamp") from exc
     if parsed.utcoffset() is None or parsed.utcoffset().total_seconds() != 0:
         raise ContinuityError("handoff last_updated must be UTC")
-    return fields
+    return fields, _workflow_evidence_present(content[end + 5:])
 
 
 def write_handoff(store: SessionStore, *, current_sid: str, host: str, content: str) -> Path:
@@ -604,18 +619,23 @@ def write_legacy_copy(content: str, *, private: bool = False, env=None) -> dict:
     creates the file or the directory and never follows a symlink at either. A
     repository can track ``.claude/`` without ignoring ``session.md``, and no
     writer manages ``.gitignore``, so a created file could be committed. A
-    captured private session's handoff (``private``) is never copied; a
-    capture-off session's is. ``CLAUDNA_HANDOFF_LEGACY_COPY=0`` turns the copy
-    off. The outcome is returned and never fails the session-owned write it
-    follows. A later release removes the copy, with notice.
+    captured private session's handoff (``private``) is never copied. A
+    session-owned workflow evidence marker also suppresses the entire copy.
+    ``CLAUDNA_HANDOFF_LEGACY_COPY=0`` turns the copy off. The outcome is returned
+    and never fails the session-owned write it follows. A later release removes
+    the copy, with notice.
     """
     env = os.environ if env is None else env
     if env.get(LEGACY_COPY_ENV) == "0":
         return {"status": "off", "path": None, "reason": f"{LEGACY_COPY_ENV}=0"}
-    directory = Path(_validate_handoff(content)["cwd"]) / ".claude"
+    fields, has_workflow_evidence = _validate_handoff(content)
+    directory = Path(fields["cwd"]) / ".claude"
     target = directory / "session.md"
     if private:
         reason = "a captured private session's handoff is never copied"
+        return {"status": "skipped", "path": str(target), "reason": reason}
+    if has_workflow_evidence:
+        reason = "session-owned workflow evidence suppresses the legacy copy"
         return {"status": "skipped", "path": str(target), "reason": reason}
     try:
         info = directory.lstat()
