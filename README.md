@@ -34,8 +34,8 @@ Use the supported Codex plugin marketplace interface to add `Claudfather/clauDNA
 and install `claudna@Claudfather`. The manifest explicitly selects its workflow skills:
 Claude-only cleanup and the two source-checkout contribution skills are excluded.
 Use skill mentions or read the installed skill file; all selected entrypoints link
-the [Codex tool mapping](skills/_shared/codex-tools.md). All eight role prompts map to a read-and-dispatch procedure, with no native agent
-registration. A route is supported only where actual same-host controls and the
+the [Codex tool mapping](skills/_shared/codex-tools.md). Codex uses bundled role
+prompts through read-and-dispatch. A route is supported only where actual same-host controls and the
 required fixture proof pass; unsupported routes remain explicit. A desktop result
 does not establish CLI support.
 
@@ -63,7 +63,7 @@ For bots, CI runners, and Docker images, drop a `settings.json` with `enabledPlu
 | Directory | Count | Contents |
 |-----------|-------|----------|
 | `skills/` | [Derived by host](documentation/guides/PACKAGE_SUPPORT.md#declared-support) | User-invocable slash commands |
-| `agents/` | 8 | `snowflake-analyst`, `dbt-engineer`, `neon-analyst`, `modal-ops`, `railway-ops`, `vercel-ops`, `code-reviewer`, `spec-reviewer` |
+| `agents/` | 9 | `snowflake-analyst`, `dbt-engineer`, `neon-analyst`, `modal-ops`, `railway-ops`, `vercel-ops`, `code-reviewer`, `spec-reviewer`, `checkout-editor` |
 | `plugin-hooks/` | [Derived by host](documentation/guides/PACKAGE_SUPPORT.md#declared-support) | Lifecycle, startup briefing, formatting, permissions, notifications, and the local compatibility observation feed according to host scope. [Session store behavior](SETUP_GUIDE.md#37-session-store-capture-summaries-and-harvest-on-by-default) · [Optional status line](SETUP_GUIDE.md#32-statusline-optional) |
 
 Codex receives its manifest-selected skill set and store/startup handlers; role prompts are read-and-dispatch only. Claude Code gets all three component types. Cursor gets `skills/` (minus a few host-/context-restricted skills, #340) and `agents/` only — see [Cursor](#cursor) above. The `plugin-hooks/` name does double duty: besides dodging the Claude Code bug, it keeps the hooks out of `hooks/`, which is where Cursor's folder discovery would otherwise find and wire them.
@@ -210,6 +210,7 @@ Specialized role prompts for the selected workflow. Claude Code and Cursor decla
 "Use modal-ops to check GPU utilization"
 "Use code-reviewer to assess this PR for correctness and test coverage"
 "Use spec-reviewer to verify the implementation matches the plan"
+"Use checkout-editor to rename load_config to read_config in lib/ and report each edit"
 ```
 
 ## Safety

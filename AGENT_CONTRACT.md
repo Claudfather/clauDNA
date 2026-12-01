@@ -33,7 +33,7 @@ Each agent file begins with YAML frontmatter delimited by `---` lines, followed 
 | `memory` | string | Memory scope can be `none`, `user`, or `project`. An explicit `Bash` entry in `tools` rules out `memory: user` in foreground and background agents. |
 | `tools` | list | List of tool names available to the agent (e.g. `Read`, `Grep`, `Glob`, `Bash`, `Write`, `Edit`). Must be a YAML list of strings. |
 | `background` | boolean | Claude Code background execution hint. The validator checks the type when the value is non-null. |
-| `isolation` | string | Isolation mode (e.g. `worktree`). |
+| `isolation` | string | Claude Code isolation mode. `worktree` runs the agent in a temporary Git worktree. Omit the field to work in the caller's checkout. |
 
 ### Frontmatter example
 
