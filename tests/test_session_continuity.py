@@ -990,6 +990,11 @@ def test_scoped_review_resume_fixture_preserves_unknown_effect(store, tmp_path, 
     verify_args = ("--sha256", snapshot_sha, "--plan-sha256", plan_sha, "--wait-sha256", wait_sha,
                    "--receipt-sha256", receipt_sha)
     assert review("verify", *verify_args, data=receipt.stdout).stdout == b"matched\n"
+    for constant in (b"NaN", b"Infinity", b"-Infinity"):
+        malformed = parent_acceptance.replace(b'"findings": []', b'"findings": [' + constant + b']')
+        result = review("verify", *verify_args[:-1], hashlib.sha256(malformed).hexdigest(), data=malformed)
+        assert result.returncode == 2 and not result.stdout
+        assert b"nonstandard JSON constant" in result.stderr
     wrong_wait = parent_acceptance.replace(b'"completed_wait_id": "agent-fixture-1"',
                                            b'"completed_wait_id": "unrelated-agent"')
     verify_wrong_wait = (*verify_args[:-1], hashlib.sha256(wrong_wait).hexdigest())

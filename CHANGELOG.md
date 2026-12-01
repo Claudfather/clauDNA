@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Document how to turn a reviewed correction into a repeatable workflow check using the staged-review regression as the first example.
 
 ### Fixed
+- Reject nonstandard JSON constants in review acceptance receipts and fail package verification if a staged subtree cannot be read.
 - Reject explicit YAML null values for required skill and agent name and description fields. Preserve the existing diagnostic for missing fields.
 - Match dollar-quote and heredoc guard test observations to the system Bash version, retain the full denial corpus and explicit decoder expectations, and cover the macOS Bash 3.2 runtime floor in CI.
 - Avoid pathological Bash 3.2 quote stripping before the permissions hook's size-limit guard, preserving its command normalization and allow/deny policy.

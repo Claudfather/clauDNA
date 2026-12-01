@@ -193,6 +193,10 @@ def _unique_receipt_keys(pairs: list[tuple[str, object]]) -> dict:
     return values
 
 
+def _reject_receipt_constant(value: str) -> None:
+    raise ValueError(f"parent acceptance contains nonstandard JSON constant {value}")
+
+
 def receipt_matches(data: bytes, expected: str, *, snapshot: str, plan: str, wait: str, base: str) -> None:
     """Check bindings; the parent, using real host controls, must establish provenance."""
     for digest in (expected, snapshot, plan, wait):
@@ -200,7 +204,8 @@ def receipt_matches(data: bytes, expected: str, *, snapshot: str, plan: str, wai
     if len(data) > BYTE_LIMIT or sha256(data) != expected:
         raise ValueError("parent acceptance bytes differ from their expected SHA-256")
     try:
-        receipt = json.loads(data, object_pairs_hook=_unique_receipt_keys)
+        receipt = json.loads(data, object_pairs_hook=_unique_receipt_keys,
+                             parse_constant=_reject_receipt_constant)
     except RecursionError as exc:
         raise ValueError("parent acceptance JSON is nested too deeply") from exc
     sentinel = object()

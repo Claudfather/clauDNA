@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from package_release import PackageError, build, digest, package_version, safe_path  # noqa: E402
 from qualify_package import (filesystem_snapshot, fixture_environment, qualify,  # noqa: E402
-                             snapshot_digest, verify_package)
+                             read_tree, snapshot_digest, verify_package)
 
 
 @pytest.fixture(autouse=True)
@@ -64,6 +64,32 @@ def test_package_version_accepts_leading_zero_and_keeps_agreement_check():
     assert package_version(_version_files(["01.2.3"] * 3)) == "01.2.3"
     with pytest.raises(PackageError, match="manifest versions disagree"):
         package_version(_version_files(["1.2.3", "1.2.4", "1.2.3"]))
+
+
+def test_package_tree_cannot_skip_a_directory_with_a_read_error(tmp_path, monkeypatch):
+    branch = tmp_path / "subtree"
+    branch.mkdir()
+    (branch / "tracked").write_text("required contents")
+    branch.chmod(0o555)
+    tmp_path.chmod(0o555)
+    scandir = os.scandir
+
+    def deny_subtree(path):
+        if Path(path) == branch:
+            raise PermissionError("cannot read staged subtree")
+        return scandir(path)
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "scandir", deny_subtree)
+            with pytest.raises(PermissionError, match="cannot read staged subtree"):
+                read_tree(tmp_path)
+        branch.chmod(0o000)
+        with pytest.raises(PackageError, match="staged directory is not read-only"):
+            read_tree(tmp_path)
+    finally:
+        branch.chmod(0o700)
+        tmp_path.chmod(0o700)
 
 
 def test_reproducible_full_tracked_export_ignores_dirty_files_and_export_attributes(repo, tmp_path):

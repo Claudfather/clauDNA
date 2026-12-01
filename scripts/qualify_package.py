@@ -42,14 +42,20 @@ def unique_object(pairs: list[tuple[str, object]]) -> dict:
     return value
 
 
+def _raise_walk_error(error: OSError) -> None:
+    raise error
+
+
 def read_tree(stage: Path) -> dict[str, tuple[str, bytes]]:
     require(stage.is_dir() and not stage.is_symlink(), "missing staged package")
     files = {}
-    for directory, folders, names in os.walk(stage):
+    for directory, folders, names in os.walk(stage, onerror=_raise_walk_error):
         current = Path(directory)
         require(current.stat().st_mode & 0o7777 == 0o555, "staged directory is not read-only")
         for name in folders:
-            require(not (current / name).is_symlink(), "staged symlink")
+            mode = (current / name).lstat().st_mode
+            require(stat.S_ISDIR(mode), "staged symlink or non-directory")
+            require(stat.S_IMODE(mode) == 0o555, "staged directory is not read-only")
         for name in names:
             path = current / name
             relative = path.relative_to(stage).as_posix()
