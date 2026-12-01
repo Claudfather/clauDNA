@@ -147,6 +147,17 @@ def _continuity_command(args) -> int:
                 store, **owner, scope=args.scope, workflow=args.workflow, source=Path(args.source),
                 source_sha256=args.source_sha256, decision=args.decision,
                 content=sys.stdin.read(1048577), expect=args.expect)
+        elif args.action == "artifact-read":
+            from . import review_snapshot
+
+            selected = continuity.selected_artifact(
+                store, **owner, scope=args.scope, from_session=args.from_session, path=Path(args.path))
+            if selected.status != "found" or selected.artifact_path is None:
+                raise ValueError(selected.reason or "selected artifact unavailable")
+            relative = selected.artifact_path.relative_to(store.root)
+            data = review_snapshot.read_verified(store.root.resolve(strict=True), relative, args.sha256)
+            sys.stdout.buffer.write(data)
+            return 0
         elif args.action == "artifact-path" and args.path:
             if not args.from_session or args.workflow:
                 raise ValueError("explicit artifact path requires from-session and cannot select a workflow")
@@ -488,11 +499,17 @@ def main(argv: list[str] | None = None) -> int:
     handoff.add_argument("--json", action="store_true")
     continuity = sub.add_parser("continuity", help="explicit scoped handoff and artifact pointers")
     actions = continuity.add_subparsers(dest="action", required=True)
-    for action in ("resolve", "artifact-path", "publish", "context", "import"):
+    for action in ("resolve", "artifact-path", "artifact-read", "publish", "context", "import"):
         entry = actions.add_parser(action, parents=[rooted])
         entry.add_argument("--session", required=True)
         entry.add_argument("--host", required=True, choices=("claude", "codex", "cursor"))
         entry.add_argument("--scope", required=True)
+        if action == "artifact-read":
+            entry.set_defaults(json=False)
+            entry.add_argument("--from-session", required=True)
+            entry.add_argument("--path", required=True)
+            entry.add_argument("--sha256", required=True)
+            continue
         entry.add_argument("--json", action="store_true")
         if action == "context":
             entry.add_argument("--privacy", choices=("public", "private"), required=True)
@@ -513,6 +530,14 @@ def main(argv: list[str] | None = None) -> int:
             entry.add_argument("--source", required=True, help="explicit absolute legacy file, read-only")
             entry.add_argument("--source-sha256", required=True, help="fingerprint bound to the selected source read")
             entry.add_argument("--decision", choices=("initial", "reimport"), required=True)
+    review = sub.add_parser("review-snapshot", help="capture and compare exact tracked local review inputs")
+    review.add_argument("action", choices=("capture", "compare", "verify"))
+    review.add_argument("--worktree", type=Path, required=True)
+    review.add_argument("--base", required=True)
+    review.add_argument("--sha256")
+    review.add_argument("--plan-sha256")
+    review.add_argument("--receipt-sha256")
+    review.add_argument("--wait-sha256")
     skill = sub.add_parser("skill-start", help="best-effort Codex agent procedure entry; not task success",
                            parents=[rooted])
     skill.add_argument("skill", help="selected claudna skill slug; no task arguments")
@@ -590,6 +615,28 @@ def main(argv: list[str] | None = None) -> int:
         return _owned_path_command(args)
     if args.verb in ("continuity", "handoff-write"):
         return _continuity_command(args)
+    if args.verb == "review-snapshot":
+        from . import review_snapshot
+
+        try:
+            if args.action != "capture":
+                review_snapshot.require_sha256(args.sha256 or "")
+            if args.action == "verify":
+                review_snapshot.receipt_matches(
+                    sys.stdin.buffer.read(review_snapshot.BYTE_LIMIT + 1), args.receipt_sha256 or "",
+                    snapshot=args.sha256, plan=args.plan_sha256 or "", wait=args.wait_sha256 or "", base=args.base)
+            data = review_snapshot.capture(args.worktree, args.base)
+            if args.action == "capture":
+                sys.stdout.buffer.write(data)
+                return 0
+            if review_snapshot.sha256(data) != args.sha256:
+                print("stale: tracked review inputs differ", file=sys.stderr)
+                return 1
+            print("matched")
+            return 0
+        except (OSError, ValueError) as exc:
+            print(f"review snapshot unavailable: {exc}", file=sys.stderr)
+            return 2
     if args.verb == "skill-start":
         from .host_codex import record_skill_start
 

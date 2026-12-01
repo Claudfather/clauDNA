@@ -14,8 +14,9 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from package_release import PackageError, build, package_version, safe_path  # noqa: E402
-from qualify_package import fixture_environment, qualify, verify_package  # noqa: E402
+from package_release import PackageError, build, digest, package_version, safe_path  # noqa: E402
+from qualify_package import (filesystem_snapshot, fixture_environment, qualify,  # noqa: E402
+                             read_tree, snapshot_digest, verify_package)
 
 
 @pytest.fixture(autouse=True)
@@ -63,6 +64,32 @@ def test_package_version_accepts_leading_zero_and_keeps_agreement_check():
     assert package_version(_version_files(["01.2.3"] * 3)) == "01.2.3"
     with pytest.raises(PackageError, match="manifest versions disagree"):
         package_version(_version_files(["1.2.3", "1.2.4", "1.2.3"]))
+
+
+def test_package_tree_cannot_skip_a_directory_with_a_read_error(tmp_path, monkeypatch):
+    branch = tmp_path / "subtree"
+    branch.mkdir()
+    (branch / "tracked").write_text("required contents")
+    branch.chmod(0o555)
+    tmp_path.chmod(0o555)
+    scandir = os.scandir
+
+    def deny_subtree(path):
+        if Path(path) == branch:
+            raise PermissionError("cannot read staged subtree")
+        return scandir(path)
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "scandir", deny_subtree)
+            with pytest.raises(PermissionError, match="cannot read staged subtree"):
+                read_tree(tmp_path)
+        branch.chmod(0o000)
+        with pytest.raises(PackageError, match="staged directory is not read-only"):
+            read_tree(tmp_path)
+    finally:
+        branch.chmod(0o700)
+        tmp_path.chmod(0o700)
 
 
 def test_reproducible_full_tracked_export_ignores_dirty_files_and_export_attributes(repo, tmp_path):
@@ -207,6 +234,136 @@ def test_staged_lifecycle_and_doctor_are_deterministic_fixture_only_evidence(rep
     assert verify_package(first) == receipt
     with pytest.raises(PackageError, match="already exists"):
         qualify(first, standalone=True)
+
+    # Inspect an already-qualified output without toolchain/owner setup, even
+    # when provider sandboxes and development imports are unavailable.
+    env_dir = tmp_path / "inspection"
+    env_dir.mkdir()
+    env = fixture_environment(env_dir)
+    before = filesystem_snapshot(env_dir), filesystem_snapshot(first)
+    result, report = inspect_package(first, env=env)
+    assert result.returncode == 0 and result.stderr == ""
+    assert report["package"]["status"] == "verified"
+    assert report["fixture_qualification"] == report["source_check"] == "not_inspected"
+    assert all(rows == [{"status": "unknown", "reason": "no observation selected"}]
+               for rows in report["observations"].values())
+    assert before == (filesystem_snapshot(env_dir), filesystem_snapshot(first))
+
+
+def inspect_package(output, selections=(), *, anchor=None, env=None):
+    if anchor is None:
+        anchor = digest((output / "receipt.json").read_bytes())
+    argv = [sys.executable, "-S", "-B", str(ROOT / "scripts/qualify_package.py"),
+            "--inspect-workflow", "--package", str(output), "--expected-receipt-sha256", anchor]
+    for kind, path, expected in selections:
+        argv.extend(("--observation", kind, str(path), expected))
+    result = subprocess.run(argv, env=env, capture_output=True, text=True, check=False, timeout=30)
+    return result, json.loads(result.stdout)
+
+
+def workflow_observation(receipt, kind):
+    candidate = {"commit": receipt["commit"], "version": receipt["version"],
+                 "archive_sha256": receipt["archive"]["sha256"],
+                 "files_sha256": snapshot_digest(receipt["files"])}
+    observation = {"schema": "claudna.package-workflow-observation/1", "kind": kind, "candidate": candidate,
+                   "host": "codex-cli", "host_version": "0.0.0-fixture", "scenario": "resume",
+                   "loaded_package": {"loaded_from": "/synthetic/loaded", "files_sha256": candidate["files_sha256"]},
+                   "status": "pass", "outcome": "synthetic captured outcome"}
+    if kind == "consumer":
+        observation.update(consumer="synthetic-reader", consumer_version="1.2.3", contract="handoff/2")
+    return observation
+
+
+def observation_file(tmp_path, name, observation):
+    path = tmp_path / f"{name}.json"
+    raw = json.dumps(observation).encode()
+    path.write_bytes(raw)
+    return observation["kind"], path, digest(raw)
+
+
+def test_inspection_separately_reports_selected_observations_and_known_failure(repo, tmp_path):
+    output = tmp_path / "output"
+    receipt = build(repo, "HEAD", output, standalone=True)
+    native = workflow_observation(receipt, "native")
+    consumer = workflow_observation(receipt, "consumer")
+    recovery = workflow_observation(receipt, "recovery")
+    recovery.update(status="fail", outcome="loaded candidate could not resolve retained handoff")
+    selections = [observation_file(tmp_path, "native", native), observation_file(tmp_path, "consumer", consumer),
+                  observation_file(tmp_path, "recovery", recovery)]
+    before = filesystem_snapshot(tmp_path)
+    result, report = inspect_package(output, selections)
+    assert result.returncode == 0 and report["evidence_class"] == "supplied observations"
+    for value in (native, consumer, recovery):
+        row, = report["observations"][value["kind"]]
+        assert row["status"] == value["status"] and row["supplied_observation"] == value
+    assert before == filesystem_snapshot(tmp_path)
+
+
+def test_inspection_keeps_missing_malformed_stale_mixed_and_conflicting_observations_unknown(repo, tmp_path):
+    output = tmp_path / "output"
+    receipt = build(repo, "HEAD", output, standalone=True)
+    native = workflow_observation(receipt, "native")
+    genuine = observation_file(tmp_path, "genuine", native)
+    conflict = observation_file(tmp_path, "conflict", {**native, "status": "fail"})
+    mixed = observation_file(tmp_path, "mixed", {**native, "candidate":
+                             {**native["candidate"], "commit": "0" * 40}})
+    missing_proof = observation_file(tmp_path, "missing-proof", {**native, "loaded_package": {}})
+    malformed = tmp_path / "malformed.json"
+    malformed.write_bytes(b'{"kind":"native","kind":"consumer"}')
+    large = observation_file(tmp_path, "oversize", {**native, "outcome": "x" * (1024 * 1024)})
+    changed = observation_file(tmp_path, "changed", native | {"scenario": "new"})
+    changed[1].write_bytes(b"modified since retention")
+    result, report = inspect_package(output, [genuine, conflict, mixed, missing_proof,
+                                     ("native", malformed, digest(malformed.read_bytes())),
+                                     large, changed, ("native", tmp_path / "missing", "1" * 64)])
+    assert result.returncode == 0
+    rows = report["observations"]["native"]
+    assert all(row["status"] == "unknown" and "supplied_observation" not in row for row in rows)
+    assert [row["reason"] for row in rows] == [
+        "duplicate or conflicting observations for the same subject",
+        "duplicate or conflicting observations for the same subject",
+        "observation refers to a different candidate", "actual loaded package proof missing or different",
+        "duplicate JSON field", "observation exceeds 1 MiB", "observation digest mismatch",
+        "observation missing or unreadable",
+    ]
+    _, duplicate = inspect_package(output, [genuine, genuine])
+    assert all(row["status"] == "unknown" and "more than once" in row["reason"]
+               for row in duplicate["observations"]["native"])
+    unattested = observation_file(tmp_path, "unknown", {**native, "status": "unknown"})
+    _, observed_unknown = inspect_package(output, [unattested])
+    assert observed_unknown["observations"]["native"][0]["status"] == "unknown"
+
+
+def test_inspection_rejects_coherent_false_commit_and_missing_base_receipt(repo, tmp_path):
+    output = tmp_path / "output"
+    receipt = build(repo, "HEAD", output, standalone=True)
+    receipt_path = output / "receipt.json"
+    original_receipt = receipt_path.read_bytes()
+    retained = digest(original_receipt)
+    selected = observation_file(tmp_path, "native", workflow_observation(receipt, "native"))
+    false_commit = "0" * 40
+    descriptor_path = output / "claude-marketplace.json"
+    original_descriptor = descriptor_path.read_bytes()
+    descriptor = json.loads(original_descriptor)
+    descriptor["plugins"][0]["source"]["sha"] = false_commit
+    descriptor_path.write_text(json.dumps(descriptor))
+    receipt.update(commit=false_commit, descriptor={"name": descriptor_path.name,
+                                                   "sha256": digest(descriptor_path.read_bytes())})
+    receipt_path.write_text(json.dumps(receipt))
+    assert verify_package(output)["commit"] == false_commit  # Internal agreement alone accepts the forgery.
+    result, report = inspect_package(output, [selected], anchor=retained)
+    assert result.returncode == 1 and report["package"]["reason"] == "release receipt digest mismatch"
+    assert report["observations"]["native"][0]["status"] == "unknown"
+
+    receipt_path.unlink()
+    result, report = inspect_package(output, anchor=retained)
+    assert result.returncode == 1 and report["package"]["status"] == "failed"
+
+    receipt_path.write_bytes(original_receipt)
+    descriptor_path.write_bytes(original_descriptor)
+    (output / "package.tar.gz").write_bytes(b"archive from another candidate")
+    result, report = inspect_package(output, anchor=retained)
+    assert result.returncode == 1 and report["package"]["reason"] == "archive differs from staged tracked files"
 
 
 @pytest.mark.parametrize("relative", ["plugin-hooks/lib/state-dir.sh", "lib/claudna/session_store/schema.py",

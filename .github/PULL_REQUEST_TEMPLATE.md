@@ -10,8 +10,8 @@
 
 <!-- How did you verify this works? -->
 
-- [ ] Tested locally with `claude --plugin-dir /path/to/clauDNA`
-- [ ] `make check` passes (the exact check-set CI runs)
+- [ ] Smoked the change on the affected host where applicable
+- [ ] `make check` passes (the primary CI check-set)
 
 ## Checklist
 

@@ -1,6 +1,8 @@
 # clauDNA
 
-Curated skills, agents, and hooks for shipping software — codebase audits, plan review, build workflows, and infrastructure operations. Packaged for **Claude Code** (via the `Claudfather` marketplace), **Cursor**, and **Codex**. See the [generated support table and lifecycle guide](documentation/guides/PACKAGE_SUPPORT.md) for each host's selected skills, prerequisites, update/removal paths and evidence limits. The [local package doctor](documentation/guides/PACKAGE_SUPPORT.md#local-package-doctor) checks the loaded package without launching tools or changing settings.
+clauDNA gives software teams a common way to plan, review, ship, and resume work with their coding agents. It packages curated skills, role definitions, and host-specific hooks for **Claude Code**, **Codex**, and **Cursor**.
+
+The [generated support table](documentation/guides/PACKAGE_SUPPORT.md) lists each host's workflows, prerequisites, install paths, and verification limits. Use the [local package doctor](documentation/guides/PACKAGE_SUPPORT.md#local-package-doctor) to check the loaded package.
 
 ## Quick Start
 
@@ -15,17 +17,16 @@ Inside Claude Code:
 /plugin install claudna@Claudfather
 ```
 
-That's it. Skills become available as `/claudna:<skill-name>` (namespaced under the plugin). Tab completion works — type `/claudna:` and press Tab to browse, or `/claudna:au` and Tab to narrow. Hooks (auto-format, pretooluse permission expansion, notifications) activate automatically when the plugin is enabled.
+Once the plugin is loaded, invoke skills as `/claudna:<skill-name>`. Type `/claudna:` and press Tab to browse. Enabling the plugin registers the declared Claude Code hooks. The marketplace resolves the repository's default branch at fetch time. See [distribution and version guarantees](CONTRIBUTING.md#release-process).
 
 ### Cursor
 
 The Cursor manifest is [`.cursor-plugin/plugin.json`](./.cursor-plugin/plugin.json). It ships `skills/` (minus a few host-/context-restricted skills, #340) and `agents/`, and **deliberately no hooks**. The shell hooks in `plugin-hooks/` are wired through the respective Claude Code and Codex manifests; Cursor remains hook-free. Skills appear under *Agent Decides* and are invocable as `/<skill-name>` in chat.
 
-Three install paths, depending on what you have:
+Use a repo-backed team marketplace or a local checkout. Public marketplace availability is tracked separately in the [package support guide](documentation/guides/PACKAGE_SUPPORT.md#cursor).
 
-1. **From the Cursor marketplace** — open **Customize** in the sidebar, search for `clauDNA`, and choose **Install**, picking a project or user scope. (Pending Cursor's review — see [CONTRIBUTING § Submitting to the Cursor marketplace](./CONTRIBUTING.md#submitting-to-the-cursor-marketplace).)
-2. **As a team marketplace** (Teams and Enterprise) — **Dashboard → Plugins & MCPs → Add Marketplace → Import from Repo**, with `https://github.com/Claudfather/clauDNA`. Enable **Auto Refresh** so pushes to `main` re-index the plugin. This path works today and does not wait on review.
-3. **From a local checkout** — copy or symlink the repo into `~/.cursor/plugins/local/claudna`, then run **Developer: Reload Window**. Cursor only follows symlinks whose target resolves inside that folder, so copy the tree if a symlink to your checkout is ignored.
+1. **Team marketplace** (Teams and Enterprise) — import `https://github.com/Claudfather/clauDNA` through **Dashboard → Plugins & MCPs → Add Marketplace → Import from Repo**.
+2. **Local testing** — copy the checkout into `~/.cursor/plugins/local/claudna`, then run **Developer: Reload Window** and verify the loaded components.
 
 ### Codex
 
@@ -33,8 +34,8 @@ Use the supported Codex plugin marketplace interface to add `Claudfather/clauDNA
 and install `claudna@Claudfather`. The manifest explicitly selects its workflow skills:
 Claude-only cleanup and the two source-checkout contribution skills are excluded.
 Use skill mentions or read the installed skill file; all selected entrypoints link
-the [Codex tool mapping](skills/_shared/codex-tools.md). All eight role prompts map to a read-and-dispatch procedure, with no native agent
-registration. A route is supported only where actual same-host controls and the
+the [Codex tool mapping](skills/_shared/codex-tools.md). Codex uses bundled role
+prompts through read-and-dispatch. A route is supported only where actual same-host controls and the
 required fixture proof pass; unsupported routes remain explicit. A desktop result
 does not establish CLI support.
 
@@ -63,19 +64,19 @@ For bots, CI runners, and Docker images, drop a `settings.json` with `enabledPlu
 |-----------|-------|----------|
 | `skills/` | [Derived by host](documentation/guides/PACKAGE_SUPPORT.md#declared-support) | User-invocable slash commands |
 | `agents/` | 9 | `snowflake-analyst`, `dbt-engineer`, `neon-analyst`, `modal-ops`, `railway-ops`, `vercel-ops`, `code-reviewer`, `spec-reviewer`, `checkout-editor` |
-| `plugin-hooks/` | 6 wired + 1 opt-in | SessionStart briefing (opt-out `CLAUDNA_SESSION_BRIEFING=0`), auto-format on Write/Edit, PreToolUse permission expansion, PreCompact capture gate, macOS notifications, and the session store (boundaries, activity, summaries, draft harvest and local skill telemetry, all on by default; SETUP_GUIDE §3.7). (`statusline.sh` is opt-in — see [SETUP_GUIDE §3.2](./SETUP_GUIDE.md#32-statusline-optional).) Named `plugin-hooks/` to avoid a Claude Code bug that deletes any project-root `hooks/` directory between tool calls. |
+| `plugin-hooks/` | [Derived by host](documentation/guides/PACKAGE_SUPPORT.md#declared-support) | Lifecycle, startup briefing, formatting, permissions, notifications, and the local compatibility observation feed according to host scope. [Session store behavior](SETUP_GUIDE.md#37-session-store-capture-summaries-and-harvest-on-by-default) · [Optional status line](SETUP_GUIDE.md#32-statusline-optional) |
 
 Codex receives its manifest-selected skill set and store/startup handlers; role prompts are read-and-dispatch only. Claude Code gets all three component types. Cursor gets `skills/` (minus a few host-/context-restricted skills, #340) and `agents/` only — see [Cursor](#cursor) above. The `plugin-hooks/` name does double duty: besides dodging the Claude Code bug, it keeps the hooks out of `hooks/`, which is where Cursor's folder discovery would otherwise find and wire them.
 
 ## Design Philosophy
 
-**Skills are thinking frameworks, not SKUs.** Before adding a new skill, ask: can this be a lens or mode inside an existing skill? Every skill description loads into every session, so fragmenting one capability into per-action skills bloats context and hides the framework the agent should be thinking in. Prefer one skill with modes over N near-duplicates — `/adversarial-review` runs single, dispatch, and respond modes; `/ironclad` fields an entire review panel through one entry point.
+**Prefer a shared workflow with modes.** Before adding a skill, check whether an existing skill can carry the new behavior. The canonical catalog budget limits the text maintainers can add. Actual listings depend on host selection and manual-invocation rules.
 
 **Descriptions are routing surfaces.** The `description` field is what the model reads when choosing a skill, so it states *when to reach for the skill*, never how the skill works internally: trigger conditions first, confusable siblings disambiguated in place ("For X, use /claudna:Y"), CLI flags documented only in `argument-hint`. The grammar is contract-bound and validator-enforced — see [SKILL_CONTRACT.md §2.1](./SKILL_CONTRACT.md).
 
 ## Skills
 
-Invocable as `/claudna:<name>` after marketplace install (e.g. `/claudna:audit tech-debt`). Bare names below are shown without the prefix for readability.
+Examples below use the bare skill name for readability. For the full inventory and host availability, use the [generated support table](documentation/guides/PACKAGE_SUPPORT.md#declared-support).
 
 On a host without Claude Code's namespaced commands (Cursor, or an agent that reads `skills/` directly), read `/claudna:<name>` in skill text as the skill `<name>`, invoked however that host invokes skills ([SKILL_CONTRACT §2.1](./SKILL_CONTRACT.md)).
 
@@ -180,7 +181,8 @@ Building (the core loop)
                                    ├── Challenge round (first principles review)
                                    ├── Build & test
                                    ├── PR with deliverable audit
-                                   └── Say "next" → auto-compacts → next phase
+                                   └── Run /compact, then /claudna:build for the next phase
+  /claudna:build-all             → Run multiple approved phases in order
 
 Reviewing
 ───────────────────────────────────────────────────
@@ -197,7 +199,7 @@ End of Day
 
 ## Agents
 
-Specialized personas invoked by skills or directly:
+Specialized role prompts for the selected workflow. Claude Code and Cursor declare native agent definitions. Codex uses the prompts with the host's actual subagent controls.
 
 ```
 "Use snowflake-analyst to find the largest tables"
@@ -213,11 +215,11 @@ Specialized personas invoked by skills or directly:
 
 ## Safety
 
-The marketplace install is managed by Claude Code: plugins live under `~/.claude/plugins/cache/Claudfather/claudna/<version>/`. Updates land in a new version directory; old versions are kept for ~7 days before auto-cleanup.
+Claude Code manages its plugin cache and update lifecycle. Use the [host lifecycle controls](documentation/guides/PACKAGE_SUPPORT.md#install-update-pin-and-remove) to update or remove an installation.
 
-**Never touched by claudna:**
-- `~/.claude/settings.json` — user-managed. claudna never writes here. Recommended snippets are documented in SETUP_GUIDE for you to merge manually.
-- `~/.claude/notes/` — your personal files. claudna never writes here; the session engine's resume mode can copy a legacy `notes/projects/<slug>/context-resume.md` handoff into a project with no handoff yet. It preserves the source unchanged, and subsequent resumes use the project copy.
+- User settings stay under the operator's control. The Claude-only legacy cleanup workflow can update or remove the old `statusLine` entry after an explicit operator choice.
+- Resume can import the exact authorized legacy personal handoff into the current native session and preserves the original. The project compatibility copy refreshes an existing eligible file and leaves session-owned workflow evidence in the session store.
+- Skill observations stay local. Default-on summaries use the Claude provider on Claude Code and Codex. See the [capture and summary controls](SETUP_GUIDE.md#37-session-store-capture-summaries-and-harvest-on-by-default).
 
 ## Project Template
 
@@ -232,7 +234,7 @@ The marketplace install is managed by Claude Code: plugins live under `~/.claude
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full guide. Writing a new skill? Start with the [Skill Authoring Guide](./documentation/guides/SKILL_AUTHORING_GUIDE.md).
 
-Quick version: branch off `main`, make your change, update CHANGELOG.md, run `make check` (the exact check-set CI runs), open a PR.
+Branch off `main`, make your change, update CHANGELOG.md, run `make check`, and open a PR. CI runs that target alongside its package, runtime-floor, and live-contract jobs.
 
 Working in a Cursor Cloud Agent? `.cursor/environment.json` installs the pinned check toolchain on boot, so `make check` runs without setup — see [CONTRIBUTING § Cloud Agents](./CONTRIBUTING.md#cloud-agents).
 

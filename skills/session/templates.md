@@ -36,6 +36,11 @@ in_flight_branches:
 - Every bullet under Activity / Decisions / Open Questions / Next Steps starts with an ISO-8601 UTC timestamp followed by ` — ` (em-dash with spaces). The reaper parses on this format.
 - `State` is regenerated on handoff/resume writes — never merged with prior content. Checkpoint refreshes `branch`/`working_tree` only and preserves the remaining State fields.
 - Empty sections may be omitted.
+- An interrupted run may add one `## Workflow Evidence (session-owned)` section
+  immediately after the frontmatter, with one line (at most 4 KiB) carrying the selected record locator and expected
+  SHA-256. Ordinary section limits and reaper rules do not apply. Preserve it
+  while the selected action is unresolved, following
+  [workflow continuity](../_shared/workflow-continuity.md).
 - A bullet may carry a `(stale-flagged YYYY-MM-DD)` suffix added by the reaper. On the next pass, if the soft-drop conditions still hold, the bullet is dropped.
 - A bullet may carry a `[pin]` suffix added by the user to opt out of soft drops.
 - Maximum 10 bullets per section. If a section grows past 10, the reaper drops oldest-first regardless of TTL.
@@ -51,7 +56,9 @@ The source contract declares only these guarantees; broader compatibility remain
 - On successful handoff/checkpoint persistence, the runtime returns an absolute `handoff_path` owned by the verified native session SID, with durable filename `handoff.md`. This path is not the source SID for a resumed predecessor.
 - `last_updated:` is an ISO-8601 UTC timestamp.
 - Persistence is atomic. If identity or storage is unavailable, the structured result uses `handoff_path: null`; a guessed location is not evidence of a write.
-- **Compatibility window:** after a successful write, `session-store handoff-write` also writes the same bytes over `<cwd>/.claude/session.md`, atomically, when that is an existing regular file in a real `<cwd>/.claude/` directory. It never creates the file or the directory, never follows a symlink at either, and never copies a captured private session's handoff; a capture-off session's handoff is copied. It returns the outcome as `legacy_copy`: `written`, `skipped` (with its reason), `failed` or `off`. A failed copy never fails the session-owned write. `CLAUDNA_HANDOFF_LEGACY_COPY=0` turns it off. The copy serves readers that still read the per-cwd file 0.34.x wrote (Claudfather/Claudlobby#2924); a later release removes it, with notice under a breaking heading.
+- **Compatibility window:** after a successful write, `session-store handoff-write` also writes the same bytes over `<cwd>/.claude/session.md`, atomically, when that is an existing regular file in a real `<cwd>/.claude/` directory. It never creates the file or the directory, never follows a symlink at either, and skips the copy when the captured session is private or the handoff contains
+the session-owned workflow evidence marker. The marker also applies when capture
+is off. It returns the outcome as `legacy_copy`: `written`, `skipped` (with its reason), `failed` or `off`. A failed copy never fails the session-owned write. `CLAUDNA_HANDOFF_LEGACY_COPY=0` turns it off. The copy serves readers that still read the per-cwd file 0.34.x wrote (Claudfather/Claudlobby#2924); a later release removes it, with notice under a breaking heading.
 
 Section names, ordering, `schema_version`, and other fields are informal and may change without notice. Changing a declared guarantee is a breaking change and requires a `CHANGELOG.md` entry under a breaking heading. These source-level promises do not establish native host or external consumer acceptance.
 

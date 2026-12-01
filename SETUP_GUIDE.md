@@ -81,7 +81,7 @@ What `/claudna:cleanup-legacy-install` does:
 - Detects breadcrumb files (`~/.claude/.clauDNA-repo`, `~/.claude/.claudfather-repo`, `~/.claude/.claudefather-repo`).
 - Enumerates the plugin's own skills/agents/hooks and finds matching-name files in `~/.claude/skills/`, `~/.claude/agents/`, `~/.claude/hooks/`. Files that match by name AND have identical content to the plugin's version are flagged as safe to remove. Files that differ are flagged for explicit per-file confirmation (so you don't lose anything you customized).
 - Detects stale `statusLine` config pointing at `~/.claude/hooks/statusline.sh` and offers to either update the path to the plugin cache or remove the entry.
-- Backs everything up to `~/.local/share/clauDNA/backups/cleanup-legacy-install-<timestamp>/` before removing anything. Restore is a `cp -r` away if you change your mind.
+- Backs up the selected legacy files under `R/backups/legacy-install/<run>/` before removal. `R` is the effective clauDNA state root and `<run>` uses the verified Claude session identity. Follow the restore instructions reported by the cleanup skill for that backup.
 - Leaves your `permissions.allow` entries alone — those were added by install.sh additively and are still useful in the plugin world.
 
 If you'd rather do it manually, the affected paths are:
@@ -128,12 +128,15 @@ Skills only need the tools they invoke — install on demand, not up front.
 
 ## 2. Configuration Hierarchy
 
-Claude Code reads configuration from multiple locations, merged in this order (later overrides earlier):
+Claude Code applies settings by scope. For a conflicting scalar setting, the highest applicable level wins:
 
-1. **Managed settings** (enterprise) — `/etc/claude/settings.json`
-2. **Global user settings** — `~/.claude/settings.json`
-3. **Project settings** — `<project>/.claude/settings.json`
-4. **Local settings** — `<project>/.claude/settings.local.json` (gitignored)
+1. **Managed settings** delivered through the organization's managed file, device policy, or server settings.
+2. **Command-line settings** supplied with `--settings` for this run.
+3. **Project-local settings** at `<project>/.claude/settings.local.json`.
+4. **Shared project settings** at `<project>/.claude/settings.json`.
+5. **User settings** at `~/.claude/settings.json`.
+
+Lists such as permission rules merge. For managed paths by platform and precedence exceptions, see [Claude Code settings precedence](https://code.claude.com/docs/en/settings#settings-precedence).
 
 ### What goes where
 
@@ -283,18 +286,7 @@ Sandbox configuration eliminates ~84% of permission prompts by auto-approving Ba
 }
 ```
 
-If you enable sandbox, you may also want these filesystem extensions. The skills write their scratch files inside a private directory they make with `mktemp -d` under `$TMPDIR`, or under `/tmp` when `TMPDIR` is unset; if yours points elsewhere, allow that path instead of `/tmp/**`:
-
-```json
-{
-  "permissions": {
-    "allow": [
-      "Edit(/tmp/**)",
-      "Edit(~/.claude/**)"
-    ]
-  }
-}
-```
+If the active sandbox blocks workspace scratch, check the exact state root and native-session path returned by the allocator. Skill scratch lives under `R/sessions/<native-sid>/scratch/`, where `R` is the absolute `CLAUDNA_STATE_DIR` or `~/.claudna`. Grant only the path the selected workflow needs. When ownership or ordinary write permission is unavailable, that workflow reports scratch unavailable. See [storage ownership](documentation/guides/STORAGE_OWNERSHIP.md#manual-allocation).
 
 ### 3.4 Plugin-provided hooks (no action required)
 
@@ -312,11 +304,11 @@ You don't need to add anything to `settings.json` for them. To verify they're fi
 
 ### 3.5 PreCompact capture hook
 
-The plugin ships a `PreCompact` hook that automatically triggers `/claudna:capture` before context compaction, so session learnings get captured before they're lost.
+Claude Code's clauDNA fallback prompts for capture when it holds the compaction role. With a compatible, registered Claudron hook pack, Claudron owns the prompt. See [hook stacking](#74-hook-stacking-with-claudrons-session-loop).
 
-**How it works:** On the first compaction attempt in a session (manual `/compact` or auto-compaction), the hook blocks compaction and instructs Claude to run `/claudna:capture` (a bare capture distills the session). After capture completes, Claude retries `/compact` and the hook allows it through. When it blocks, the hook leaves a marker in `~/.claudna/hooks/`; the retry finds it, removes it and goes through. So the hook blocks the first attempt of **each** compaction, not once per session.
+When the fallback holds the role, it blocks the first attempt and requests `/claudna:capture`. It records that request in `R/sessions/<native-sid>/hooks/reflected`. The retry consumes the marker and permits compaction. The marker records a prompt, and capture completion needs its own evidence.
 
-**Opt-out:** Set `CLAUDNA_PRECOMPACT_REFLECT=0` in your environment to disable the hook entirely (the env var keeps its historical name; the rename lands with #203). Compaction will proceed without a capture step.
+**Opt-out:** Set `CLAUDNA_PRECOMPACT_REFLECT=0` to disable clauDNA's compaction prompt. A separately installed Claudron hook follows its own policy.
 
 | Context | Default | How to change |
 |---------|---------|---------------|
@@ -330,8 +322,8 @@ The plugin ships a `PreCompact` hook that automatically triggers `/claudna:captu
 Every supported interactive session opens with a short context briefing injected by `plugin-hooks/session-start.sh`: current branch and tree state, an available scoped handoff summary from the session store, and your open PRs — plus a directive telling the agent to synthesize a 1–2 sentence warm start instead of greeting you cold. Continuity requires a verified native session identity and is resolved through scoped references; a source edit or hook fixture does not establish native host acceptance. It is context for the agent, not terminal output.
 
 - **Disable it** with `CLAUDNA_SESSION_BRIEFING=0` (same pattern as `CLAUDNA_PRECOMPACT_REFLECT`).
-- **Bots / CI / `claude -p`:** there is no reliable in-hook headless signal, so the env var *is* the headless mechanism — set `CLAUDNA_SESSION_BRIEFING=0` in your bot environment (the §4.4 Dockerfile recipe includes it). The hook is harmless if left on (it only adds context and degrades silently), but headless runs don't need the token cost.
-- Every network read is timeout-wrapped; missing `gh`, auth failures, and rate limits silently drop the PR section. The hook always exits 0 — invariants enforced in `tests/test_session_start_hook.py`.
+- **Bots / CI / `claude -p`:** set `CLAUDNA_SESSION_BRIEFING=0` to suppress the briefing (§4.4). Startup still reconciles an existing known-terminal delegation slot independently of this setting.
+- PR and review-request lookups require `gh` and session-owned scratch. The hook wraps those reads with `timeout` when that command is available. Unavailable lookups omit the corresponding context.
 - When the session store has harvested (§3.7), the briefing adds one `Memory:` line with the last run's result, so a harvest that stopped working gets noticed.
 
 ### 3.7 Session store (capture, summaries and harvest on by default)
@@ -352,10 +344,10 @@ With summaries enabled, a detached worker summarizes each segment after it is se
 | `CLAUDNA_HARVEST=0` | on for new sessions | Disables draft harvesting for this session and the harvest worker. Also disables automatic summaries unless `CLAUDNA_SESSION_SUMMARY=1` explicitly requests them. |
 | `CLAUDNA_SESSION_SUMMARY` | on for new sessions, including headless/bots | `0` records a persistent summary opt-out; `1` at an opening/resume explicitly enables it. Private sessions never summarize. |
 | `CLAUDNA_SUMMARY_MODEL` | `haiku` | The model the summarizer asks for. |
-| `CLAUDNA_HARVEST_INTERVAL_H` | `6` | Minimum hours between harvest runs. |
+| `CLAUDNA_HARVEST_INTERVAL_H` | `6` | Normal interval between harvest runs. An idle run uses a shorter interval of at most one hour. |
 | `CLAUDNA_UNCLOSED_AFTER_H` | `24` | How long a session whose owning agent process (the `claude` that opened it, recorded as `claude_pid`) is gone may sit open before the sweep closes it as `abandoned`. Never under 1. |
 | `CLAUDNA_STATE_DIR` | `~/.claudna` | Where all clauDNA state lives: the store, hook markers, logs. It must be an absolute path. A relative one keeps no state instead of writing into your project. |
-| `CLAUDNA_HANDOFF_LEGACY_COPY=0` | on, for a compatibility window | Stops the refresh of an existing `<cwd>/.claude/session.md`, the per-cwd file 0.34.x wrote, with each handoff, checkpoint and resume write. The copy never creates the file, skips a captured private session, and never fails the session-owned write; a later release removes it, with notice. |
+| `CLAUDNA_HANDOFF_LEGACY_COPY=0` | on, for a compatibility window | Disables refreshes of an existing `<cwd>/.claude/session.md`. The compatibility copy skips captured private sessions and handoffs with session-owned workflow evidence. It only refreshes an existing eligible file. Copy failures are reported separately from the session-owned write. |
 
 - **What it never does:** it never writes to the vault except through `claudron`, never writes to git (it reads the branch and HEAD once, at SessionStart), never prints into your session, and never blocks. It always exits 0.
 - **Sessions that never ended:** a crash or a kill skips SessionEnd and leaves a session open. About every 6 hours, a SessionStart starts a detached sweep. It closes up to 5 sessions that have sat idle for `CLAUDNA_UNCLOSED_AFTER_H` and whose owning agent process is gone, and marks them `abandoned`. Their last segment is summarized if its recorded policy allows it. A session that recorded no process id is never closed automatically. `python3 -B "<plugin>/lib/claudna/session_store" sweep --dry-run` lists the candidates, and `seal <session-id>` closes one by hand. A worker or manual `seal` cannot override a recorded summary opt-out.
@@ -368,7 +360,7 @@ With summaries enabled, a detached worker summarizes each segment after it is se
 - **Reviewing drafts:** when harvest has written drafts, SessionStart shows a `Memory, to review:` line. `/claudna:capture --review` walks you through them, most-reinforced first: promote, discard or skip each one. Nothing is promoted without you.
 - **Retention:** once every consumer registered for a session has acked a segment (harvest, and any `session export --ack` caller), and the segment is a week old (`CLAUDNA_RETAIN_ACKED_DAYS`), or once it is 30 days old whatever happened to it (`CLAUDNA_RETAIN_DAYS`; `0` turns this age cap off, so only acked segments are retired), the background sweep deletes its directory. A session opened with `CLAUDNA_HARVEST=1` counts harvest as registered from its first segment, so nothing in it retires early just because harvest hasn't run yet. What it summarized stays in the session's rolled-up summary.
 - **Keeping one session out:** `python3 -B "<plugin>/lib/claudna/session_store" private <session-id>` marks a session private: subsequent activity/skill telemetry is suppressed, and it is never summarized or harvested. This does not erase earlier records. `--off` clears the mark.
-- **Activity:** each segment also records what happened inside it, in `seg-NNN/events.jsonl`: one line per prompt, per Skill call, per failing tool call, and per tool call you stopped with Esc. Those hooks run in the background, so no prompt waits on them. Tool events store the tool, the exit code and a normalized, redacted one-line signature, plus a pointer to the call in Claude Code's own transcript. The command and its error output are never copied.
+- **Activity:** each segment can record prompts and skill observations in `seg-NNN/events.jsonl`. Claude Code also records failed and interrupted tool calls. Those events contain the tool, exit status, a normalized redacted signature, and a transcript pointer when available. Codex's declared PostToolUse handler is scoped to Skill. See the [host support table](documentation/guides/PACKAGE_SUPPORT.md#declared-support).
 - **Skill evidence:** Claude's native `Skill` result records an invocation automatically; `ok` means the tool result, not successful execution of the whole procedure or its task. Failed Skill calls retain their skill name on `tool.failed`. The default local store does not depend on `CLAUDNA_TELEMETRY=1`. A missing telemetry file does not mean local recording is off.
 - **Privacy:** prompt text is redacted and capped at 500 characters; `CLAUDNA_CAPTURE_PROMPTS=0` keeps only its length and identifiers. Free text the store keeps, and everything the summarizer sees, goes through the credential redactor first. Summaries also pass an instruction screen (`lib/claudna/screen.py`): text shaped like an injected instruction is kept out of what harvest drafts and the review digest offers. It catches attack shapes, not lies, so drafts stay unverified until you promote them. Directories are `0700` and files `0600`.
 - **When something breaks:** attributable errors, permissions logs, reflection markers and summarizer stderr live in `R/sessions/<native-sid>/hooks/`. Without a usable identity/import, `R/hooks/` retains fixed error classes and counts only. Whole-store harvest/sweep stderr is replaced by a bounded failure code. Health reports counts without copying payload or private identities; inspect the owning files locally. `python3 -B "<plugin>/lib/claudna/session_store" check <session-id>` validates a session's files. Existing old logs remain untouched by relocation.
@@ -413,14 +405,14 @@ CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1 \
     claude -p "your prompt here" --allowedTools "Bash,Read,Edit"
 ```
 
-For locked-down runs that need a single result with no surprises:
+Pass the selected settings explicitly for a scoped plugin run:
 
 ```bash
 CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1 \
-    claude --bare -p "your prompt" --settings ./bot-settings.json --allowedTools "Read"
+    claude -p "your prompt" --settings ./bot-settings.json --allowedTools "Read"
 ```
 
-`--bare` skips auto-discovery of hooks/skills/MCP/CLAUDE.md from the working dir, so the bot run is reproducible across machines.
+Use ordinary `-p` for workflows that rely on installed plugins or hooks. Claude Code's [bare mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode) skips installed plugin discovery and suppresses plugin hooks, including hooks in explicitly loaded plugins.
 
 ### 4.3 Updates
 
@@ -479,7 +471,7 @@ RUN npm install -g @anthropic-ai/claude-code
 # Copy the bot's pre-baked settings (marketplace + enabledPlugins declarations
 # from §4.1, plus whatever permissions and defaults the bot needs).
 COPY bot-settings.json /root/.claude/settings.json
-# Headless runs skip the SessionStart briefing (see §3.4)
+# Suppress the SessionStart briefing in this headless image (see §3.6).
 ENV CLAUDNA_SESSION_BRIEFING=0
 
 # Pre-install claudna at image *build* time so cold container starts don't
@@ -496,7 +488,7 @@ ENV ANTHROPIC_API_KEY=""
 # baked above, this is a no-op; on a fresh mount, it's the rescue path.
 ENV CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1
 
-ENTRYPOINT ["claude", "--bare", "-p"]
+ENTRYPOINT ["claude", "-p"]
 ```
 
 The two install paths (`RUN claude plugin install ...` at build time + `ENV CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1` at runtime) **are intentionally both present**: the build-time install delivers fast cold starts, and the runtime env var is the rescue path if a volume mount or fresh `~/.claude/` ever lands without the bake-in. Claude Code is idempotent here — the env var is a no-op when the plugin is already installed at the declared version.
@@ -643,13 +635,13 @@ The `/claudna:worktree` skill manages this interactively if you'd rather not mem
 
 ## 7. Claudron Integration
 
-[Claudron](https://github.com/Claudfather/Claudron) is the shared-knowledge engine clauDNA's knowledge skills integrate with. The integration is deliberately loose: everything works without Claudron, and every seam degrades to plain files.
+[Claudron](https://github.com/Claudfather/Claudron) owns the durable vault and its interface. Core engineering workflows can run independently. Selected knowledge workflows have a frozen plain-file fallback. Vault operations such as lookup and doctor require a usable engine.
 
 ### 7.1 The shared-docs seam
 
 Knowledge skills (`/claudna:recall`, `/claudna:index`) resolve the shared-docs root through two doors, env first:
 
-1. **Env override:** `CLAUDRON_VAULT_PATH` (engine-managed vault) or `SHARED_DOCS_PATH` (raw tree, fallback mode only) — see `skills/_shared/documentation-standard.md` §10. **`CLAUDRON_VAULT` was removed** in Claudron 0.3.0; rename it if you still export it. Set these yourself if you want them — the plugin never writes env vars, shell profiles, or `~/.claude/settings.json`.
+1. **Env override:** `CLAUDRON_VAULT_PATH` selects an engine-managed vault. `SHARED_DOCS_PATH` selects a raw tree in fallback mode. The legacy `CLAUDRON_VAULT` alias was removed in Claudron v0.3.0. Rename it in your environment if you still export it. The [root selection contract](skills/_shared/documentation-standard.md#the-shared-documentation-section--locating-the-root) describes precedence.
 2. **CLAUDE.md section:** a `## Shared Documentation` section whose first non-empty line is the root path, optionally annotated `(claudron vault)` for engine-managed roots. `/claudna:init-project`'s shared-docs seam step provisions it; the parse contract lives in `skills/_shared/documentation-standard.md` §10.
 
 **Precedence:** env wins **over the CLAUDE.md section** — this is not a ranking of the two env names against each other, which §10 selects by mode rather than order. If the env value and the section disagree, consumers use the env value and print a mismatch notice naming both paths.
@@ -663,7 +655,7 @@ Knowledge skills (`/claudna:recall`, `/claudna:index`) resolve the shared-docs r
 | State | What init-project does |
 |---|---|
 | **Vault resolvable** — `CLAUDRON_VAULT_PATH` set, or `claudron status --json` resolves | Writes the CLAUDE.md section with the vault path + `(claudron vault)` annotation. Detection is read-only; nothing mutating is executed. |
-| **claudron installed, no vault** | Prints `claudron init --personal` for you to run, then offers to re-detect. No raw tree is scaffolded — it would shadow the vault you're about to create. |
+| **claudron installed, no vault** | Prints `claudron init <path> --personal` for you to run, then offers to re-detect. |
 | **No claudron** | Offers a minimal raw tree (`knowledge/<repo>/`, `planning/active/`, `decisions/` + stub INDEX.md files) at a path you choose — default `~/shared`, stable and absolute — then writes the section without annotation. |
 
 Declined the seam during init? Re-run `/claudna:init-project` and its seam step offers it fresh. Already have a section? Re-runs detect it and offer an update, never a duplicate.
@@ -693,15 +685,15 @@ Declined the seam during init? Re-run `/claudna:init-project` and its seam step 
 
 ### 7.4 Hook stacking with Claudron's session loop
 
-Claudron ships its own hook pack (`claudron hooks install` writes SessionStart / PreCompact / SessionEnd into `~/.claude/settings.json`). Claude Code fires **every** hook registered for an event, so with both installed the two packs coexist per event — deliberately, along the layer boundary (**clauDNA = skills; Claudron = the vault engine + git sync**):
+Claudron's hook pack handles vault recall, sync, and the capture prompt when it holds that role. clauDNA handles local continuity and session recording. With both installed, hooks for the same lifecycle event can serve different roles.
 
 | Event | clauDNA | Claudron | Together |
 |---|---|---|---|
 | **SessionStart** | continuity briefing (branch / handoff / open PRs); the session store opens a session and a segment, and may start a detached harvest (§3.7) | `sync --pull` + a vault recall brief | **Both** inject: different content (your session vs the vault's knowledge), both short. The store hook prints nothing. Opt out of clauDNA's briefing with `CLAUDNA_SESSION_BRIEFING=0`. |
-| **PreCompact** | blocks once → run `/claudna:capture` (distills the session before compaction); the session store seals the segment | prompts capture too, but **defers** when clauDNA is installed | **One** prompt: clauDNA's. Claudron detects clauDNA (by plugin dir) and stays silent, so the event isn't double-prompted. The store's seal never prompts. Opt out of clauDNA's prompt with `CLAUDNA_PRECOMPACT_REFLECT=0` (§3.5). |
+| **PreCompact and compact-start** | The store seals the segment. On Claude Code, the local fallback prompts if a compatible Claudron registration cannot be confirmed. | The pinned Claudron contract uses PreCompact as the ownership marker and delivers its capture instruction at `SessionStart(source=compact)`. | One prompt holder. clauDNA checks the registered command suffix and a compatible engine version. Use Claudron's complete hook pack so its claim has a corresponding delivery hook. |
 | **SessionEnd** | the session store seals the last segment and closes the session (5 s timeout) | `sync --push` | **Both**, different roles. clauDNA's hook only records (`R-record`): it never touches the vault or git, so it can't race Claudron's push. #203's earlier "clauDNA adds no SessionEnd hook" was reversed on 2026-09-30 for exactly this role. |
 
-So capture-at-compaction is clauDNA's (`/claudna:capture`, which falls back to the raw tree without the engine); the vault's git sync at session start/end is Claudron's. The PreCompact defer ships in Claudron via [Claudfather/Claudron#45](https://github.com/Claudfather/Claudron/pull/45); on an older Claudron both prompt once on a compaction — harmless, since it's the same capture and the engine dedups. One edge: if clauDNA is *installed but disabled*, Claudron defers but clauDNA is silent, so that session gets no capture prompt — re-enable clauDNA (or unset Claudron's hook to take the prompt back).
+See Claudron's [session-loop protocol](https://github.com/Claudfather/Claudron/blob/v0.10.0/docs/CLI_CONTRACT.md#the-single-prompt-rule-and-how-the-prompt-is-claimed) at the version in `contracts/claudron.ref`. clauDNA defers on Claude Code when it sees a registered command ending in `hook pre-compact` and can confirm Claudron v0.4.0 or later. The compact-start delivery above describes the pinned version. The native result depends on the actual host and installed hook pack.
 
 > This section was built across the integration epic ([#197](https://github.com/Claudfather/clauDNA/issues/197)): the shared-docs seam (§7.1–7.2, #200), the `/claudron` engine (§7.3, #201), engine-preferred recall + capture (#202), and the hook stacking above (§7.4, #203).
 
@@ -709,7 +701,7 @@ So capture-at-compaction is clauDNA's (`/claudna:capture`, which falls back to t
 
 ## 8. Telemetry
 
-clauDNA can emit lightweight telemetry events when skills are invoked. Events are **local-only** -- written to a JSONL file on disk. clauDNA does not phone home. The fleet observability system (Claudlobby) can optionally push these events to Claudosseum.
+Claude Code records a small, local compatibility observation when the Skill hook runs. It writes JSONL to disk for explicitly configured readers. Summary model calls are a separate workflow described in [§3.7](#37-session-store-capture-summaries-and-harvest-on-by-default).
 
 ### What's collected
 
@@ -741,7 +733,7 @@ ${CLAUDNA_STATE_DIR:-~/.claudna}/telemetry/skill-events.jsonl
 
 An absolute `CLAUDNA_TELEMETRY_PATH` inside the effective clauDNA root overrides the destination. Relative/outside-root overrides produce a bounded configuration notice and no compatibility observation; they are never silently redirected. The writer, shell wrapper and report default use the same resolver. Use the report's explicit read-only `--telemetry <legacy-path>` to inspect an old feed, never sum old/new copies independently. Historical telemetry is not migrated or deleted.
 
-This source relocation is held unshipped until actual downstream telemetry readers accept the new path and recovery is qualified. Genuine host-owned logs, transcripts, authentication and settings keep their host ownership. Store-off plus explicit telemetry-on still records a standalone compatibility observation; null-SID rows need no session directory or fabricated lifecycle event.
+The path relocation shipped in v0.35.0 under an owner-approved exception. Reader and recovery acceptance are tracked separately. Host-owned logs, transcripts, authentication, and settings keep their ownership. Capture disabled with telemetry explicitly enabled still records a standalone compatibility observation. A null-SID row needs no session directory.
 
 ### Enabling / disabling
 
@@ -758,7 +750,7 @@ Entries older than 30 days are pruned at most once a day, from the same async ho
 
 ### Integration with fleet observability
 
-Claudlobby's fleet observability system can read `skill-events.jsonl` and optionally push events to Claudosseum for fleet-wide dashboards. See Claudlobby's observability documentation for configuration.
+The JSONL shape preserves the historical Claudosseum ingestion contract. The Claudosseum repository is archived. Treat ingestion by a named telemetry reader as unverified until that reader is checked against this layout and data contract. Claudlobby owns its separate fleet observability pipeline.
 
 ---
 
@@ -1030,7 +1022,7 @@ read, procedure entry, and completed work are different observations. Keep local
 integration reports and their native receipts outside published release artifacts.
 
 
-## Held storage ownership qualification
+## Storage ownership and qualification
 
 Internal output uses `CLAUDNA_STATE_DIR` (absolute), default `~/.claudna`.
 Maintainer scripts reuse the session-store resolver and allocator through
@@ -1049,16 +1041,6 @@ Owned checks disable Ruff/pytest/bytecode caches; dependency installation and
 native host/tool cache policy remain unchanged. Use the pinned toolchain through
 `python3 -m`; run fresh checks in isolated exports with private HOME/TMP and state.
 
-The five-PR storage stack remains held outside main and the release path. Phase04
-supplies native-session artifact defaults on the held draft stack; native
-identity/write acceptance gates merge/release, with one smoke per materially
-different identity-delivery mechanism. Static Markdown checks, executable fixtures, actual
-native skill/publication execution and named external-consumer acceptance are
-separate evidence. A fixture pass is not a complete package storage or cutover
-verdict. Keep historical data in place. Readers must accept the new handoff/feed
-protocol before writer cutover. A specific recovery artifact must read retained
-new layout and write only under R, with native/consumer acceptance; otherwise an
-approved forward-recovery plan is required. An arbitrary older package is not
-qualified rollback. D6 requires a major release or an owner-approved exception,
-and release/installation still need their own authorization. No intermediate
-version bump or release is permitted.
+The storage layout landed on main and shipped in v0.35.0 under the owner-approved D6 exception. Native identity and writes, skill and publication behavior, named reader acceptance, and recovery need separate receipts. [Post-merge evaluation](https://github.com/Claudfather/clauDNA/issues/476) tracks the deferred checks.
+
+Keep historical data in place. For future changes to writer or reader contracts, test the affected reader and qualify a specific recovery artifact or obtain approval for a forward-recovery plan. Record the authorizing decision and exact candidate. See the [storage ownership guide](documentation/guides/STORAGE_OWNERSHIP.md#capability-and-cutover-gates).

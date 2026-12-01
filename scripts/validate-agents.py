@@ -86,7 +86,7 @@ def validate_agent(agent_file: Path) -> list[str]:
 
     # name rules
     fm_name = fm.get("name")
-    if fm_name is not None:
+    if "name" in fm:
         if not isinstance(fm_name, str):
             errors.append(f"name must be a string, got {type(fm_name).__name__}")
         else:
@@ -97,7 +97,7 @@ def validate_agent(agent_file: Path) -> list[str]:
 
     # description rules
     desc = fm.get("description")
-    if desc is not None:
+    if "description" in fm:
         if not isinstance(desc, str):
             errors.append(f"description must be a string, got {type(desc).__name__}")
         else:

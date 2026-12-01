@@ -8,6 +8,7 @@ controller must separately bind a fresh `make check` to the same commit.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -28,15 +29,33 @@ from package_release import (ARCHIVE, PackageError, archive_bytes, digest,  # no
                              file_receipt, package_version, pinned_descriptor,
                              require, safe_path, write_json)
 
+OBSERVATION_KINDS = ("native", "consumer", "recovery")
+MAX_OBSERVATION_BYTES = 1024 * 1024
+SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def unique_object(pairs: list[tuple[str, object]]) -> dict:
+    value = {}
+    for key, item in pairs:
+        require(key not in value, "duplicate JSON field")
+        value[key] = item
+    return value
+
+
+def _raise_walk_error(error: OSError) -> None:
+    raise error
+
 
 def read_tree(stage: Path) -> dict[str, tuple[str, bytes]]:
     require(stage.is_dir() and not stage.is_symlink(), "missing staged package")
     files = {}
-    for directory, folders, names in os.walk(stage):
+    for directory, folders, names in os.walk(stage, onerror=_raise_walk_error):
         current = Path(directory)
         require(current.stat().st_mode & 0o7777 == 0o555, "staged directory is not read-only")
         for name in folders:
-            require(not (current / name).is_symlink(), "staged symlink")
+            mode = (current / name).lstat().st_mode
+            require(stat.S_ISDIR(mode), "staged symlink or non-directory")
+            require(stat.S_IMODE(mode) == 0o555, "staged directory is not read-only")
         for name in names:
             path = current / name
             relative = path.relative_to(stage).as_posix()
@@ -48,11 +67,17 @@ def read_tree(stage: Path) -> dict[str, tuple[str, bytes]]:
     return dict(sorted(files.items()))
 
 
-def verify_package(output: Path) -> dict:
+def verify_package(output: Path, *, expected_receipt_sha256: str | None = None) -> dict:
     for name in ("receipt.json", ARCHIVE, "package.sha256", "claude-marketplace.json"):
         path = output / name
         require(path.is_file() and not path.is_symlink(), "missing or linked package artifact")
-    receipt = json.loads((output / "receipt.json").read_text())
+    receipt_path = output / "receipt.json"
+    if expected_receipt_sha256 is None:
+        receipt = json.loads(receipt_path.read_text())
+    else:
+        receipt_bytes = receipt_path.read_bytes()
+        require(digest(receipt_bytes) == expected_receipt_sha256, "release receipt digest mismatch")
+        receipt = json.loads(receipt_bytes, object_pairs_hook=unique_object)
     require(receipt["schema"] == "claudna.package-release/1", "unsupported receipt schema")
     require(re.fullmatch(r"[0-9a-f]{40}", receipt["commit"]) is not None, "invalid receipt commit")
     files = read_tree(output / "package")
@@ -69,6 +94,83 @@ def verify_package(output: Path) -> dict:
             "descriptor checksum mismatch")
     require(json.loads(descriptor) == pinned_descriptor(files, receipt["commit"]), "descriptor commit mismatch")
     return receipt
+
+
+def read_observation(path: Path, expected: str, candidate: dict, kind: str) -> dict:
+    require(SHA256.fullmatch(expected) is not None, "invalid expected observation digest")
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), "observation is not a regular file")
+        raw = stream.read(MAX_OBSERVATION_BYTES + 1)
+    require(len(raw) <= MAX_OBSERVATION_BYTES, "observation exceeds 1 MiB")
+    require(digest(raw) == expected, "observation digest mismatch")
+    value = json.loads(raw, object_pairs_hook=unique_object)
+    fields = {"schema", "kind", "candidate", "host", "host_version", "scenario", "loaded_package",
+              "status", "outcome"}
+    subject = ("host", "host_version", "scenario")
+    if kind == "consumer":
+        consumer_fields = ("consumer", "consumer_version", "contract")
+        subject += consumer_fields
+        fields.update(consumer_fields)
+    require(isinstance(value, dict) and value.keys() == fields
+            and value["schema"] == "claudna.package-workflow-observation/1" and value["kind"] == kind,
+            "invalid observation schema or kind")
+    require(value["candidate"] == candidate, "observation refers to a different candidate")
+    require(value["status"] in ("pass", "fail", "unknown")
+            and all(isinstance(value[field], str) and value[field].strip() for field in (*subject, "outcome")),
+            "invalid observation subject or outcome")
+    loaded = value["loaded_package"]
+    require(isinstance(loaded, dict) and loaded.keys() == {"loaded_from", "files_sha256"}
+            and isinstance(loaded["loaded_from"], str) and loaded["loaded_from"].strip()
+            and loaded["files_sha256"] == candidate["files_sha256"], "actual loaded package proof missing or different")
+    return value
+
+
+def inspect_workflow(output: Path, expected_receipt: str, selections: list[list[str]]) -> dict:
+    """Report only independently selected bytes and observed outcomes; run no candidate scripts."""
+    report = {"schema": "claudna.package-workflow-inspection/1",
+              "evidence_class": "supplied observations", "source_check": "not_inspected",
+              "fixture_qualification": "not_inspected", "observations": {}}
+    candidate = None
+    try:
+        require(output.is_dir() and not output.is_symlink(), "missing or linked package output")
+        require(SHA256.fullmatch(expected_receipt) is not None, "invalid expected release receipt digest")
+        receipt = verify_package(output, expected_receipt_sha256=expected_receipt)
+        candidate = {"commit": receipt["commit"], "version": receipt["version"],
+                     "archive_sha256": receipt["archive"]["sha256"], "files_sha256": snapshot_digest(receipt["files"])}
+        report["package"] = {"status": "verified", "receipt_sha256": expected_receipt, "candidate": candidate}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
+        report["package"] = {"status": "failed", "reason": str(exc)}
+
+    digests = Counter(expected for _, _, expected in selections)
+    for kind in OBSERVATION_KINDS:
+        rows = []
+        subjects = []
+        for selection, (selected_kind, path, expected) in enumerate(selections, start=1):
+            if selected_kind != kind:
+                continue
+            row = {"selection": selection, "status": "unknown"}
+            rows.append(row)
+            try:
+                require(candidate is not None, "package provenance failed")
+                value = read_observation(Path(path), expected, candidate, kind)
+            except OSError:
+                row["reason"] = "observation missing or unreadable"
+            except (ValueError, RecursionError) as exc:
+                row["reason"] = str(exc)
+            else:
+                subject = tuple(value.get(field) for field in
+                                ("host", "host_version", "scenario", "consumer", "consumer_version", "contract"))
+                subjects.append((row, subject, expected, value))
+        counts = Counter(subject for _, subject, _, _ in subjects)
+        for row, subject, expected, value in subjects:
+            if digests[expected] > 1:
+                row["reason"] = "observation digest selected more than once"
+            elif counts[subject] > 1:
+                row["reason"] = "duplicate or conflicting observations for the same subject"
+            else:
+                row.update(status=value["status"], observation_sha256=expected, supplied_observation=value)
+        report["observations"][kind] = rows or [{"status": "unknown", "reason": "no observation selected"}]
+    return report
 
 
 def filesystem_snapshot(root: Path, *, exclude: Path | None = None) -> dict:
@@ -450,7 +552,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--session")
     parser.add_argument("--host", choices=("claude", "codex", "cursor"))
     parser.add_argument("--standalone", action="store_true")
+    parser.add_argument("--inspect-workflow", action="store_true", help="Read supplied workflow evidence as JSON")
+    parser.add_argument("--expected-receipt-sha256", help="Independently retained release receipt SHA-256")
+    parser.add_argument("--observation", action="append", nargs=3, default=[],
+                        metavar=("KIND", "PATH", "SHA256"),
+                        help="Select a workflow observation and its expected digest")
     args = parser.parse_args(argv)
+    if args.inspect_workflow:
+        if args.session is not None or args.host is not None or args.standalone:
+            parser.error("--inspect-workflow does not allocate an owner; omit --session, --host and --standalone")
+        if args.expected_receipt_sha256 is None:
+            parser.error("--inspect-workflow requires --expected-receipt-sha256")
+        if any(kind not in OBSERVATION_KINDS for kind, _, _ in args.observation):
+            parser.error("--observation KIND must be native, consumer or recovery")
+        report = inspect_workflow(args.package, args.expected_receipt_sha256, args.observation)
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 1 if report["package"]["status"] == "failed" else 0
+    if args.expected_receipt_sha256 is not None or args.observation:
+        parser.error("--expected-receipt-sha256 and --observation require --inspect-workflow")
     try:
         result = qualify(args.package, session=args.session, host=args.host, standalone=args.standalone)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:

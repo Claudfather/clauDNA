@@ -70,14 +70,15 @@ That's the minimum. The full field reference:
 |-------|----------|------|-------|
 | `name` | Yes | string | Must match the directory name exactly. `kebab-case`. |
 | `description` | Yes | string | 20-500 characters. The routing surface the model reads when picking a skill — see "Writing the description" below. |
-| `allowed-tools` | No | string or list | Restricts which tools the skill can use. Omit to allow all tools. Use when the skill runs dangerous commands and you want to whitelist specific patterns. |
+| `allowed-tools` | No | string or list | Declares selective pre-approvals on supporting hosts. Omit to rely on the host's usual permissions. Keep grants narrow. |
 | `argument-hint` | No | string | Shown when the user types `/claudna:<name>`. Convention: `[--flag] [positional-arg]`. Required if the skill accepts arguments (SKILL_CONTRACT §2). |
 | `requires` | No | list | External runtime dependencies — each entry has exactly one of `cli` or `env`, plus an optional `reason`. See [SKILL_CONTRACT.md](../../SKILL_CONTRACT.md) for the schema. |
 | `user-invocable` | No | boolean | Defaults to `true`. Set to `false` for context-only skills loaded by reference, not invoked as a slash command. |
-| `hosts` | No | list | Hosts the skill is known to function on (`claude-code`, `cursor`). Omit for "no restriction". See SKILL_CONTRACT §2.2. |
+| `disable-model-invocation` | No | boolean | `true` makes the skill manual-only and changes source catalog and grant-scope checks. See the contract. |
+| `hosts` | No | list | Hosts the skill is known to function on (`claude-code`, `cursor`, `codex`). Omit for "no restriction". See SKILL_CONTRACT §2.2. |
 | `requires-context` | No | string | A special execution context the skill needs beyond "any project directory". Only known value: `repo-clone`. Not `context` — that key is Claude Code's own (fork execution). See SKILL_CONTRACT §2.2. |
 
-The validator rejects unknown fields. Only the eight fields listed above are accepted in frontmatter.
+The validator rejects unknown fields.
 
 #### Writing the description
 
@@ -86,7 +87,7 @@ The `description` is the highest-leverage line in the skill: it is what the mode
 - **Lead with the trigger, not the topic.** "Use when a frontend page has performance symptoms — flickering, slow loads, janky scroll" beats "Frontend performance analysis." Temporal anchors ("Use when a PR has been merged…", "Use before starting substantive work…") tell the model *at which moment* to reach for the skill.
 - **Describe the situation, never the procedure.** A description that summarizes the workflow ("dispatches lenses, folds findings, checks convergence") becomes a shortcut: the model follows the one-line summary instead of reading the body it abbreviates. State when; let the body say how.
 - **Keep flags out.** `Supports --output github and --auto` is argument documentation, not a trigger — it lives in `argument-hint`. The validator hard-errors on any `--flag` token in a description.
-- **Route away from confusable siblings.** If a user intent could plausibly land on two skills, partition it inside the descriptions: `/claudna:build` ends with "for several ordered phase docs as one run, use /claudna:build-all" and `/claudna:build-all` points back with "For a single plan doc, use /claudna:build instead." The picker then cannot land wrong. Every `/claudna:<name>` reference is CI-checked to resolve.
+- **Route away from confusable siblings.** If a user intent could plausibly land on two skills, partition it inside the descriptions: `/claudna:build` ends with "for several ordered phase docs as one run, use /claudna:build-all" and `/claudna:build-all` points back with "For a single plan doc, use /claudna:build instead." This gives the picker a reason to distinguish them. The source validator checks `/claudna:<name>` references in skill and shared Markdown.
 - **Use words the model would match on.** Symptoms ("flaky", "stale", "janky scroll"), quoted trigger phrases ("Option A vs B"), and concrete nouns outrank abstractions.
 - **Leave a breadcrumb on renames.** If the skill replaces older ones, end with `Replaces /old-name.` so old muscle memory still resolves.
 
@@ -94,14 +95,14 @@ The `description` is the highest-leverage line in the skill: it is what the mode
 
 String form (comma-separated):
 ```yaml
-allowed-tools: Bash(git *), Bash(gh *), Read, Grep, Glob
+allowed-tools: Bash(git status *), Bash(git diff *), Read, Grep, Glob
 ```
 
 List form (YAML array):
 ```yaml
 allowed-tools:
-  - Bash(git *)
-  - Bash(gh *)
+  - Bash(git status *)
+  - Bash(git diff *)
   - Read
   - Write
   - Edit
@@ -164,13 +165,15 @@ python3 scripts/validate-skills.py
 
 Fix any violations. The validator checks frontmatter fields, name matching, description length, body length (minimum 200 characters), and stale hardcoded paths.
 
-### 4b. Bump Version and Validate Manifest
+### 4b. Validate host selection
 
-Bump `version` in `.claude-plugin/plugin.json` — marketplace users only receive updates on version bumps. Then verify the manifest is valid:
+Update the explicit host selections and regenerate the support inventory when applicable.
 
 ```bash
-python3 scripts/validate-manifest.py
+make check-manifest check-package-support
 ```
+
+Keep all three plugin manifest versions synchronized. Follow the [release process](../../CONTRIBUTING.md#release-process) for version bumps and publication.
 
 ### 5. Test Locally
 
@@ -183,6 +186,49 @@ This loads your local checkout as the plugin for one session. Invoke your skill 
 ### 6. Submit
 
 Follow the workflow in [CONTRIBUTING.md](../../CONTRIBUTING.md): branch, CHANGELOG entry, PR.
+
+## Turn a reviewed correction into a regression check
+
+1. Start with a correction the user selected for maintainer review. Reduce it to a
+   synthetic input, the observed decision, and the expected decision. Use an
+   owned checkout and omit transcripts, identifiers, private paths and secrets.
+2. Add the reproducer to the existing routing or behavior fixtures. Run the same
+   assertion and synthetic input against the previous behavior, record the
+   expected assertion failure, then patch the owning workflow and replay it.
+   Keep both results with the relevant source revisions in private local output.
+3. Optionally annotate an existing usefulness report with
+   `python3 scripts/skill-usefulness.py --state-dir "$STATE" --output "$REPORT" --notes "$NOTES"`.
+   Use a selected readable state root and private local paths for the report and
+   notes. The JSON can record an `as_of` date and, under `skills`, an `outcome`
+   and `references` for the reviewed skill. Record the fixture outcome and a
+   sanitized source reference. The command only writes the local report and
+   leaves runtime observation and harvest as configured. It does not capture,
+   send, or promote the correction. Invocation and procedure-start metadata can
+   help choose what to review. A reviewed outcome requires its own evidence.
+
+### Stale review after a staged change
+
+A reviewed correction identified a case where the bytes under review changed
+while the Git commit stayed the same. The fixture stages two versions of a
+synthetic binary file at the same HEAD. Its baseline branch uses the plain
+`git diff` input specified by the changes review at `33f641d`. Replay from the
+checkout containing the fixture with the pinned development environment active.
+
+```bash
+review_check=$(mktemp -d)
+mkdir -p "$review_check/home" "$review_check/tmp" "$review_check/state"
+export HOME="$review_check/home" TMPDIR="$review_check/tmp"
+export CLAUDNA_STATE_DIR="$review_check/state" PYTHONDONTWRITEBYTECODE=1
+selector=tests/test_session_continuity.py::test_reusable_review_detects_same_head_staged_input
+
+CLAUDNA_REVIEW_REGRESSION_BASELINE=1 python3 -m pytest -q -p no:cacheprovider "$selector"
+CLAUDNA_REVIEW_REGRESSION_BASELINE=0 python3 -m pytest -q -p no:cacheprovider "$selector"
+```
+
+The baseline failed the digest-change assertion because both inputs were empty
+diffs. The corrected replay detected the changed staged bytes and rejected the
+previous review as stale. These are source fixture observations. Native recovery,
+production frequency and timing have yet to be measured.
 
 ## Body Conventions
 
@@ -299,7 +345,7 @@ Implement this by checking the argument early and branching the output step:
 
 ```markdown
 7. Deliver findings based on the output mode:
-   - If `--output github`: create one GitHub issue per finding using `gh issue create`
+   - If `--output github`: follow `../_shared/output-guide.md` and pass approved findings to `/claudna:publish`
    - If `--output session`: present findings in chat, organized by severity
    - Otherwise: write a findings document to `docs/` or the project's documentation directory
 ```
@@ -423,9 +469,9 @@ skills/unused-exports/
 ```markdown
 ---
 name: unused-exports
-description: "Use when you want to find exported functions, types, and constants that are never imported anywhere in the codebase. Supports --output github to file issues."
+description: "Use when you want to find exported functions, types, and constants that are never imported anywhere in the codebase."
 argument-hint: "[--output github|session] [directory]"
-allowed-tools: Bash(git *), Bash(gh *), Read, Grep, Glob
+allowed-tools: Bash(git status *), Bash(git diff *), Read, Grep, Glob
 ---
 
 Find exported symbols that are never imported — dead code that inflates bundle size and
@@ -463,7 +509,7 @@ when it is actually consumed downstream.
 </HARD-GATE>
 
 7. Deliver results based on output mode:
-   - If `--output github`: create one issue per high-severity finding, batch medium/low into a single issue
+   - If `--output github`: follow `../_shared/output-guide.md` and pass approved findings to `/claudna:publish`
    - If `--output session`: print the full report in chat
    - Otherwise: write `UNUSED_EXPORTS.md` to the repo root
 
@@ -498,7 +544,7 @@ environment-conditional imports, or framework conventions.
 Report but recommend manual review rather than deletion.
 ```
 
-**What makes this work:** subagent delegation for heavy scanning, HARD-GATE preventing premature deletion suggestions, output modes for different workflows, reference file for severity rules, and `allowed-tools` restricting the skill to read-only operations plus git/gh.
+**What makes this work:** subagent delegation for heavy scanning, HARD-GATE preventing premature deletion suggestions, output modes for different workflows, reference file for severity rules, and narrow pre-approvals for Git status and diff.
 
 ## Submission Checklist
 
