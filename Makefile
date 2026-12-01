@@ -2,7 +2,8 @@
 #
 # The primary CI job runs `make check` with the pinned toolchain and
 # event-specific validation settings. Separate CI jobs run packaged macOS
-# qualification, runtime compatibility, and live Claudron integration.
+# qualification, runtime compatibility, the permissions hook's tests on
+# stock macOS (`hook-macos`), and live Claudron integration.
 # Define check commands in Makefile targets.
 #
 # Every tool is invoked as `python3 -m <tool>`, never by bare name. `make deps`
