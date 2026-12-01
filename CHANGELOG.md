@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject explicit YAML null values for required skill and agent name and description fields. Preserve the existing diagnostic for missing fields.
 - Match dollar-quote and heredoc guard test observations to the system Bash version, retain the full denial corpus and explicit decoder expectations, and cover the macOS Bash 3.2 runtime floor in CI.
 - Avoid pathological Bash 3.2 quote stripping before the permissions hook's size-limit guard, preserving its command normalization and allow/deny policy.
+- A pull request review lists every changed file of a large pull request. The `review-work` pr mode takes its file list from `gh api --paginate repos/<owner>/<repo>/pulls/<number>/files`, which lists at most 3,000 files of one pull request, because `gh pr view --json files` stops at 100 files and exits 0 with no warning.
 
 ## [0.35.7] - 2026-11-22
 ### Fixed
