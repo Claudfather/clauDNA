@@ -326,11 +326,11 @@ Every supported interactive session opens with a short context briefing injected
 - PR and review-request lookups require `gh` and session-owned scratch. The hook wraps those reads with `timeout` when that command is available. Unavailable lookups omit the corresponding context.
 - When the session store has harvested (§3.7), the briefing adds one `Memory:` line with the last run's result, so a harvest that stopped working gets noticed.
 
-### 3.7 Session store (capture, summaries and harvest on by default)
+### 3.7 Session store (capture and summaries on by default, harvest opt-in)
 
 `plugin-hooks/session-store.sh` records each session's boundaries in `~/.claudna/sessions/<session-id>/`: when it opened and closed, and where each compaction cut it into segments (byte ranges of Claude Code's own transcript). It keeps no copy of the transcript. The design is `documentation/specs/2026-09-28-session-store-design.md`.
 
-**New sessions automatically capture redacted prompt text, produce structured summaries and enable draft harvesting.** This includes interactive sessions, headless sessions and bots on Claude Code and Codex. Capture choices are recorded when the session opens, together with its vault (`CLAUDRON_VAULT_PATH`, if set), so a worker started by another session cannot override a recorded opt-out. Resumes preserve recorded choices unless explicitly changed at that opening. Historical sessions retain their previous summary/harvest policy; upgrading does not backfill them. Cursor remains hook-free and does not provide this capture.
+**New sessions automatically capture redacted prompt text and produce structured summaries.** This includes interactive sessions, headless sessions and bots on Claude Code and Codex. Draft harvesting into a vault is opt-in: a session harvests only when it opens with `CLAUDNA_HARVEST=1`. Capture choices are recorded when the session opens, together with its vault (`CLAUDRON_VAULT_PATH`, if set), so a worker started by another session cannot override a recorded opt-out. Resumes preserve recorded choices unless explicitly changed at that opening. Historical sessions retain their previous summary/harvest policy; upgrading does not backfill them. Cursor remains hook-free and does not provide this capture.
 
 With summaries enabled, a detached worker summarizes each segment after it is sealed (at session end, and after a compaction has happened). The worker makes one `claude -p` call with Haiku, with no tools and no settings, and sends it only the user and assistant prose, redacted; a segment re-sealed while the worker runs takes up to 3 calls. It writes `seg-NNN/summary.json`, the segment's story plus typed knowledge blocks, redacted again. When [Claudron](https://github.com/Claudfather/Claudron) is installed, a detached **harvest** at SessionStart writes those blocks into the session's own vault as `maturity: draft` notes through `claudron capture --vault`, each title prefixed `(unverified)`. Sessions outside a git repo are not harvested. `/claudna:recall` shows drafts in a separate **Unverified** block, and a person promotes or discards them.
 
@@ -341,13 +341,13 @@ With summaries enabled, a detached worker summarizes each segment after it is se
 | `CLAUDNA_SESSION_STORE=0` | on | Turns the store hook off and suppresses default telemetry. An explicit `CLAUDNA_TELEMETRY=1` still requests the independent compatibility file (§8). |
 | `CLAUDNA_SKILL_LOG=0` | on | Opts out of local skill identity records, including Codex procedure entries and the compatibility telemetry file. |
 | `CLAUDNA_CAPTURE_PROMPTS=0` | on for new capture | Omits prompt text; length and timestamp remain. The choice persists across resumes. It does not stop summaries reading the host transcript. |
-| `CLAUDNA_HARVEST=0` | on for new sessions | Disables draft harvesting for this session and the harvest worker. Also disables automatic summaries unless `CLAUDNA_SESSION_SUMMARY=1` explicitly requests them. |
+| `CLAUDNA_HARVEST=1` | off | Turns draft harvesting on for this session and the harvest worker. Unset or any other value leaves it off; `0` also disables automatic summaries unless `CLAUDNA_SESSION_SUMMARY=1` explicitly requests them. |
 | `CLAUDNA_SESSION_SUMMARY` | on for new sessions, including headless/bots | `0` records a persistent summary opt-out; `1` at an opening/resume explicitly enables it. Private sessions never summarize. |
 | `CLAUDNA_SUMMARY_MODEL` | `haiku` | The model the summarizer asks for. |
 | `CLAUDNA_HARVEST_INTERVAL_H` | `6` | Normal interval between harvest runs. An idle run uses a shorter interval of at most one hour. |
 | `CLAUDNA_UNCLOSED_AFTER_H` | `24` | How long a session whose owning agent process (the `claude` that opened it, recorded as `claude_pid`) is gone may sit open before the sweep closes it as `abandoned`. Never under 1. |
 | `CLAUDNA_STATE_DIR` | `~/.claudna` | Where all clauDNA state lives: the store, hook markers, logs. It must be an absolute path. A relative one keeps no state instead of writing into your project. |
-| `CLAUDNA_HANDOFF_LEGACY_COPY=0` | on, for a compatibility window | Disables refreshes of an existing `<cwd>/.claude/session.md`. The compatibility copy skips captured private sessions and handoffs with session-owned workflow evidence. It only refreshes an existing eligible file. Copy failures are reported separately from the session-owned write. |
+| `CLAUDNA_HANDOFF_LEGACY_COPY=0` | on, for a compatibility window | Disables refreshes of an existing `<cwd>/.claude/session.md`. The compatibility copy skips handoffs with session-owned workflow evidence; a private session's handoff is copied like any other. It only refreshes an existing eligible file. Copy failures are reported separately from the session-owned write. |
 
 - **What it never does:** it never writes to the vault except through `claudron`, never writes to git (it reads the branch and HEAD once, at SessionStart), never prints into your session, and never blocks. It always exits 0.
 - **Sessions that never ended:** a crash or a kill skips SessionEnd and leaves a session open. About every 6 hours, a SessionStart starts a detached sweep. It closes up to 5 sessions that have sat idle for `CLAUDNA_UNCLOSED_AFTER_H` and whose owning agent process is gone, and marks them `abandoned`. Their last segment is summarized if its recorded policy allows it. A session that recorded no process id is never closed automatically. `python3 -B "<plugin>/lib/claudna/session_store" sweep --dry-run` lists the candidates, and `seal <session-id>` closes one by hand. A worker or manual `seal` cannot override a recorded summary opt-out.
@@ -701,7 +701,7 @@ See Claudron's [session-loop protocol](https://github.com/Claudfather/Claudron/b
 
 ## 8. Telemetry
 
-Claude Code records a small, local compatibility observation when the Skill hook runs. It writes JSONL to disk for explicitly configured readers. Summary model calls are a separate workflow described in [§3.7](#37-session-store-capture-summaries-and-harvest-on-by-default).
+Claude Code records a small, local compatibility observation when the Skill hook runs. It writes JSONL to disk for explicitly configured readers. Summary model calls are a separate workflow described in [§3.7](#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in).
 
 ### What's collected
 
@@ -947,8 +947,8 @@ Captured sessions use recorded lifecycle privacy. Artifact-only/capture-off
 cross-session discovery requires an explicit public-context opt-in; setup never
 sets public context by default.
 Set `CLAUDNA_SESSION_BRIEFING=0` to opt out of the startup briefing. Existing store
-switches remain `CLAUDNA_SESSION_STORE=0`, `CLAUDNA_SESSION_SUMMARY=0` and
-`CLAUDNA_HARVEST=0`. Detached summarization still uses the existing Claude runner;
+switches remain `CLAUDNA_SESSION_STORE=0` and `CLAUDNA_SESSION_SUMMARY=0`; draft
+harvesting stays off unless `CLAUDNA_HARVEST=1`. Detached summarization still uses the existing Claude runner;
 Codex installation does not add a summarizer provider.
 
 Codex's `PostToolUse` matcher `Skill` is retained for compatibility, but the

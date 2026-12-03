@@ -6,7 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Breaking Changes
+- **A private session's handoff refreshes the compatibility copy.** `session_store handoff-write` now refreshes an existing `<cwd>/.claude/session.md` for a private session too, so the next session in that directory can resume from it. The private mark still stops summaries and harvest. `CLAUDNA_HANDOFF_LEGACY_COPY=0` keeps every handoff in the session store only.
+
 ### Changed
+- **Draft harvesting is opt-in again.** A vault gets session drafts only when its owner turns the harvest on: a session harvests only when it opens with `CLAUDNA_HARVEST=1`, and the background harvest runs only with that setting. Unset, `0` or any other value leaves it off. A resumed session keeps the choice it recorded unless the switch is set, so a session that opened under the earlier default stays eligible if the harvest is turned on later. Without `CLAUDNA_HARVEST=1`, a session recorded with the harvest on before this change is not harvested, so its segments stay until the age cap retires them, 30 days after each was sealed (`CLAUDNA_RETAIN_DAYS`). `session_store harvest --force` still runs one harvest on request. Summaries keep their own default. To keep harvesting, set `CLAUDNA_HARVEST=1`.
 - **Moves to Claudron v0.12.0.** Refresh the CI pin, vendored CLI contract, and generated output-guide reference.
 
 ## [0.35.8] - 2026-12-01

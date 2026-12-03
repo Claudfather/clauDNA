@@ -93,10 +93,11 @@ def origin_from_cwd(cwd: str) -> dict:
 
 
 def harvest_choice(env: Mapping[str, str], previous: SessionFacts | None = None) -> dict:
-    """Default on for new sessions; preserve recorded choices on resume unless explicitly changed."""
+    """Off for new sessions unless ``CLAUDNA_HARVEST=1``; a resume keeps its choice unless the switch is set."""
     prior = (previous.harvest or {}) if previous else {}
-    default = bool(prior.get("enabled")) if previous and previous.status != "unknown" else True
-    return {"enabled": env.get("CLAUDNA_HARVEST", "1" if default else "0") != "0",
+    default = bool(prior.get("enabled")) if previous and previous.status != "unknown" else False
+    switch = env.get("CLAUDNA_HARVEST")
+    return {"enabled": default if switch is None else switch == "1",
             "vault": env.get("CLAUDRON_VAULT_PATH") or prior.get("vault") or None}
 
 
@@ -145,7 +146,7 @@ def _session_start(handle: SessionHandle, payload: dict, env: Mapping[str, str],
     prior = _facts(handle)
     harvest_settings = harvest_choice(env, prior)
     # Store decisions with their session: harvest/sweep may run under another session's environment.
-    summary = harvest_settings["enabled"]
+    summary = True  # a new session summarizes by default; the harvest's default no longer sets it
     if prior.status != "unknown":
         summary = prior.summary_enabled if prior.summary_enabled is not None else summary_gate(prior, {}) is None
     if env.get("CLAUDNA_HARVEST") == "0":

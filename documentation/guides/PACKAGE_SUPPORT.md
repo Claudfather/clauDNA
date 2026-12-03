@@ -226,17 +226,19 @@ flags or native agent registrations are needed from clauDNA to simulate support.
 
 ## Privacy, retained data and support
 
-New Claude Code and Codex sessions default to bounded, redacted prompt capture,
-summaries and draft harvesting. Summaries use the existing Claude runner and send
+New Claude Code and Codex sessions default to bounded, redacted prompt capture
+and summaries; draft harvesting stays off unless `CLAUDNA_HARVEST=1`.
+Summaries use the existing Claude runner and send
 redacted transcript prose to that model provider; they are not entirely offline.
 Artifacts stay local and clauDNA adds no analytics uploader. Set choices before
 opening a session; recorded opt-outs survive resumes. The full behavior and
-retention contract is [SETUP_GUIDE §3.7](../../SETUP_GUIDE.md#37-session-store-capture-summaries-and-harvest-on-by-default).
+retention contract is [SETUP_GUIDE §3.7](../../SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in).
 
 - `CLAUDNA_SESSION_STORE=0` disables store hooks. Claude's separate compatibility
   telemetry can still be explicitly enabled with `CLAUDNA_TELEMETRY=1`.
-- `CLAUDNA_SESSION_SUMMARY=0` disables automatic model summaries;
-  `CLAUDNA_HARVEST=0` disables draft harvesting and normally automatic summaries.
+- `CLAUDNA_SESSION_SUMMARY=0` disables automatic model summaries. Draft
+  harvesting is off unless `CLAUDNA_HARVEST=1`; `CLAUDNA_HARVEST=0` also
+  disables automatic summaries unless `CLAUDNA_SESSION_SUMMARY=1`.
 - `CLAUDNA_CAPTURE_PROMPTS=0` omits prompt text, but does not itself disable
   summaries reading the host transcript. `CLAUDNA_SKILL_LOG=0` opts out of skill
   identity records. `CLAUDNA_SESSION_BRIEFING=0` disables startup context.

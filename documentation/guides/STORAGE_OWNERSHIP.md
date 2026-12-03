@@ -134,10 +134,10 @@ The copy is the same bytes, written atomically, and only over an existing
 regular file in a real `<cwd>/.claude/` directory. It never creates the file or
 the directory, because a repository can track `.claude/` without ignoring
 `session.md`; it never follows a symlink at either, and never fails the
-session-owned write. Captured private handoffs and handoffs with the
+session-owned write. Handoffs with the
 [session-owned workflow evidence section](../../skills/session/templates.md#format-rules)
-stay in the session store. A capture-off handoff without that section remains
-eligible. The result reports the outcome as `legacy_copy`.
+stay in the session store. A private session's handoff and a capture-off handoff
+without that section remain eligible. The result reports the outcome as `legacy_copy`.
 `CLAUDNA_HANDOFF_LEGACY_COPY=0` turns it off. Resume and the SessionStart
 briefing read the per-cwd file only when no scoped pointer resolves. Once
 Claudlobby reads the session-owned path, a later release removes the copy, with
