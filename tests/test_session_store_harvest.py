@@ -209,6 +209,13 @@ class TestHarvest:
         harvest.harvest(store, env=ON, capture=capture)
         assert capture.findings == []
 
+    def test_a_private_session_is_still_never_harvested_even_when_forced(self, store):
+        h = summarized_session(store, "s1", [[BLOCK]])
+        h.set_private(True)
+        capture = FakeCapture()
+        harvest.harvest(store, env=ON, capture=capture, force=True)
+        assert capture.findings == []
+
     def test_a_run_is_bounded_to_whole_segments(self, store, monkeypatch):
         monkeypatch.setattr(harvest, "MAX_CAPTURES", 3)
         h = summarized_session(store, "s1", [[BLOCK, BLOCK], [BLOCK, BLOCK]])
@@ -350,7 +357,7 @@ class TestScheduling:
         with exclusive_lock(store.root / "harvest" / "lock", blocking=False):
             assert harvest.harvest(store, env=ON, capture=FakeCapture()).reason == "another harvest is running"
         assert harvest.harvest(store, env={"CLAUDNA_HARVEST": "0"}, capture=FakeCapture()).reason == "disabled"
-        assert harvest.harvest(store, env={}, capture=FakeCapture()).status == "ok"  # default on
+        assert harvest.harvest(store, env={}, capture=FakeCapture()).reason == "disabled"  # off unless set on
 
     def test_is_due_needs_claudron_and_an_old_last_run(self, store, tmp_path):
         fake = tmp_path / "bin" / "claudron"
@@ -359,12 +366,40 @@ class TestScheduling:
         fake.chmod(0o755)
         env = {"PATH": str(fake.parent), "CLAUDNA_HARVEST": "1"}
         assert harvest.is_due(store.root, env, now=1000.0)
-        assert not harvest.is_due(store.root, {"PATH": str(tmp_path)}, now=1000.0)  # no claudron
+        assert not harvest.is_due(store.root, {**env, "PATH": str(tmp_path)}, now=1000.0)  # no claudron
         assert not harvest.is_due(store.root, {**env, "CLAUDNA_HARVEST": "0"}, now=1000.0)
         atomic_write_json((store.root / "harvest").mkdir(parents=True) or store.root / "harvest" / "last_run.json",
                           {"started_epoch": 1000.0})
         assert not harvest.is_due(store.root, env, now=1000.0 + 3600)
         assert harvest.is_due(store.root, env, now=1000.0 + 7 * 3600)
+
+    @pytest.mark.parametrize("value", [None, "0", "", "true", "yes", "2"])
+    def test_harvest_is_off_unless_the_switch_is_1(self, store, tmp_path, value):
+        summarized_session(store, "s1", [[BLOCK]])
+        fake = tmp_path / "bin" / "claudron"
+        fake.parent.mkdir()
+        fake.write_text("#!/bin/sh\n")
+        fake.chmod(0o755)
+        env = {"PATH": str(fake.parent)}
+        if value is not None:
+            env["CLAUDNA_HARVEST"] = value
+        capture = FakeCapture()
+        assert not harvest.is_due(store.root, env, now=1000.0)
+        report = harvest.harvest(store, env=env, capture=capture)
+        assert (report.status, report.reason, capture.findings) == ("skipped", "disabled", [])
+        assert not (store.root / "harvest").exists()  # no harvest directory, so no lock in it
+
+    def test_the_switch_set_to_1_harvests(self, store):
+        summarized_session(store, "s1", [[BLOCK]])
+        capture = FakeCapture()
+        assert harvest.harvest(store, env={"CLAUDNA_HARVEST": "1"}, capture=capture).status == "ok"
+        assert capture.findings
+
+    def test_force_still_runs_one_harvest_with_the_switch_unset(self, store):
+        summarized_session(store, "s1", [[BLOCK]])
+        capture = FakeCapture()
+        assert harvest.harvest(store, env={}, capture=capture, force=True).status == "ok"
+        assert capture.findings
 
 
 FAKE_CLAUDRON = """#!/usr/bin/env python3

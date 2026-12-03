@@ -821,7 +821,47 @@ class TestSpend:
         fire(store, "SessionEnd", transcript, env=env, reason="other")
         assert spawned == [(SID, 1)]
         opened = json.loads(store.session(SID).paths.lifecycle.read_text().splitlines()[0])["data"]
-        assert opened["harvest"]["enabled"] and opened["summary_enabled"] and opened["capture_prompts"]
+        assert opened["harvest"]["enabled"] is False and opened["summary_enabled"] and opened["capture_prompts"]
+
+    @pytest.mark.parametrize("value,enabled", [(None, False), ("0", False), ("", False), ("true", False), ("1", True)])
+    def test_a_new_session_records_the_harvest_on_only_for_1(self, store, transcript, spawned, tmp_path,
+                                                              value, enabled):
+        env = {"CLAUDE_CODE_ENTRYPOINT": "cli", "PATH": str(tmp_path / "no-claudron")}
+        if value is not None:
+            env["CLAUDNA_HARVEST"] = value
+        fire(store, "SessionStart", transcript, env=env, source="startup")
+        opened = json.loads(store.session(SID).paths.lifecycle.read_text().splitlines()[0])["data"]
+        assert opened["harvest"]["enabled"] is enabled and opened["summary_enabled"] is (value != "0")
+
+    @pytest.mark.parametrize("value,enabled", [(None, True), ("0", False), ("1", True)])
+    def test_a_resume_keeps_its_recorded_harvest_choice_unless_the_switch_is_set(self, store, transcript, spawned,
+                                                                                tmp_path, value, enabled):
+        from conftest import ACTOR, ORIGIN
+        from claudna.session_store.project import session_facts, load_lifecycle
+
+        handle = store.session(SID)
+        handle.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=str(transcript),
+                            harvest={"enabled": True, "vault": None})
+        handle.open_segment("session_open", 0)
+        env = {"PATH": str(tmp_path / "no-claudron")}
+        if value is not None:
+            env["CLAUDNA_HARVEST"] = value
+        fire(store, "SessionStart", transcript, env=env, source="resume")
+        assert session_facts(load_lifecycle(handle.paths).events).harvest["enabled"] is enabled
+
+    def test_a_bot_with_the_harvest_off_and_summaries_on_still_summarizes(self, store, transcript, spawned, tmp_path):
+        from claudna.session_store.project import load_lifecycle, session_facts, summary_gate
+
+        env = {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli", "BOT_ID": "example-bot", "BOT_NAME": "Example",
+               "FLEET_NAME": "example-fleet", "CLAUDNA_HARVEST": "0", "CLAUDNA_SESSION_SUMMARY": "1",
+               "PATH": str(tmp_path / "no-claudron")}
+        fire(store, "SessionStart", transcript, env=env, source="startup")
+        fire(store, "SessionEnd", transcript, env=env, reason="other")
+        assert spawned == [(SID, 1)]
+        fire(store, "SessionStart", transcript, env=env, source="resume")  # a bot's restart resumes its session
+        facts = session_facts(load_lifecycle(store.session(SID).paths).events)
+        assert facts.actor["kind"] == "bot" and facts.harvest["enabled"] is False and facts.summary_enabled is True
+        assert summary_gate(facts, env) is None and summary_gate(facts, {}) is None
 
     def test_recorded_opt_out_survives_resume_and_another_workers_environment(self, store, transcript, spawned):
         from claudna.session_store.project import session_facts, load_lifecycle, summary_gate

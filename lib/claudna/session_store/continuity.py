@@ -599,17 +599,7 @@ def write_handoff(store: SessionStore, *, current_sid: str, host: str, content: 
     return target
 
 
-def captured_private(store: SessionStore, *, current_sid: str, host: str) -> bool:
-    """Whether the owner's recorded lifecycle marks it private; only a captured session has one."""
-    handle = store.session(current_sid)
-    _validate_session_location(handle)
-    owned_session(store, current_sid, host)
-    with handle._locked():
-        _, state, facts, _ = _owner_locked(store, current_sid, host)
-    return state == "captured" and bool(facts.private)
-
-
-def write_legacy_copy(content: str, *, private: bool = False, env=None) -> dict:
+def write_legacy_copy(content: str, *, env=None) -> dict:
     """Refresh an existing ``<cwd>/.claude/session.md`` with a written v2 handoff, for a compatibility window.
 
     Readers outside clauDNA still read the per-cwd file that 0.34.x wrote
@@ -619,8 +609,9 @@ def write_legacy_copy(content: str, *, private: bool = False, env=None) -> dict:
     creates the file or the directory and never follows a symlink at either. A
     repository can track ``.claude/`` without ignoring ``session.md``, and no
     writer manages ``.gitignore``, so a created file could be committed. A
-    captured private session's handoff (``private``) is never copied. A
-    session-owned workflow evidence marker also suppresses the entire copy.
+    private session's handoff is copied too: the private mark stops summaries
+    and harvest, not the handoff. A session-owned workflow evidence marker
+    suppresses the entire copy.
     ``CLAUDNA_HANDOFF_LEGACY_COPY=0`` turns the copy off. The outcome is returned
     and never fails the session-owned write it follows. A later release removes
     the copy, with notice.
@@ -631,9 +622,6 @@ def write_legacy_copy(content: str, *, private: bool = False, env=None) -> dict:
     fields, has_workflow_evidence = _validate_handoff(content)
     directory = Path(fields["cwd"]) / ".claude"
     target = directory / "session.md"
-    if private:
-        reason = "a captured private session's handoff is never copied"
-        return {"status": "skipped", "path": str(target), "reason": reason}
     if has_workflow_evidence:
         reason = "session-owned workflow evidence suppresses the legacy copy"
         return {"status": "skipped", "path": str(target), "reason": reason}

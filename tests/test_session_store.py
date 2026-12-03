@@ -1376,15 +1376,14 @@ def _captured(store, workspace, *, private=False):
 
 
 @pytest.mark.parametrize("private", [True, False], ids=["private", "no-privacy-set"])
-def test_a_captured_private_sessions_handoff_is_never_copied(store, tmp_path, monkeypatch, capsys, private):
-    """A private session publishes no pointer, so a later session in its directory resolves none and reads
-    the per-cwd file: its handoff must not be there. A captured session with no privacy set, as a bot's
-    session is, still gets the copy."""
+def test_a_captured_sessions_handoff_is_copied_private_or_not(store, tmp_path, monkeypatch, capsys, private):
+    """A private session still hands off: its handoff refreshes the per-cwd file like any other session's, so
+    the next session in that directory can resume from it. The private mark stops summaries and harvest, not
+    the handoff."""
     workspace = tmp_path / "workspace"
     (workspace / ".claude").mkdir(parents=True)
     legacy = workspace / ".claude" / "session.md"
     legacy.write_text("older\n")
-    before = legacy.stat()
     _captured(store, workspace, private=private)
     monkeypatch.delenv("CLAUDNA_HANDOFF_LEGACY_COPY", raising=False)
     content = _v2_handoff(workspace)
@@ -1392,14 +1391,7 @@ def test_a_captured_private_sessions_handoff_is_never_copied(store, tmp_path, mo
     code, result = _legacy_copy_cli(store, monkeypatch, capsys, content)
 
     assert code == 0 and store.session("copy-cli").paths.handoff.read_text() == content
-    if private:
-        assert result["legacy_copy"] == {"status": "skipped", "path": str(legacy),
-                                         "reason": "a captured private session's handoff is never copied"}
-        after = legacy.stat()
-        assert legacy.read_text() == "older\n"
-        assert (after.st_ino, after.st_mtime_ns) == (before.st_ino, before.st_mtime_ns)
-    else:
-        assert result["legacy_copy"]["status"] == "written" and legacy.read_text() == content
+    assert result["legacy_copy"]["status"] == "written" and legacy.read_text() == content
 
 
 def test_a_capture_off_sessions_handoff_is_still_copied(store, tmp_path, monkeypatch, capsys):

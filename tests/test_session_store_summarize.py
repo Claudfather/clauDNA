@@ -194,6 +194,7 @@ class TestSummarize:
 
     @pytest.mark.parametrize("setup,env,reason", [
         (lambda h: h.set_private(True), {}, "private"),
+        (lambda h: h.set_private(True), {"CLAUDNA_SESSION_SUMMARY": "1"}, "private"),  # private wins over the switch
         (lambda h: None, {"CLAUDNA_SESSION_SUMMARY": "0"}, "disabled"),
     ])
     def test_gates_skip_without_calling_the_model(self, sealed, setup, env, reason):

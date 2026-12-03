@@ -64,7 +64,7 @@ For bots, CI runners, and Docker images, drop a `settings.json` with `enabledPlu
 |-----------|-------|----------|
 | `skills/` | [Derived by host](documentation/guides/PACKAGE_SUPPORT.md#declared-support) | User-invocable slash commands |
 | `agents/` | 9 | `snowflake-analyst`, `dbt-engineer`, `neon-analyst`, `modal-ops`, `railway-ops`, `vercel-ops`, `code-reviewer`, `spec-reviewer`, `checkout-editor` |
-| `plugin-hooks/` | [Derived by host](documentation/guides/PACKAGE_SUPPORT.md#declared-support) | Lifecycle, startup briefing, formatting, permissions, notifications, and the local compatibility observation feed according to host scope. [Session store behavior](SETUP_GUIDE.md#37-session-store-capture-summaries-and-harvest-on-by-default) · [Optional status line](SETUP_GUIDE.md#32-statusline-optional) |
+| `plugin-hooks/` | [Derived by host](documentation/guides/PACKAGE_SUPPORT.md#declared-support) | Lifecycle, startup briefing, formatting, permissions, notifications, and the local compatibility observation feed according to host scope. [Session store behavior](SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in) · [Optional status line](SETUP_GUIDE.md#32-statusline-optional) |
 
 Codex receives its manifest-selected skill set and store/startup handlers; role prompts are read-and-dispatch only. Claude Code gets all three component types. Cursor gets `skills/` (minus a few host-/context-restricted skills, #340) and `agents/` only — see [Cursor](#cursor) above. The `plugin-hooks/` name does double duty: besides dodging the Claude Code bug, it keeps the hooks out of `hooks/`, which is where Cursor's folder discovery would otherwise find and wire them.
 
@@ -219,7 +219,7 @@ Claude Code manages its plugin cache and update lifecycle. Use the [host lifecyc
 
 - User settings stay under the operator's control. The Claude-only legacy cleanup workflow can update or remove the old `statusLine` entry after an explicit operator choice.
 - Resume can import the exact authorized legacy personal handoff into the current native session and preserves the original. The project compatibility copy refreshes an existing eligible file and leaves session-owned workflow evidence in the session store.
-- Skill observations stay local. Default-on summaries use the Claude provider on Claude Code and Codex. See the [capture and summary controls](SETUP_GUIDE.md#37-session-store-capture-summaries-and-harvest-on-by-default).
+- Skill observations stay local. Default-on summaries use the Claude provider on Claude Code and Codex. See the [capture and summary controls](SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in).
 
 ## Project Template
 

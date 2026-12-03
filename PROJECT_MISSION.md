@@ -20,7 +20,7 @@ A developer should be able to hand an approved plan to another person or agent, 
 - **Continuity with evidence.** Bind plans, checks, and reviews to their inputs. Preserve an uncertain external result until readback settles it. Carry a decision's evidence with the work while preserving the original scope and authority.
 - **Explicit host support.** Keep host-specific trust and lifecycle behavior visible. Source checks, package fixtures, native execution, and downstream acceptance each supply their own evidence.
 - **Visible version guarantees.** Tie qualified release artifacts to exact bytes, describe what each marketplace resolves, and document changes to stable surfaces. Qualify named readers and recovery when their contracts change.
-- **Local workflow state and disclosed integrations.** The plugin requires no separate clauDNA service. Skill observations stay local. Eligible session summaries use the Claude model provider by default, publication uses the explicitly selected destination, and individual integrations can require their own tools or accounts. The [setup guide](SETUP_GUIDE.md#37-session-store-capture-summaries-and-harvest-on-by-default) documents behavior and opt-outs.
+- **Local workflow state and disclosed integrations.** The plugin requires no separate clauDNA service. Skill observations stay local. Eligible session summaries use the Claude model provider by default, publication uses the explicitly selected destination, and individual integrations can require their own tools or accounts. The [setup guide](SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in) documents behavior and opt-outs.
 
 ## Ecosystem ownership
 
