@@ -16,7 +16,7 @@ from pathlib import Path
 from claudna.redact import redact_strings, redact_text
 from claudna.session_store.events import AGENT_CLIS
 from claudna.session_store.fsio import atomic_write_json, ensure_dir, exclusive_lock, read_json
-from claudna.session_store.paths import CHILD_ENV, validate_sid
+from claudna.session_store.paths import CHILD_ENV, InvalidSessionId, validate_sid
 from claudna.session_store.project import load_lifecycle, session_facts
 from claudna.session_store.store import SessionHandle, SessionStore, StoreError, record_delegation
 
@@ -28,6 +28,13 @@ GIT_TIMEOUT_SECONDS = 10
 
 class DelegationError(ValueError):
     """A request cannot be performed without guessing or widening authority."""
+
+
+class ParentUnavailable(DelegationError):
+    def __init__(self, message: str, reason: str, capture_state: str):
+        super().__init__(message)
+        self.reason = reason
+        self.capture_state = capture_state
 
 
 @dataclass
@@ -136,12 +143,37 @@ def _git(cwd: str, *args: str) -> str:
 
 def _parent(store: SessionStore, sid: str, provider: str):
     parent = store.session(sid)
-    if not parent.exists() or parent.capture_state() != "captured":
-        raise DelegationError("parent session is not recorded")
+    capture_state = parent.capture_state()
+    if capture_state != "captured":
+        raise ParentUnavailable("parent session is not recorded", "parent_not_captured", capture_state)
     facts = session_facts(load_lifecycle(parent.paths).events)
     if facts.status == "unknown" or facts.agent_cli != provider:
-        raise DelegationError("parent provider does not match recorded session")
+        raise ParentUnavailable("parent provider does not match recorded session",
+                                "parent_provider_mismatch", capture_state)
     return parent
+
+
+def codex_preflight(store: SessionStore) -> dict:
+    """Resolve the current Codex parent using only its native aliases and recorded lifecycle."""
+    if os.environ.get("CLAUDNA_SESSION_STORE") == "0":
+        return {"outcome": "blocked", "reason": "session_store_disabled"}
+    if os.environ.get(CHILD_ENV) == "1":
+        return {"outcome": "blocked", "reason": "delegated_child"}
+    thread_id, session_id = os.environ.get("CODEX_THREAD_ID"), os.environ.get("CODEX_SESSION_ID")
+    sid = thread_id or session_id
+    if not sid:
+        return {"outcome": "blocked", "reason": "missing_native_identity"}
+    if thread_id and session_id and thread_id != session_id:
+        return {"outcome": "blocked", "reason": "conflicting_native_identity"}
+    try:
+        validate_sid(sid)
+        _parent(store, sid, "codex")
+    except InvalidSessionId:
+        return {"outcome": "blocked", "reason": "invalid_native_identity"}
+    except ParentUnavailable as exc:
+        return {"outcome": "blocked", "reason": exc.reason, "capture_state": exc.capture_state,
+                "error": str(exc)}
+    return {"outcome": "ready", "parent_sid": sid, "parent_provider": "codex"}
 
 
 def _validate(request: Request, store: SessionStore) -> tuple[SessionHandle, str]:
@@ -609,7 +641,7 @@ def main(argv: list[str] | None = None) -> int:
     from claudna.session_store import readers
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("verb", choices=("run", "settle", "status", "reconcile"))
+    parser.add_argument("verb", choices=("preflight", "run", "settle", "status", "reconcile"))
     parser.add_argument("--root")
     parser.add_argument("--request", choices=("-",))
     parser.add_argument("--parent")
@@ -626,7 +658,11 @@ def main(argv: list[str] | None = None) -> int:
             if len(raw) > RECORD_LIMIT:
                 raise DelegationError("request exceeds 1 MiB")
             payload = json.loads(raw)
-        if args.verb == "run":
+        if args.verb == "preflight":
+            if args.parent is not None:
+                raise DelegationError("preflight uses the current Codex identity; omit --parent")
+            output = codex_preflight(store)
+        elif args.verb == "run":
             if args.request != "-":
                 raise DelegationError("run requires --request -")
             handlers = {sig: signal.signal(sig, signal.default_int_handler) for sig in (signal.SIGTERM, signal.SIGHUP)}
@@ -647,7 +683,12 @@ def main(argv: list[str] | None = None) -> int:
         else:
             output = reconcile(store)
         print(json.dumps(output))
+        if args.verb == "preflight":
+            return 0 if output["outcome"] == "ready" else 1
         return 0 if args.verb != "run" or (output["outcome"] == "completed" and output["cleanup"] == "complete") else 1
     except (OSError, ValueError, TypeError, KeyError, StoreError) as exc:
-        print(json.dumps({"outcome": "blocked", "error": redact_text(str(exc))[:1000]}))
+        output = {"outcome": "blocked", "error": redact_text(str(exc))[:1000]}
+        if args.verb == "preflight":
+            output["reason"] = "preflight_error"
+        print(json.dumps(output))
         return 1

@@ -18,7 +18,7 @@
 #                    (CI forwards PR labels via this env var; consumed
 #                    by scripts/skill_checks.py)
 
-.PHONY: routing-eval-codex check deps deps-runtime deps-eval deps-contract test-contract test-contract-floor test-runtime routing-eval check-skills check-integration check-agents check-manifest check-package-support check-changelog lint test test-package check-release package qualify-package qualify-release tag-release publish-release
+.PHONY: routing-eval-codex delegate-eval check deps deps-runtime deps-eval deps-contract test-contract test-contract-floor test-runtime routing-eval check-skills check-integration check-agents check-manifest check-package-support check-changelog lint test test-package check-release package qualify-package qualify-release tag-release publish-release
 
 # Native callers supply --session/--host when the host does not expose identity in the environment.
 # Standalone CLI/CI explicitly passes STORAGE_OWNER_ARGS=--standalone. No fallback from missing native IDs.
@@ -76,6 +76,9 @@ lint:
 test:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider tests/
 
+delegate-eval:
+	PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -v tests/test_delegate_e2e.py
+
 check-release:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider tests/test_release_candidate.py tests/test_changelog.py tests/test_validate_manifest.py
 
@@ -85,7 +88,7 @@ test-package:
 # The runtime floor: the session store, user-invoked helpers, and hook guards
 # run under the user's own python3, which is 3.9 on stock macOS. CI runs these
 # suites on 3.9 too; they also pass on newer Python, so this target works locally.
-RUNTIME_TESTS = tests/test_delegation.py tests/test_session_store.py tests/test_session_store_hook.py tests/test_session_store_codex.py \
+RUNTIME_TESTS = tests/test_delegation.py tests/test_delegate_e2e.py tests/test_session_store.py tests/test_session_store_hook.py tests/test_session_store_codex.py \
 	tests/test_session_store_summarize.py tests/test_session_store_harvest.py tests/test_session_store_filing.py \
 	tests/test_session_store_lineage.py tests/test_session_store_unclosed.py \
 	tests/test_session_store_activity.py tests/test_session_store_readers.py \
