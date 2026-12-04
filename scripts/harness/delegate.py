@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-DELEGATE = Path(__file__).resolve().with_name("delegate.py")
+DELEGATE = Path(__file__).resolve().parents[1] / "delegate.py"
 
 
 def delegate(verb: str, *args: str, request: dict | None = None) -> tuple[int, dict]:

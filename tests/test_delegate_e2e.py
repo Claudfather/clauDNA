@@ -98,7 +98,7 @@ def test_codex_to_claude_eval(harness, tmp_path, mode, outcome, decision):
     capture_parent(harness)
     harness["FIXTURE_MODE"] = mode
     workspace = tmp_path / "owned workspace"
-    rc, report = cli(harness, "eval_delegate.py", "--workspace", workspace, "--deadline",
+    rc, report = cli(harness, "harness/delegate.py", "--workspace", workspace, "--deadline",
                      1 if mode == "timeout" else 8)
     assert rc == (0 if decision == "accepted" else 1), report
     assert report["parent"] == {"outcome": "ready", "parent_provider": "codex"}
@@ -130,7 +130,7 @@ def test_codex_to_claude_eval(harness, tmp_path, mode, outcome, decision):
 def test_unresolved_parent_stops_before_fixture_or_worker(harness, tmp_path, changes, reason):
     harness.update(changes)
     workspace = tmp_path / "must-not-be-created"
-    rc, report = cli(harness, "eval_delegate.py", "--workspace", workspace)
+    rc, report = cli(harness, "harness/delegate.py", "--workspace", workspace)
     assert rc == 1 and report["parent"]["outcome"] == "blocked"
     assert report["parent"]["reason"] == reason
     if reason == "parent_not_captured":

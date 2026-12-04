@@ -213,11 +213,12 @@ week complete from a local source/native canary.
 
 ### Delegate evaluation
 
-Run `make delegate-eval` for the deterministic suite already covered by
-`make check`. It drives the session-store hook, the public Delegate CLI,
-fixture provider executables and settlement readback under a private home.
-The cases cover the two provider directions, blocked Codex parent resolution,
-an incorrect answer after native completion, timeout and cleanup.
+Put new workflow eval runners in `scripts/harness/`. Run `make delegate-eval`
+for the deterministic suite already covered by `make check`. It drives the
+session-store hook, the public Delegate CLI, fixture provider executables and
+settlement readback under a private home. The cases cover the two provider
+directions, blocked Codex parent resolution, an incorrect answer after native
+completion, timeout and cleanup.
 
 For one live Codex-to-Claude consult, run the following in a **recorded Codex
 parent** on the surface you are testing. Use a fresh session after trusting the
@@ -226,7 +227,7 @@ must be absolute and new, with an existing parent directory. The runner leaves
 that disposable Git workspace available for inspection.
 
 ```sh
-python3 -B scripts/eval_delegate.py --workspace /absolute/private/new-delegate-fixture --deadline 60
+python3 -B scripts/harness/delegate.py --workspace /absolute/private/new-delegate-fixture --deadline 60
 ```
 
 This invokes the authenticated Claude CLI once at its native default unless
