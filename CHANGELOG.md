@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Add a read-only Codex parent preflight to Delegate and an end-to-end eval for hook capture, worker launch, settlement and cleanup. The optional live consult checks the real Codex parent and Claude worker.
+
 ### Breaking Changes
 - **A private session's handoff refreshes the compatibility copy.** `session_store handoff-write` now refreshes an existing `<cwd>/.claude/session.md` for a private session too, so the next session in that directory can resume from it. The private mark still stops summaries and harvest. `CLAUDNA_HANDOFF_LEGACY_COPY=0` keeps every handoff in the session store only.
 
