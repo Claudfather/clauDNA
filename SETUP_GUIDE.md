@@ -911,8 +911,11 @@ workflow actions. Native discovery must show precisely the declared skill set.
 
 Installation does not trust hook commands. Inspect commands in Codex's `/hooks`
 interface and approve the intended installed commands there as a separate operator
-action. Startup briefing matches only `startup` and uses timeout 5; SessionEnd
-retains timeout 3. The other store commands and their matchers are unchanged.
+action. After updating or refreshing the marketplace, follow the
+[Codex upgrade checks](documentation/guides/PACKAGE_SUPPORT.md#review-sessionstart-after-an-upgrade) before
+using Delegate. Startup briefing matches only `startup` and has a five-second
+timeout. SessionEnd has a three-second timeout. The other store commands and
+their matchers are unchanged.
 Commands use quoted `PLUGIN_ROOT`; store handlers explicitly choose `--host codex`.
 Default direct store calls remain Claude-compatible. No permission, notification,
 formatting or compact capture prompt is ported by this change.

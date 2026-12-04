@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Document Codex marketplace pinning and require a SessionStart hook review and Delegate preflight after a refresh.
+
 ## [0.36.0] - 2026-12-04
 ### Added
 - Add a read-only Codex parent preflight to Delegate and an end-to-end eval for hook capture, worker launch, settlement and cleanup. The optional live consult checks the real Codex parent and Claude worker.
