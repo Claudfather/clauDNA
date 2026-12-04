@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import secrets
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -11,23 +13,53 @@ from pathlib import Path
 DELEGATE = Path(__file__).resolve().parents[1] / "delegate.py"
 
 
-def delegate(verb: str, *args: str, request: dict | None = None) -> tuple[int, dict]:
+def wait_for_delegate(command: list[str], data: str, env: dict[str, str]) -> tuple[int, str]:
+    launcher = None
+    pending_signal = None
+
+    def forward(signum, _frame):
+        nonlocal pending_signal
+        if launcher is None:
+            pending_signal = signum
+        else:
+            launcher.send_signal(signum)
+
+    previous = {sig: signal.signal(sig, forward) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    try:
+        if pending_signal is not None:
+            raise InterruptedError("Delegate launch interrupted")
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, env=env, start_new_session=True) as launcher:
+            if pending_signal is not None:
+                launcher.send_signal(pending_signal)
+            stdout, _ = launcher.communicate(data)
+            return launcher.returncode, stdout
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+def delegate(verb: str, *args: str, env: dict[str, str], request: dict | None = None) -> tuple[int, dict]:
     command = [sys.executable, "-B", "-S", str(DELEGATE), verb, *args]
     if request is not None:
         command += ["--request", "-"]
-    result = subprocess.run(command, input=json.dumps(request) if request is not None else "",
-                            capture_output=True, text=True, timeout=None if verb == "run" else 20)
+    data = json.dumps(request) if request is not None else ""
+    if verb == "run":
+        status, stdout = wait_for_delegate(command, data, env)
+        return status, json.loads(stdout)
+    result = subprocess.run(command, input=data, capture_output=True, text=True, env=env, timeout=20)
     return result.returncode, json.loads(result.stdout)
 
 
-def git(workspace: Path, *args: str) -> str:
+def git(workspace: Path, env: dict[str, str], *args: str) -> str:
     result = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", *args],
-                            cwd=workspace, check=True, capture_output=True, text=True, timeout=10)
-    return result.stdout.strip()
+                            cwd=workspace, check=True, capture_output=True, text=True, env=env, timeout=10)
+    return result.stdout.removesuffix("\n")
 
 
 def evaluate(workspace: Path, deadline_seconds: int, model: str | None, report: dict) -> bool:
-    status, parent = delegate("preflight")
+    env = os.environ.copy()
+    status, parent = delegate("preflight", env=env)
     report["parent"] = {key: value for key, value in parent.items() if key != "parent_sid"}
     if status != 0 or parent["outcome"] != "ready":
         return False
@@ -36,13 +68,22 @@ def evaluate(workspace: Path, deadline_seconds: int, model: str | None, report: 
     report["workspace"] = str(workspace)
     value = "claudna-eval-" + secrets.token_hex(8)
     (workspace / "probe.txt").write_text(value + "\n", encoding="utf-8")
-    git(workspace, "init", "-q")
-    git(workspace, "add", "--", "probe.txt")
-    git(workspace, "-c", "user.name=Delegate Eval", "-c", "user.email=delegate@example.invalid",
+    # Fixture Git must stay in the disposable repository even when started from a Git hook.
+    git_env = {key: value for key, value in env.items() if not key.startswith("GIT_")}
+    git_env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    git(workspace, git_env, "init", "-q", "--template=")
+    if (Path(git(workspace, git_env, "rev-parse", "--show-toplevel")) != workspace.resolve()
+            or Path(git(workspace, git_env, "rev-parse", "--absolute-git-dir")) != workspace.resolve() / ".git"):
+        raise ValueError("Git did not resolve to the disposable workspace")
+    git(workspace, git_env, "add", "--", "probe.txt")
+    git(workspace, git_env, "-c", "user.name=Delegate Eval", "-c", "user.email=delegate@example.invalid",
         "commit", "-qm", "Delegate evaluation fixture")
-    baseline = git(workspace, "rev-parse", "HEAD")
+    baseline = git(workspace, git_env, "rev-parse", "HEAD")
 
-    run_status, run = delegate("run", request={
+    # Retain user Git policy for the native worker and discard the parent repository's context.
+    for key in git(workspace, git_env, "rev-parse", "--local-env-vars").splitlines():
+        env.pop(key, None)
+    run_status, run = delegate("run", env=env, request={
         "parent_sid": parent["parent_sid"], "parent_provider": parent["parent_provider"],
         "provider": "claude", "cwd": str(workspace), "owned_paths": ["probe.txt"],
         "task": "Read probe.txt with your local Read tool. Return its single line verbatim as your entire "
@@ -57,18 +98,27 @@ def evaluate(workspace: Path, deadline_seconds: int, model: str | None, report: 
     if not run.get("job_id"):
         return False
 
-    answer_matches = run.get("summary", "").strip() == value
-    unchanged = (git(workspace, "rev-parse", "HEAD") == baseline
-                 and not git(workspace, "status", "--porcelain", "--untracked-files=all", "--ignored=matching"))
+    answer_matches = run.get("summary", "").removesuffix("\n") == value
+    workspace_error = None
+    try:
+        unchanged = (git(workspace, git_env, "rev-parse", "HEAD") == baseline
+                     and not git(workspace, git_env, "status", "--porcelain", "--untracked-files=all",
+                                 "--ignored=matching"))
+    except (OSError, subprocess.SubprocessError) as exc:
+        unchanged = None
+        workspace_error = str(exc)
     denials = len(run["permission_denials"])
     accepted = (run["outcome"] == "completed" and run["exit_code"] == 0 and bool(run["child_sid"])
                 and answer_matches and unchanged)
-    evidence = (f"Native outcome={run['outcome']}; exact probe answer={answer_matches}; "
-                f"Git HEAD and worktree unchanged={unchanged}; permission denials={denials}. "
+    evidence = (f"Native outcome={run['outcome']}. Exact probe answer={answer_matches}. "
+                f"Git HEAD and worktree unchanged={unchanged}. Permission denials={denials}. "
                 "An exact answer independently verifies the required read.")
     report["checks"] = {"exact_answer": answer_matches, "workspace_unchanged": unchanged, "permission_denials": denials}
+    if workspace_error:
+        report["checks"]["workspace_error"] = workspace_error
+        evidence += f" Workspace verification failed. {workspace_error}"
     decision = "accepted" if accepted else "rejected"
-    settlement_status, settlement = delegate("settle", request={
+    settlement_status, settlement = delegate("settle", env=env, request={
         "parent_sid": parent["parent_sid"], "job_id": run["job_id"], "decision": decision, "evidence": evidence,
     })
     report["settlement"] = {"requested": decision, "exit_code": settlement_status}
@@ -76,7 +126,7 @@ def evaluate(workspace: Path, deadline_seconds: int, model: str | None, report: 
         report["settlement"]["error"] = settlement.get("error")
         return False
 
-    status_code, status_info = delegate("status", "--parent", parent["parent_sid"])
+    status_code, status_info = delegate("status", "--parent", parent["parent_sid"], env=env)
     if status_code != 0:
         report["settlement"]["error"] = status_info.get("error")
         return False

@@ -221,10 +221,11 @@ directions, blocked Codex parent resolution, an incorrect answer after native
 completion, timeout and cleanup.
 
 For one live Codex-to-Claude consult, run the following in a **recorded Codex
-parent** on the surface you are testing. Use a fresh session after trusting the
-installed SessionStart store hook if the parent is missing. The workspace path
-must be absolute and new, with an existing parent directory. The runner leaves
-that disposable Git workspace available for inspection.
+parent** on the surface you are testing. If capture is missing, check the
+installed SessionStart store hook in Codex. If Codex marks it modified or
+untrusted, review and approve it in `/hooks`, then start a fresh session. The
+workspace path must be absolute and new, with an existing parent directory.
+The runner leaves that disposable Git workspace available for inspection.
 
 ```sh
 python3 -B scripts/harness/delegate.py --workspace /absolute/private/new-delegate-fixture --deadline 60

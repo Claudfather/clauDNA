@@ -6,6 +6,7 @@ import os
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests/fixtures"
 SID = "00000000-0000-4000-8000-000000000001"
+EVAL_SCRIPT = "harness/delegate.py"
 
 
 @pytest.fixture
@@ -33,6 +35,7 @@ def harness(tmp_path):
         shim.write_text("""#!/usr/bin/env python3
 import json
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -40,6 +43,9 @@ from pathlib import Path
 provider = Path(sys.argv[0]).name
 assert os.environ["CLAUDNA_SESSION_CHILD"] == "1"
 assert "Bounded task. Own only: probe.txt." in sys.stdin.read()
+if expected_config := os.environ.get("EXPECTED_GIT_CONFIG"):
+    assert os.environ.get("GIT_CONFIG_GLOBAL") == expected_config
+    assert "GIT_DIR" not in os.environ and "GIT_INDEX_FILE" not in os.environ
 Path(os.environ["WORKER_STARTED"]).touch()
 if os.environ.get("FIXTURE_MODE") == "timeout":
     time.sleep(30)
@@ -47,8 +53,13 @@ records = json.loads((Path(os.environ["FIXTURE_ROOT"]) / "delegation" / (provide
 if provider == "claude":
     assert sys.argv[1:] == ["--print", "--output-format", "json", "--permission-prompts", "none",
                             "--tools", "Read,Glob,Grep"]
-    records[-1]["result"] = ("wrong answer" if os.environ.get("FIXTURE_MODE") == "wrong-answer"
-                             else Path("probe.txt").read_text().strip())
+    answer = Path("probe.txt").read_text().strip()
+    mode = os.environ.get("FIXTURE_MODE")
+    if mode == "broken-git":
+        shutil.rmtree(".git")
+    if mode == "padded-answer":
+        answer = " " + answer + " "
+    records[-1]["result"] = "wrong answer" if mode == "wrong-answer" else answer
 else:
     assert sys.argv[1:] == ["exec", "--sandbox", "read-only", "--json", "-"]
 for record in records:
@@ -61,7 +72,7 @@ for record in records:
 def process(harness, command, *, payload=None):
     return subprocess.run(
         command, input=json.dumps(payload) if payload is not None else "", cwd=harness["HOME"],
-        env=harness, capture_output=True, text=True, timeout=25,
+        env=harness, capture_output=True, text=True, timeout=40,
     )
 
 
@@ -74,17 +85,20 @@ def cli(harness, script, *args, payload=None):
 
 
 def capture_parent(harness, provider="codex"):
-    startup = next((FIXTURES / "codex").glob("sessionstart-startup-*.json"))
-    payload = json.loads(startup.read_text())
     transcript = Path(harness["HOME"]) / "rollout.jsonl"
     transcript.touch()
-    payload.update(cwd=harness["HOME"], transcript_path=str(transcript))
+    payload = {"session_id": SID, "source": "startup", "hook_event_name": "SessionStart"}
     if provider == "codex":
-        hooks = json.loads((ROOT / "plugin-hooks/codex-hooks.json").read_text())
-        command = hooks["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-        argv = shlex.split(command.replace("${PLUGIN_ROOT}", harness["PLUGIN_ROOT"]))
+        startup = next((FIXTURES / "codex").glob("sessionstart-startup-*.json"))
+        payload.update(json.loads(startup.read_text()))
+        hooks_file, root_var = "codex-hooks.json", "${PLUGIN_ROOT}"
     else:
-        argv = [str(ROOT / "plugin-hooks/session-store.sh"), "SessionStart"]
+        hooks_file, root_var = "hooks.json", "${CLAUDE_PLUGIN_ROOT}"
+    payload.update(cwd=harness["HOME"], transcript_path=str(transcript))
+    hooks = json.loads((ROOT / "plugin-hooks" / hooks_file).read_text())
+    command, = (hook["command"] for group in hooks["hooks"]["SessionStart"]
+                for hook in group["hooks"] if "session-store.sh" in hook.get("command", ""))
+    argv = [part.replace(root_var, harness["PLUGIN_ROOT"]) for part in shlex.split(command)]
     result = process(harness, argv, payload=payload)
     assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
 
@@ -92,31 +106,76 @@ def capture_parent(harness, provider="codex"):
 @pytest.mark.parametrize(("mode", "outcome", "decision"), [
     ("", "completed", "accepted"),
     ("wrong-answer", "completed", "rejected"),
+    ("padded-answer", "completed", "rejected"),
+    ("broken-git", "completed", "rejected"),
     ("timeout", "timeout", "rejected"),
 ])
 def test_codex_to_claude_eval(harness, tmp_path, mode, outcome, decision):
     capture_parent(harness)
     harness["FIXTURE_MODE"] = mode
     workspace = tmp_path / "owned workspace"
-    rc, report = cli(harness, "harness/delegate.py", "--workspace", workspace, "--deadline",
-                     1 if mode == "timeout" else 8)
+    rc, report = cli(harness, EVAL_SCRIPT, "--workspace", workspace, "--deadline",
+                     5 if mode == "timeout" else 8)
     assert rc == (0 if decision == "accepted" else 1), report
     assert report["parent"] == {"outcome": "ready", "parent_provider": "codex"}
     assert report["worker"]["outcome"] == outcome
-    assert report["checks"] == {"exact_answer": decision == "accepted", "workspace_unchanged": True,
-                                "permission_denials": 0 if mode == "timeout" else 1}
+    assert report["checks"]["exact_answer"] is (mode in ("", "broken-git"))
+    assert report["checks"]["workspace_unchanged"] is (None if mode == "broken-git" else True)
+    assert report["checks"]["permission_denials"] == (0 if mode == "timeout" else 1)
+    assert ("workspace_error" in report["checks"]) is (mode == "broken-git")
     assert report["settlement"] == {"requested": decision, "exit_code": 0, "verified": True}
     assert Path(harness["WORKER_STARTED"]).exists()
     _, status = cli(harness, "delegate.py", "status", "--parent", SID)
     assert status["active"] is None
     job, = status["delegations"]
     assert (job["outcome"], job["decision"], job["cleanup"]) == (outcome, decision, "complete")
+    if mode == "broken-git":
+        assert "Workspace verification failed" in job["evidence"]
     state = Path(harness["HOME"]) / ".claudna"
     payload_path = state / "sessions" / SID / "delegation" / f"{job['job_id']}.json"
     assert json.loads(payload_path.read_text())["coordination_cleared"] is True
     if job["child_sid"]:
         assert job["native_only"] is True
         assert not (state / "sessions" / job["child_sid"]).exists()
+
+
+def test_eval_uses_disposable_git_even_with_inherited_repository(harness, tmp_path):
+    capture_parent(harness)
+    foreign = tmp_path / "foreign"
+    assert process(harness, ["git", "init", "-q", str(foreign)]).returncode == 0
+    index = foreign / ".git" / "index"
+    config = tmp_path / "user-git-config"
+    config.touch()
+    harness.update(GIT_DIR=str(foreign / ".git"), GIT_WORK_TREE=str(foreign), GIT_INDEX_FILE=str(index),
+                   GIT_CONFIG_GLOBAL=str(config), EXPECTED_GIT_CONFIG=str(config))
+    workspace = tmp_path / "owned"
+    rc, report = cli(harness, EVAL_SCRIPT, "--workspace", workspace)
+    assert rc == 0 and report["passed"], report
+    assert (workspace / ".git" / "index").is_file() and not index.exists()
+
+
+def test_terminating_eval_cancels_and_reaps_delegate(harness, tmp_path):
+    capture_parent(harness)
+    harness["FIXTURE_MODE"] = "timeout"
+    script = ROOT / "scripts" / EVAL_SCRIPT
+    command = [sys.executable, "-B", "-S", str(script), "--workspace", str(tmp_path / "owned"), "--deadline", "30"]
+    with subprocess.Popen(command, cwd=harness["HOME"], env=harness, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True) as process_handle:
+        try:
+            started = Path(harness["WORKER_STARTED"])
+            deadline = time.monotonic() + 20
+            while not started.exists() and process_handle.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert started.exists()
+            process_handle.terminate()
+            stdout, stderr = process_handle.communicate(timeout=10)
+        finally:
+            if process_handle.poll() is None:
+                process_handle.kill()
+    assert process_handle.returncode == 1 and not stderr
+    report = json.loads(stdout)
+    assert report["worker"]["outcome"] == "cancelled"
+    assert report["settlement"] == {"requested": "rejected", "exit_code": 0, "verified": True}
 
 
 @pytest.mark.parametrize(("changes", "reason"), [
@@ -130,7 +189,7 @@ def test_codex_to_claude_eval(harness, tmp_path, mode, outcome, decision):
 def test_unresolved_parent_stops_before_fixture_or_worker(harness, tmp_path, changes, reason):
     harness.update(changes)
     workspace = tmp_path / "must-not-be-created"
-    rc, report = cli(harness, "harness/delegate.py", "--workspace", workspace)
+    rc, report = cli(harness, EVAL_SCRIPT, "--workspace", workspace)
     assert rc == 1 and report["parent"]["outcome"] == "blocked"
     assert report["parent"]["reason"] == reason
     if reason == "parent_not_captured":
@@ -138,6 +197,30 @@ def test_unresolved_parent_stops_before_fixture_or_worker(harness, tmp_path, cha
     assert not workspace.exists()
     assert not Path(harness["WORKER_STARTED"]).exists()
     assert not (Path(harness["HOME"]) / ".claudna").exists()
+
+
+def test_preflight_reports_inaccessible_store(harness):
+    sessions = Path(harness["HOME"]) / ".claudna" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / SID).mkdir()
+    sessions.chmod(0)
+    try:
+        if os.access(sessions, os.X_OK):
+            pytest.skip("this runner can search an inaccessible directory")
+        rc, parent = cli(harness, "delegate.py", "preflight")
+    finally:
+        sessions.chmod(0o700)
+    assert rc == 1 and parent["reason"] == "preflight_error", parent
+    assert "Permission denied" in parent["error"]
+    assert not Path(harness["WORKER_STARTED"]).exists()
+
+
+def test_preflight_reports_non_directory_store(harness):
+    root = Path(harness["HOME"]) / ".claudna"
+    root.write_text("invalid root", encoding="utf-8")
+    rc, parent = cli(harness, "delegate.py", "preflight")
+    assert rc == 1 and parent["reason"] == "preflight_error", parent
+    assert "Not a directory" in parent["error"]
 
 
 @pytest.mark.parametrize(("capture_state", "reason"), [

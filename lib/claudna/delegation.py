@@ -171,6 +171,12 @@ def codex_preflight(store: SessionStore) -> dict:
     except InvalidSessionId:
         return {"outcome": "blocked", "reason": "invalid_native_identity"}
     except ParentUnavailable as exc:
+        if exc.capture_state == "absent":
+            # Path.is_dir() can mask permission errors as absence on Python 3.14.
+            try:
+                store.session(sid).paths.dir.stat()
+            except FileNotFoundError:
+                pass
         return {"outcome": "blocked", "reason": exc.reason, "capture_state": exc.capture_state,
                 "error": str(exc)}
     return {"outcome": "ready", "parent_sid": sid, "parent_provider": "codex"}
