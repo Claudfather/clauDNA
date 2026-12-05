@@ -3,13 +3,19 @@ title: Session Store — Session-Segmented Capture Design
 type: knowledge
 owner: chris
 created: 2026-09-28
-updated: 2026-10-27
-status: current
+updated: 2026-12-04
+status: stale
 authors: [chrisrogers37]
 repos: [claudna, claudron, claudlobby]
 ---
 
 # Session Store — Session-Segmented Capture Design
+
+> **Historical design, not the current behavior contract.** This document
+> records the original problem, proposals and dated decisions; its capture and
+> harvest defaults and implementation details have since changed. For current
+> behavior and settings, see the [setup guide](../../SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in)
+> and [storage ownership guide](../guides/STORAGE_OWNERSHIP.md).
 
 ## 1. Problem
 
