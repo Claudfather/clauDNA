@@ -7,8 +7,8 @@ Its generated catalog derives counts and prerequisites from the package sources.
 The [storage ownership contract](documentation/guides/STORAGE_OWNERSHIP.md)
 defines native-session artifacts and scratch, explicit standalone operations,
 root relocation, privacy boundaries and the native capability gates. Allocation
-does not enable session capture; migration of existing writer defaults is staged
-and historical data is preserved.
+does not enable session capture; the storage layout has shipped, while native
+and consumer acceptance remain separate gates. Historical data is preserved.
 
 ## Cross-provider delegation
 
@@ -19,8 +19,6 @@ If Delegate reports that it could not resolve the Codex parent, run `python3 -B 
 Hand off a clean, task-owned workspace exclusively during execution. Provider-qualified child links and separate worker/acceptance/cleanup events appear through `/claudna:session show`/`timeline`, distinct from `/clear` continuity. No extra checkout or dependency copy. Code and native provider history remain. The durable job record lives at `R/sessions/<parent-sid>/delegation/<job-id>.json`; `R/delegation/active.json` is only a versioned pointer (job ID, parent SID/provider), with one stable empty lock retained.
 
 Normal completion clears only the matching coordination pointer; durable payload and lifecycle evidence remain. SessionStart and the next invocation retry known-terminal cleanup even with capture/harvest off. Unknown execution, unresolved legacy full records, missing/mismatched payloads and orphans stay protected for explicit reconciliation; nothing is relaunched or age-deleted. Legacy full records are recognized without migration: only their known-terminal coordination slot can receive the existing exact-match cleanup. Missing parent history permits cleanup only when the durable payload still establishes observed terminal status. No cleanup runs while the host is absent. V1 excludes native resume, concurrent workers, Git integration, recovery archives and direct Claudron publishing. Parent verification remains required.
-
-**Last Updated:** 2026-05-11
 
 This guide is the deep-dive companion to [README.md](./README.md). The README covers the marketplace install (`/plugin install claudna@Claudfather`); this guide covers everything beyond that — recommended `settings.json` tweaks, headless provisioning for bots and CI, Snowflake key-pair auth, shell aliases, the Claude Code configuration hierarchy, and troubleshooting.
 
@@ -48,6 +46,7 @@ environments; `.cursor-plugin/` describes the consumer plugin.
 
 ## Table of Contents
 
+- [Cross-provider delegation](#cross-provider-delegation)
 0. [Upgrading from 0.1.x](#0-upgrading-from-01x) — read first if you previously installed via `install.sh`, `claudfather`, or `claudefather`
 1. [Prerequisites](#1-prerequisites)
 2. [Configuration Hierarchy](#2-configuration-hierarchy)
@@ -60,6 +59,9 @@ environments; `.cursor-plugin/` describes the consumer plugin.
 9. [Troubleshooting](#9-troubleshooting)
 10. [Appendix A: Boris Cherny's Key Tips](#appendix-a-boris-chernys-key-tips)
 11. [Appendix B: Workflow Orchestration Principles](#appendix-b-workflow-orchestration-principles)
+- [Codex workflows and continuity](#codex-workflows-and-continuity)
+- [Checking host integration and automatic routing](#checking-host-integration-and-automatic-routing)
+- [Storage ownership and qualification](#storage-ownership-and-qualification)
 
 ---
 
@@ -105,19 +107,25 @@ Don't bulk-`rm -rf` `~/.claude/skills/` or `~/.claude/hooks/` — those director
 
 ### Required Software
 
+Requirements depend on the host and features used. Install the host you intend
+to use; Claude Code and zsh are not prerequisites for Codex or Cursor. The
+[support guide](documentation/guides/PACKAGE_SUPPORT.md) describes each host's
+scope and prerequisites.
+
 | Software | Version | Purpose | Installation |
 |----------|---------|---------|--------------|
-| Claude Code | Latest | AI coding assistant | `npm install -g @anthropic-ai/claude-code` |
-| Git | 2.20+ | Version control | `brew install git` |
-| zsh | 5.0+ | Shell | Default on macOS |
-| jq | Any current | Reads the permission hook's input and allow patterns | `brew install jq` |
-| Python | 3.9+ | Runs the hooks' Python helpers: the permission hook's gh read-guard and git output-flag guard, and the session store | `brew install python` |
+| Claude Code | Latest | Claude host; also used by the summary runner when enabled (on by default) | `npm install -g @anthropic-ai/claude-code` |
+| Git | 2.20+ | Git-based workflows and version control | `brew install git` |
+| zsh | 5.0+ | Optional shell integration in §6 | Default on macOS |
+| jq | Any current | Claude permission hook allow-pattern matching; without it the hook still runs its guards but approves nothing | `brew install jq` |
+| Python | 3.9+ | Session store and permission-hook helpers; required by workflows that invoke them | `brew install python` |
 
 ### Optional (skill-specific)
 
 | Software | Used By | Installation |
 |----------|---------|--------------|
-| SnowSQL | `/claudna:dbt` | Download from Snowflake |
+| dbt | `/claudna:dbt`, with project Snowflake credentials | Install for your dbt project |
+| SnowSQL | Optional SnowSQL setup in §5 | Download from Snowflake |
 | OpenSSL | Snowflake key-pair auth | Pre-installed on macOS |
 | `gh` (GitHub CLI) | `/claudna:review-work`, `/claudna:heist`, GitHub-issue output modes | `brew install gh` |
 | `psql` | `/claudna:neon` (query, branch, and info modes) | `brew install libpq` |
@@ -330,7 +338,7 @@ Every supported interactive session opens with a short context briefing injected
 
 ### 3.7 Session store (capture and summaries on by default, harvest opt-in)
 
-`plugin-hooks/session-store.sh` records each session's boundaries in `~/.claudna/sessions/<session-id>/`: when it opened and closed, and where each compaction cut it into segments (byte ranges of Claude Code's own transcript). It keeps no copy of the transcript. The design is `documentation/specs/2026-09-28-session-store-design.md`.
+`plugin-hooks/session-store.sh` records each session's boundaries in `~/.claudna/sessions/<session-id>/`: when it opened and closed, and where each compaction cut it into segments (byte ranges of Claude Code's own transcript). It keeps no copy of the transcript. The [original design](documentation/specs/2026-09-28-session-store-design.md) preserves historical rationale; current defaults are described below.
 
 **New sessions automatically capture redacted prompt text and produce structured summaries.** This includes interactive sessions, headless sessions and bots on Claude Code and Codex. Draft harvesting into a vault is opt-in: a session harvests only when it opens with `CLAUDNA_HARVEST=1`. Capture choices are recorded when the session opens, together with its vault (`CLAUDRON_VAULT_PATH`, if set), so a worker started by another session cannot override a recorded opt-out. Resumes preserve recorded choices unless explicitly changed at that opening. Historical sessions retain their previous summary/harvest policy; upgrading does not backfill them. Cursor remains hook-free and does not provide this capture.
 

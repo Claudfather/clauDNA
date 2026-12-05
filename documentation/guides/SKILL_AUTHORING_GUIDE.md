@@ -559,7 +559,7 @@ Before opening your PR:
 - [ ] No hardcoded paths to `~/.claude/skills/`, `~/.claude/commands/`, or `~/.claude/agents/`
 - [ ] No duplicate of an existing skill (checked the skills in `skills/`)
 - [ ] CHANGELOG.md entry added under `[Unreleased]`
-- [ ] Version bumped in `.claude-plugin/plugin.json`
+- [ ] For a release, follow the [release process](../../CONTRIBUTING.md#release-process) and keep all three plugin manifest versions synchronized
 - [ ] PR template filled out
 
 Welcome to clauDNA.
