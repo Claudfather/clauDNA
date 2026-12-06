@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Correct setup prerequisites, contributor guidance, and historical documentation status.
 - Clarify which historical plan version the Codex workflow audit receipt identifies.
+- Archive the landed package-foundations plans, retaining the separate native acceptance and release queue.
 
 ## [0.36.0] - 2026-12-04
 ### Added

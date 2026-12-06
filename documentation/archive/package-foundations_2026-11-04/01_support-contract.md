@@ -1,17 +1,17 @@
 ---
 title: "P1: Support contract and consumer documentation"
 type: plan
-status: active
+status: completed
 owner: claudna:build-all
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-06
 tags: [enhancement]
 repos: [Claudfather/clauDNA]
 links: [https://github.com/Claudfather/clauDNA/issues/462]
 ---
 # P1: Support contract and consumer documentation
 
-Status: SOURCE VERIFIED; PR/merge owner-gated. See RUN_LOG.md.
+Status: ✅ COMPLETE for source landing through [#463](https://github.com/Claudfather/clauDNA/pull/463); native acceptance is separate. See RUN_LOG.md.
 
 ## Summary
 P1: Support contract and consumer documentation implements one bounded slice of the approved package-foundations workstream.

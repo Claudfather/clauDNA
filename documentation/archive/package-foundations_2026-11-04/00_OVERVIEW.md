@@ -1,21 +1,23 @@
 ---
 title: "Package foundations: portable support, diagnostics and qualified releases"
 type: plan
-status: active
+status: completed
 owner: claudna:build-all
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-06
 tags: [enhancement]
 repos: [Claudfather/clauDNA]
 links: [https://github.com/Claudfather/clauDNA/issues/462]
 ---
 # Package foundations
 
+Status: ✅ COMPLETE for the scoped source work; native acceptance and future distribution decisions remain separate.
+
 ## Summary
 
 Implement the owner-approved comparison of Superpowers and gstack in three ordered, reviewable PRs. Preserve native marketplace installation, canonical skill scope and the existing local session store.
 
-Source implementation and independent reviews are complete for all three phases. Merge, release and native acceptance remain owner-gated. The [sprint ledger](RUN_LOG.md) records validation and merge boundaries; [tracking issue #462](https://github.com/Claudfather/clauDNA/issues/462) carries the final publication and exact-head CI receipts.
+Source implementation for all three phases landed on main: P1 through [#463](https://github.com/Claudfather/clauDNA/pull/463), and the stacked P2/P3 commits through [#477](https://github.com/Claudfather/clauDNA/pull/477). Native marketplace acceptance remains separate from source landing and fixture checks. The [sprint ledger](RUN_LOG.md) preserves the original validation and merge boundaries; [tracking issue #462](https://github.com/Claudfather/clauDNA/issues/462) remains open for the native acceptance and release decisions, and retains the sprint's publication and exact-head CI receipts.
 
 ## Evidence
 
@@ -27,7 +29,7 @@ Baseline: 51c6be29a4a1a16dcba2cc103e40badaa6bf776f (0.34.8). Existing manifests 
 None beyond the existing pinned developer toolchain.
 
 ### Blocks
-A release owner can publish only after PR review/merge and separate native acceptance.
+Future release and promotion decisions require their own review and native acceptance evidence.
 
 ### Steps
 1. [P1: support contract and consumer docs](01_support-contract.md): derive a runtime catalog and support table from manifests/frontmatter and one small host policy file. This comes first so later consumers share one inventory.
@@ -36,7 +38,7 @@ A release owner can publish only after PR review/merge and separate native accep
 
 ## Goal condition
 
-All three scoped implementations have independently reviewed PRs, fresh isolated checks and recorded CLI evidence; catalogs remain 40/35/37, Cursor remains hook-free and Codex handlers unchanged. Each release output identifies its source commit and bytes. Remaining live native/marketplace acceptance and merge decisions are explicitly queued, never inferred from fixtures. No source-only completion claim means installed or live.
+All three scoped implementations had independently reviewed PRs, fresh isolated checks and recorded CLI evidence at the sprint baseline; its catalog counts are historical. Each release output identifies its source commit and bytes. Live native/marketplace acceptance remains separate and is never inferred from fixtures. Source landing alone does not establish installed or live behavior.
 
 ## Test Plan
 Fresh isolated exports with private HOME/TMP, pinned Python 3.12 tooling, targeted regressions, make check and Python 3.9 runtime qualification where available. Keep baseline failures separate. Media: none (CLI/package work).
