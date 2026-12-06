@@ -1,15 +1,17 @@
 ---
 title: "Package foundations sprint ledger"
 type: runbook
-status: current
+status: archived
 owner: claudna:build-all
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-06
 repos: [Claudfather/clauDNA]
 links: [https://github.com/Claudfather/clauDNA/issues/462]
 ---
 
 # Package foundations sprint ledger
+
+> **Later landing:** P1 merged as [#463](https://github.com/Claudfather/clauDNA/pull/463); the stacked P2 and P3 commits reached main through [#477](https://github.com/Claudfather/clauDNA/pull/477). Their original PRs were closed. The entries and owner queue below record the sprint's state at the time, not a current merge queue. [Issue #462](https://github.com/Claudfather/clauDNA/issues/462) remains open for native acceptance and release decisions.
 
 ## Kickoff gates
 
