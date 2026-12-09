@@ -146,14 +146,14 @@ def test_the_hook_denies_each_under_a_narrow_and_a_bare_grant(tmp_path, cmd):
 
 
 def _trigger_text(command: str) -> str:
-    """The text the hook's gh trigger reads: the hook's own ``NL=`` and ``NOQ=`` lines, run on
-    ``command``."""
-    lines = [
-        ln
-        for ln in HOOK.read_text().splitlines()
-        if ln.startswith(("NL=", "NOQ="))
-    ]
-    assert len(lines) >= 2, "the hook's trigger text lines are not where this test reads them"
+    """The text the hook's gh trigger reads: the hook's own lines from ``NL=`` to the blank line after
+    them, the quote strip below bash 4 included, run on ``command`` by the tests' bash."""
+    src = HOOK.read_text().splitlines()
+    start = next(i for i, ln in enumerate(src) if ln.startswith("NL="))
+    lines = src[start : src.index("", start)]
+    assert sum(ln.lstrip().startswith("NOQ=") for ln in lines) >= 3, (
+        "the hook's trigger text lines are not where this test reads them"
+    )
     p = subprocess.run(
         ["bash", "-c", "\n".join(lines) + '\nprintf "%s" "$NOQ"'],
         env={"PATH": "/usr/bin:/bin", "COMMAND": command},

@@ -222,7 +222,7 @@ def _bin_without_python3(tmp_path: Path) -> str:
     """A PATH with the tools the hook needs but no python3, so `command -v python3` fails."""
     bin_dir = tmp_path / "nopy"
     bin_dir.mkdir(exist_ok=True)
-    for tool in ("bash", "jq", "cat", "mkdir", "mv", "wc", "date", "sed", "dirname", "env"):
+    for tool in ("bash", "jq", "cat", "mkdir", "mv", "wc", "date", "sed", "tr", "dirname", "env"):  # tr: below bash 4
         src = shutil.which(tool)
         if src:
             (bin_dir / tool).symlink_to(src)

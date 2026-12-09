@@ -785,7 +785,7 @@
     ".cursor-plugin/plugin.json": "5e1300f6b15c5d28be6e13193b82e18194a75d84568969ead9e1d3d3c90ea1d3",
     "lib/claudna/package_support/host-policy.json": "595056dad19cd8181e7ef69bd6ad67c9ebcbcb0d1578f4fb5532d95242418c51",
     "plugin-hooks/codex-hooks.json": "da9fa60d3dcd3f583b0cef4ea67685073f3eeecf0aa3238dffe7daffb4177e9c",
-    "plugin-hooks/hooks.json": "d64bf123e5c8a8faab67f8f7d2061b7c8a81d94e842d018f921b35a35d961a4e",
+    "plugin-hooks/hooks.json": "798505bd0449e338cbe6b90e540eeff658647277cfa3c40c03e92845472d32f8",
     "skills/adversarial-review/SKILL.md": "3aa0b35950920df336a3c547b684f13ea9528d32033a4cd6d5896123c85e6dbc",
     "skills/audit/SKILL.md": "6fbc1e7a679aa75f4c5812d6da37cd408925770d83ff2e686fe35370a8a38f78",
     "skills/build-all/SKILL.md": "089e533b333d66f024053fd2c4c9255c506214d9e7d1d1e51417d8d976c51583",

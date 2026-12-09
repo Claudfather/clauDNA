@@ -795,6 +795,7 @@ Hooks ship in `plugin-hooks/hooks.json` inside the plugin and auto-wire on enabl
 - Confirm `/plugin list` shows `claudna` as enabled.
 - Try `/reload-plugins`.
 - Check `plugin-hooks/*.sh` are executable inside `~/.claude/plugins/cache/Claudfather/claudna/<ver>/`. (They should be — the plugin install handles permissions.)
+- The permissions hook shows the opposite sign: when `plugin-hooks/pretooluse-permissions.sh` cannot run at all, every Bash call is refused until it can.
 
 ### Status line not showing
 
@@ -826,10 +827,11 @@ Run that directly to see if the script itself errors. If it does, your shell env
 - Process substitution: `<(cmd)` or `>(cmd)`
 - Here-docs / here-strings: `<< EOF`, `<<<`
 - Brace groups: `{ cmd1; cmd2; }`
+- A command over 4,096 characters: the hook matches only shorter ones
 
 This is by design — these constructs are too complex to split reliably. If you're seeing prompts for a compound form you use often, consider adding the full command as a single `Bash(...)` pattern in your allow list.
 
-**Refused outright?** Whatever your allow list says, the hook denies a `gh` read that would read the environment or reach a host other than github.com, and the `git` output flags it reads: `--output` on any verb, or `-o` on `diff`, `log`, `show`, `format-patch`, `archive` and `bundle`. Run the command without that flag and read its output.
+**Refused outright?** Whatever your allow list says, the hook denies a `gh` read that would read the environment or reach a host other than github.com, and the `git` output flags it reads: `--output` on any verb, or `-o` on `diff`, `log`, `show`, `format-patch`, `archive` and `bundle`. Run the command without that flag and read its output. When the hook cannot run at all, every Bash call is refused until it can: see Plugin hooks not running, above.
 
 ### Plugin not auto-updating
 

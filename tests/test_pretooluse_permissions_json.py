@@ -115,7 +115,7 @@ _HELPERS = re.search(r"^log\(\) \{$.*?(?=^HOOK_DIR=)", HOOK.read_text(), re.M | 
 
 @STAND_INS
 @pytest.mark.parametrize(
-    "name,decision,key", [("approve", "allow", "reason"), ("deny", "deny", "permissionDecisionReason")]
+    "name,decision,key", [("approve", "allow", "permissionDecisionReason"), ("deny", "deny", "permissionDecisionReason")]
 )
 def test_approve_and_deny_print_json_for_a_stand_in_reason(name, decision, key, reason):
     p = subprocess.run(
@@ -134,7 +134,7 @@ def test_approve_and_deny_print_json_for_a_stand_in_reason(name, decision, key, 
 @pytest.mark.parametrize(
     "cmd,allow,decision,key,reason",
     [
-        ("ls", ["Bash"], "allow", "reason", "bare Bash in allow list"),
+        ("ls", ["Bash"], "allow", "permissionDecisionReason", "bare Bash in allow list"),
         (
             "gh pr list --json title --jq env.X",
             ["Bash"],

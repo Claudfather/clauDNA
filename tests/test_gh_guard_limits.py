@@ -4,6 +4,11 @@ A command over 128 KiB that reaches the guard is denied before any reading, and 
 its readings pass 60 s, checked between readings; the reason says to put long text in a file and pass it
 with --body-file. A command of 128 KiB or less is read as before. Each test that such a command is
 denied fails without these limits. A stand-in clock times the readings, so no test waits 60 s.
+
+Below bash 4 the hook strips the quotes and backslashes its triggers ignore with one tr, which reads the
+command once: bash 3.2 (/bin/bash on macOS) strips them with a bracket pattern in time that grows with the
+square of the command's length. A test runs the hook under the bash the tests run, with a tr ahead on PATH
+that records each call.
 """
 
 from __future__ import annotations
@@ -147,7 +152,7 @@ def test_the_time_limit_covers_the_readings_after_a_here_document(monkeypatch):
     assert verdict == "deny" and "60 s" in reason
 
 
-def _hook(tmp_path: Path, cmd: str, allow: list[str]) -> str:
+def _hook(tmp_path: Path, cmd: str, allow: list[str], path: str = "/usr/bin:/bin") -> str:
     (tmp_path / ".claude").mkdir(exist_ok=True)
     (tmp_path / ".claude" / "settings.json").write_text(
         json.dumps({"permissions": {"allow": allow}})
@@ -158,7 +163,7 @@ def _hook(tmp_path: Path, cmd: str, allow: list[str]) -> str:
         capture_output=True,
         text=True,
         cwd=tmp_path,
-        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+        env={"HOME": str(tmp_path), "PATH": path},
         timeout=60,
     )
     return (
@@ -177,3 +182,30 @@ def test_the_hook_denies_a_command_over_the_cap_under_a_narrow_and_a_bare_grant(
 
 def test_the_hook_reads_a_command_at_the_cap_as_before_under_a_bare_grant(tmp_path):
     assert _hook(tmp_path, command_of(CAP), ["Bash"]) == "allow"
+
+
+def _bash_major() -> int:
+    """The major version of the bash these tests run the hook under: the first one on their PATH."""
+    p = subprocess.run(
+        ["bash", "-c", 'printf %s "${BASH_VERSINFO[0]}"'],
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin"},
+        timeout=20,
+    )
+    return int(p.stdout)
+
+
+def test_below_bash_4_the_hook_strips_quotes_with_one_tr_and_reads_a_long_command_fast(tmp_path):
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    calls = tmp_path / "tr-calls"
+    (shim / "tr").write_text(
+        f'#!/bin/sh\nprintf "%s\\n" "$1" >> "{calls}"\nPATH=/usr/bin:/bin\nexport PATH\nexec tr "$@"\n'
+    )
+    (shim / "tr").chmod(0o755)
+    start = time.perf_counter()
+    assert _hook(tmp_path, command_of(CAP, PROSE), ["Bash"], f"{shim}:/usr/bin:/bin") == "allow"
+    assert time.perf_counter() - start < 30
+    called = calls.read_text().splitlines() if calls.exists() else []
+    assert called == (["-d"] if _bash_major() < 4 else [])
