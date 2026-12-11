@@ -234,17 +234,16 @@ codex plugin marketplace add "/absolute/path/to/claudna-release"
 codex plugin add claudna@Claudfather
 ```
 
-Codex uses the release's bundled Claudfather marketplace. To upgrade this
-installation, verify and extract the next release into a new directory and
-repeat the native marketplace commands with that directory.
+For each later release, verify and extract it into a new directory and repeat
+these commands with that directory.
 
 #### Review SessionStart after an upgrade
 
 After every Codex marketplace refresh, pin change, or release install, review
 the installed clauDNA `session-store.sh --host codex SessionStart` hook in the
-Codex CLI `/hooks` interface. Codex can mark it modified even after a refresh of the
-same tag, including a refresh on startup. If it needs approval, review the
-command and approve it there. Then open a fresh chat in Codex and run
+Codex CLI `/hooks` interface. Codex can mark it modified after refreshing the
+same tag, including on startup. If it needs approval, review the command and
+approve it there. Then open a fresh chat in Codex and run
 `python3 -B -S "<loaded-package>/scripts/delegate.py" preflight` from that chat.
 The upgrade is ready for Delegate when the preflight returns `ready`. If
 restarting Codex triggers another refresh, check trust again in that process.
