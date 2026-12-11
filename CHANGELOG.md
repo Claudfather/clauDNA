@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- **`/claudna:worktree prune` reports, and with `--apply` removes, merged and idle worktrees.** `scripts/worktree_prune.py` keeps any worktree that is not in origin's default branch (ancestor, or a merged PR's head, for squash merges), has uncommitted or untracked files, has an open PR, was active within 2 days, is locked or is the session's folder, or holds ignored files beyond regenerable output such as `node_modules` and build caches, and always skips Codex-owned, fleet-root and `/Volumes` paths. Removal is `git worktree remove` without `--force`; branches are kept. `--strip-node-modules` deletes only ignored `node_modules/` in clean, idle worktrees. `tests/test_worktree_prune.py` covers each verdict on temporary repositories.
 
 ## [0.36.1] - 2026-12-09
 ### Changed

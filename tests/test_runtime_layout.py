@@ -54,6 +54,7 @@ RUNTIME_TEST_HELPERS = {
     "test_resolve_memory_dir.py",
     "test_skill_usefulness.py",
     "test_host_context_scoping.py",
+    "test_worktree_prune.py",
 }
 
 # Deliberate exclusions with their scope boundary; neither belongs to the

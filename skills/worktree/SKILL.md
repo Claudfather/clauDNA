@@ -1,7 +1,11 @@
 ---
 name: worktree
 user-invocable: true
-description: "Use when starting feature work that needs isolation from the current workspace, or when running multiple Claude sessions in parallel on different branches — creates and manages git worktrees. For fetching latest main into every existing worktree and branch across your sibling repos, use /claudna:sync-branches instead."
+argument-hint: "[prune [--apply] [--strip-node-modules] [repo-path ...]]"
+description: "Use when starting feature work that needs isolation from the current workspace, or when running multiple Claude sessions in parallel on different branches — creates, manages and prunes git worktrees. For fetching latest main into every existing worktree and branch across your sibling repos, use /claudna:sync-branches instead."
+requires:
+  - cli: gh
+    reason: "Soft, prune only: reads PR state; without gh every worktree is kept and nothing is removed"
 ---
 
 # Git Worktree Manager
@@ -62,7 +66,7 @@ Use TaskOutput with `block=false` for non-blocking checks. Wait for all agents t
 
 ### Step 6: Merge and cleanup
 
-Before merging, inspect `git worktree list` and the retained creation receipts. Remove only the exact worktrees this task created, after all assigned work has completed, ownership is verified and uncommitted work is preserved. Keep pre-existing, foreign and app-managed checkouts; use app owner controls for managed scratch checkouts when removal is authorized. Never select cleanup by a branch prefix or remove every listed worktree.
+Before merging, inspect `git worktree list` and the retained creation receipts. In this step, remove only the exact worktrees this task created, after all assigned work has completed, ownership is verified and uncommitted work is preserved. Keep pre-existing, foreign and app-managed checkouts; use app owner controls for managed scratch checkouts when removal is authorized. Never select cleanup by a branch prefix or remove every listed worktree. To sweep worktrees this task did not create, use the `prune` verb below. It selects by evidence, never by prefix, and reports before it removes anything.
 
 If a branch remains checked out in a preserved worktree, omit branch deletion instead of removing that checkout to make `--delete-branch` succeed. Use existing merge authorization, asking only when it is missing.
 
@@ -70,6 +74,20 @@ If a branch remains checked out in a preserved worktree, omit branch deletion in
 2. Merge eligible reviewed PRs sequentially using the authorized method; use `--delete-branch` only when that branch is owned and no preserved checkout needs it.
 3. Rebase or update remaining branches only within their assigned ownership and merge topology; verify the resulting diff before any authorized push.
 4. Return to the intended owned checkout. Preserve others' branches and working changes.
+
+## Verb: prune
+
+`/claudna:worktree prune [--apply] [--strip-node-modules] [repo-path ...]` reports, and with `--apply` removes, worktrees whose work is already in the default branch. Resolve `<claudna-root>` per `../_shared/claudna-root.md`, then run
+
+    python3 "<claudna-root>/scripts/worktree_prune.py" [--apply] [--strip-node-modules] [repo-path ...]
+
+with no repo path meaning the current repository. Show the user the report first. Run `--apply` only when the user asked for it.
+
+A worktree is removed only when every one holds: its HEAD is in origin's default branch (an ancestor, or the head of a merged PR whose merge commit is in it, which covers squash merges); `git status` is empty, untracked files included; no open PR uses its branch; nothing touched it for 2 days (index or HEAD commit); it is not locked and not this session's folder; and it holds no ignored files beyond regenerable output (`node_modules`, `.next`, `venv`, caches, `dist`, `build` and the like). A worktree holding any other ignored file, a copied `.env` or a local results folder say, is kept, and the report names the files. Excluded always: the main checkout, `codex/*` branches, `codex-review-worktrees`, `/codex/` and `~/.codex` paths (Codex owns them), a repo's `local/` fleet roots, and `/Volumes/`. Without a signed-in `gh`, PR state is unknown and everything is kept.
+
+`--apply` runs `git worktree remove` without `--force`, so git refuses anything dirty or locked; branches are kept and `git worktree add <path> <branch>` restores a folder. The regenerable ignored output goes with the folder. `--strip-node-modules` deletes only ignored, untracked `node_modules/` directories in worktrees that are clean, idle 2 days, unlocked, not excluded and not this session's, merged or not; `npm ci` restores them.
+
+No provider exposes other sessions' folders, so another session's folder is protected only by its lock or the 2-day idle rule.
 
 ## Reference files
 
