@@ -30,19 +30,20 @@ sys.dont_write_bytecode = True
 
 IDLE_DAYS = 2
 EXCLUDED_PARTS = ("codex-review-worktrees", "/codex/")
-# Ignored output that a worktree may lose with its folder: names match at any
-# depth, paths match the whole path git reports.
-REGENERABLE_NAMES = (
-    "node_modules", ".next", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache",
-    ".ruff_cache", "*.egg-info", "dist", "build", ".turbo", "coverage", ".DS_Store",
-    "next-env.d.ts", "*.tsbuildinfo",
+# Ignored output that a worktree may lose with its folder. Cache names match at
+# any depth; generic names (`build`, `dist`, ...) only as top-level entries, so a
+# `results/build` keeps the worktree; paths match the whole path git reports.
+REGENERABLE_ANYWHERE = (
+    "node_modules", ".next", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+    "*.egg-info", ".turbo", ".DS_Store", "*.tsbuildinfo",
 )
+REGENERABLE_TOP = (".venv", "venv", "dist", "build", "coverage", "next-env.d.ts")
 REGENERABLE_PATHS = ("plane/.vercel", "public/tsconnect", "claudlobby/_resources", "claudlobby/_artifact.json")
 STRIP_REASONS = ("PR state unknown", "open PR", "not in ", "holds ignored files")
 
 
-def git(repo, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+def git(repo, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env)
 
 
 def worktrees(main: Path) -> list[dict]:
@@ -66,7 +67,7 @@ def worktrees(main: Path) -> list[dict]:
 
 
 def main_ref(main: Path) -> str:
-    fetch = git(main, "fetch", "-q", "origin")
+    fetch = git(main, "fetch", "-q", "origin", env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
     ref = git(main, "symbolic-ref", "-q", "refs/remotes/origin/HEAD").stdout.strip() or "origin/main"
     if ref.startswith("refs/remotes/"):
         ref = ref[len("refs/remotes/"):]
@@ -77,6 +78,10 @@ def main_ref(main: Path) -> str:
 
 def _under(path: Path, parent: Path) -> bool:
     return path == parent or parent in path.parents
+
+
+def _on_volume(path: Path) -> bool:
+    return str(path).lower().startswith("/volumes/")
 
 
 def excluded(rec: dict, main: Path, home: Path) -> str | None:
@@ -92,7 +97,7 @@ def excluded(rec: dict, main: Path, home: Path) -> str | None:
         return "Codex path (Codex owns it)"
     if _under(path, main / "local"):
         return "fleet root under local/"
-    if text.startswith("/Volumes/"):
+    if _on_volume(path):
         return "under /Volumes"
     return None
 
@@ -105,15 +110,17 @@ def idle_days(path: Path, now: float) -> float:
             times.append((path / index).stat().st_mtime)
         except OSError:
             pass
-    commit = git(path, "log", "-1", "--format=%ct", "HEAD").stdout.strip()
-    if commit.isdigit():
-        times.append(float(commit))
+    commit = git(path, "log", "-1", "--no-show-signature", "--format=%ct", "HEAD").stdout.strip()
+    if not commit.isdigit():
+        return 0.0  # an unreadable HEAD time counts as active
+    times.append(float(commit))
     return (now - max(times)) / 86400
 
 
 def is_clean(path: Path) -> bool:
     run = subprocess.run(
-        ["git", "--no-optional-locks", "-C", str(path), "status", "--porcelain", "--untracked-files=normal"],
+        ["git", "--no-optional-locks", "-C", str(path), "status", "--porcelain",
+         "--untracked-files=normal", "--ignore-submodules=none"],
         capture_output=True, text=True,
     )
     return run.returncode == 0 and not run.stdout.strip()
@@ -122,7 +129,8 @@ def is_clean(path: Path) -> bool:
 def held_ignored(path: Path) -> list[str]:
     """Ignored entries that are not on the regenerable list."""
     run = subprocess.run(
-        ["git", "--no-optional-locks", "-C", str(path), "status", "--porcelain", "-z", "--ignored"],
+        ["git", "--no-optional-locks", "-C", str(path), "status", "--porcelain", "-z",
+         "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=none"],
         capture_output=True, text=True,
     )
     if run.returncode != 0:
@@ -133,7 +141,8 @@ def held_ignored(path: Path) -> list[str]:
             continue
         rel = entry[3:].rstrip("/")
         name = rel.rsplit("/", 1)[-1]
-        if rel in REGENERABLE_PATHS or any(fnmatch.fnmatchcase(name, p) for p in REGENERABLE_NAMES):
+        if (rel in REGENERABLE_PATHS or any(fnmatch.fnmatchcase(name, p) for p in REGENERABLE_ANYWHERE)
+                or ("/" not in rel and rel in REGENERABLE_TOP)):
             continue
         held.append(rel)
     return held
@@ -201,13 +210,16 @@ def classify(main: Path, rec: dict, *, now: float, cwd: Path, home: Path, ref: s
     return "remove", f"in {ref} ({how}), clean, idle {int(idle)}d"
 
 
-def strip_eligible(rec: dict, verdict: str, reason: str) -> bool:
+def strip_eligible(verdict: str, reason: str) -> bool:
     return verdict == "keep" and reason.startswith(STRIP_REASONS)
 
 
 def node_modules_dirs(path: Path) -> list[Path]:
     found = []
-    for root, dirs, _ in os.walk(path):
+    for root, dirs, files in os.walk(path):
+        if Path(root) != path and (".git" in dirs or ".git" in files):
+            dirs[:] = []  # another worktree or repository: its own record decides
+            continue
         if "node_modules" in dirs:
             nm = Path(root) / "node_modules"
             rel = str(nm.relative_to(path))
@@ -256,7 +268,7 @@ def run_repo(main: Path, args, now: float, cwd: Path, home: Path) -> tuple[int, 
             removes.append((rec, kb))
             reclaim += kb
             size = _gb(kb)
-        elif args.strip_node_modules and strip_eligible(rec, verdict, reason):
+        elif args.strip_node_modules and strip_eligible(verdict, reason):
             dirs = [(nm, size_kb(nm)) for nm in node_modules_dirs(rec["path"])]
             if dirs:
                 strips.extend(dirs)
@@ -278,7 +290,7 @@ def run_repo(main: Path, args, now: float, cwd: Path, home: Path) -> tuple[int, 
             print(f"refused\t{rec['path']}\t{run.stderr.strip()}")
             status = 1
     volume = next((r["path"] for r in records
-                   if str(r["path"]).startswith("/Volumes/") and (r["prunable"] or not r["path"].is_dir())), None)
+                   if _on_volume(r["path"]) and (r["prunable"] or not r["path"].is_dir())), None)
     if volume:
         print(f"prune skipped: {volume} is on an unmounted volume")
     else:
@@ -301,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--strip-node-modules", action="store_true",
                         help="also delete ignored node_modules/ in clean, idle worktrees that are kept")
     args = parser.parse_args(argv)
-    now, cwd, home = time.time(), Path.cwd().resolve(), Path.home()
+    now, cwd, home = time.time(), Path.cwd().resolve(), Path.home().resolve()
     status, done, reclaim, freed = 0, 0, 0, 0
     for repo in args.repos or ["."]:
         main_path = _main_checkout(repo)

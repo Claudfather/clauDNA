@@ -69,7 +69,7 @@ def repo(tmp_path: Path):
     main = tmp_path / "main"
     _git(tmp_path, "clone", "-q", str(origin), str(main))
     _git(main, "checkout", "-q", "-b", "main")
-    _commit(main, ".gitignore", "node_modules/\n.next/\nlocal/\n")
+    _commit(main, ".gitignore", "node_modules/\n.next/\nlocal/\nbuild/\n")
     _commit(main, "README.md", "hello\n")
     _git(main, "push", "-q", "-u", "origin", "main")
     main = main.resolve()
@@ -200,6 +200,8 @@ def test_exclusions(repo, no_prs, tmp_path: Path):
         assert verdict == "keep" and reason.startswith("excluded:"), (wt, reason)
     volume = {"path": Path("/Volumes/disk/x"), "branch": "x", "bare": False}
     assert wp.excluded(volume, main, home) == "under /Volumes"
+    volume["path"] = Path("/volumes/disk/x")
+    assert wp.excluded(volume, main, home) == "under /Volumes"
 
 
 def test_gh_missing_or_failing_means_unknown_and_kept(repo, fake_gh, monkeypatch):
@@ -224,8 +226,32 @@ def test_ignored_output_outside_the_regenerable_list_is_kept(repo, no_prs):
         (wt / "node_modules").mkdir()
         (wt / "node_modules" / "x.js").write_text("x\n")
         (wt / ".next").mkdir()
+    (regenerable / "build").mkdir()
+    (regenerable / "build" / "out.js").write_text("x\n")
     assert _classify(main, held) == ("keep", "holds ignored files: local")
     assert _classify(main, regenerable)[0] == "remove"
+
+
+def test_regenerable_names_like_build_count_only_at_the_top_level(repo, no_prs):
+    main, add = repo
+    _commit(main, "results/README.md", "tracked, so git reports results/build/ itself\n")
+    _git(main, "push", "-q", "origin", "main")
+    wt = add("results")
+    (wt / "results" / "build").mkdir()
+    (wt / "results" / "build" / "run.csv").write_text("data\n")
+    assert _classify(main, wt) == ("keep", "holds ignored files: results/build")
+
+
+def test_ignored_output_is_seen_when_config_hides_untracked_files(repo, no_prs):
+    main, add = repo
+    _git(main, "config", "status.showUntrackedFiles", "no")
+    wt = add("hidden")
+    (wt / "local").mkdir()
+    (wt / "local" / "data").write_text("results\n")
+    assert _classify(main, wt) == ("keep", "holds ignored files: local")
+    untracked = add("untracked-hidden")
+    (untracked / "new.txt").write_text("work\n")
+    assert _classify(main, untracked) == ("keep", "uncommitted or untracked changes")
 
 
 def test_apply_removes_without_force_keeps_branch_and_prunes(repo, no_prs, capsys):
@@ -277,6 +303,21 @@ def test_strip_node_modules_deletes_only_ignored_node_modules(repo, no_prs, caps
     assert not (kept / "node_modules").exists()
     assert (kept / "src" / "node_modules" / "keep.txt").exists()
     assert (dirty / "node_modules" / "x.js").exists()
+
+
+def test_strip_does_not_walk_into_a_nested_worktree(repo, no_prs, capsys):
+    main, add = repo
+    outer = add("outer")
+    _commit(outer, "outer.txt", "unmerged\n")
+    _age_index(outer)
+    inner = add("inner", at=outer / "local" / "inner")
+    (inner / "node_modules").mkdir()
+    (inner / "node_modules" / "x.js").write_text("x\n")
+    (inner / "untracked.txt").write_text("work\n")
+    assert wp.node_modules_dirs(outer) == []
+    assert wp.main(["--apply", "--strip-node-modules", str(main)]) == 0
+    capsys.readouterr()
+    assert (inner / "node_modules" / "x.js").exists()
 
 
 def test_bare_run_outside_a_repo_exits_1_without_traceback(tmp_path: Path):
