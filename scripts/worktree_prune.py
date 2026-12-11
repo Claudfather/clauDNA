@@ -42,8 +42,18 @@ REGENERABLE_PATHS = ("plane/.vercel", "public/tsconnect", "claudlobby/_resources
 STRIP_REASONS = ("PR state unknown", "open PR", "not in ", "holds ignored files")
 
 
+# Inherited repository overrides would point every call at another repository.
+GIT_ENV_DROP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
+
+
+def _git_env(**extra: str) -> dict:
+    env = {k: v for k, v in os.environ.items() if k not in GIT_ENV_DROP}
+    env.update(extra)
+    return env
+
+
 def git(repo, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env)
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env or _git_env())
 
 
 def worktrees(main: Path) -> list[dict]:
@@ -67,13 +77,15 @@ def worktrees(main: Path) -> list[dict]:
 
 
 def main_ref(main: Path) -> str:
-    fetch = git(main, "fetch", "-q", "origin", env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
-    ref = git(main, "symbolic-ref", "-q", "refs/remotes/origin/HEAD").stdout.strip() or "origin/main"
-    if ref.startswith("refs/remotes/"):
-        ref = ref[len("refs/remotes/"):]
+    fetch = git(main, "fetch", "-q", "origin", env=_git_env(GIT_TERMINAL_PROMPT="0"))
+    ref = git(main, "symbolic-ref", "-q", "refs/remotes/origin/HEAD").stdout.strip() or "refs/remotes/origin/main"
     if fetch.returncode != 0:
-        print(f"note: fetch failed, using the local {ref}")
-    return ref
+        print(f"note: fetch failed, using the local {_short(ref)}")
+    return ref  # fully qualified, so a local branch or tag named origin/main cannot shadow it
+
+
+def _short(ref: str) -> str:
+    return ref[len("refs/remotes/"):] if ref.startswith("refs/remotes/") else ref
 
 
 def _under(path: Path, parent: Path) -> bool:
@@ -121,7 +133,7 @@ def is_clean(path: Path) -> bool:
     run = subprocess.run(
         ["git", "--no-optional-locks", "-C", str(path), "status", "--porcelain",
          "--untracked-files=normal", "--ignore-submodules=none"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, env=_git_env(),
     )
     return run.returncode == 0 and not run.stdout.strip()
 
@@ -131,7 +143,7 @@ def held_ignored(path: Path) -> list[str]:
     run = subprocess.run(
         ["git", "--no-optional-locks", "-C", str(path), "status", "--porcelain", "-z",
          "--untracked-files=normal", "--ignored=traditional", "--ignore-submodules=none"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, env=_git_env(),
     )
     if run.returncode != 0:
         return ["(git status failed)"]
@@ -156,7 +168,7 @@ def pr_state(main: Path, branch: str | None):
     run = subprocess.run(
         ["gh", "pr", "list", "--head", branch, "--state", "all", "--limit", "100",
          "--json", "state,headRefOid,mergeCommit"],
-        cwd=str(main), capture_output=True, text=True,
+        cwd=str(main), capture_output=True, text=True, env=_git_env(),
     )
     if run.returncode != 0:
         return "unknown"
@@ -203,11 +215,11 @@ def classify(main: Path, rec: dict, *, now: float, cwd: Path, home: Path, ref: s
         return "keep", "open PR"
     how = in_main(main, rec["head"], ref, state[1] if isinstance(state, tuple) else [])
     if how is None:
-        return "keep", f"not in {ref}"
+        return "keep", f"not in {_short(ref)}"
     held = held_ignored(path)
     if held:
         return "keep", "holds ignored files: " + ", ".join(held[:5]) + (", ..." if len(held) > 5 else "")
-    return "remove", f"in {ref} ({how}), clean, idle {int(idle)}d"
+    return "remove", f"in {_short(ref)} ({how}), clean, idle {int(idle)}d"
 
 
 def strip_eligible(verdict: str, reason: str) -> bool:

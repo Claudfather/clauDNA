@@ -86,7 +86,7 @@ def repo(tmp_path: Path):
 def _classify(main: Path, path: Path, **kw):
     rec = next(r for r in wp.worktrees(main) if r["path"].resolve() == path)
     rec["path"] = path
-    opts = {"now": time.time(), "cwd": main.parent, "home": Path(os.environ["HOME"]), "ref": "origin/main"}
+    opts = {"now": time.time(), "cwd": main.parent, "home": Path(os.environ["HOME"]), "ref": "refs/remotes/origin/main"}
     opts.update(kw)
     return wp.classify(main, rec, **opts)
 
@@ -145,6 +145,17 @@ def test_pr_head_differs_from_head_is_kept(repo, fake_gh):
     _age_index(wt)
     fake_gh([{"state": "MERGED", "headRefOid": head, "mergeCommit": {"oid": merge}}])
     assert _classify(main, wt) == ("keep", "not in origin/main")
+
+
+def test_a_local_branch_named_origin_main_does_not_shadow_the_remote_ref(repo, no_prs, capsys):
+    main, add = repo
+    wt = add("shadowed")
+    head = _commit(wt, "unmerged.txt", "not on origin/main\n")
+    _age_index(wt)
+    _git(main, "branch", "origin/main", head)  # a local ref that would contain HEAD
+    assert _classify(main, wt) == ("keep", "not in origin/main")
+    assert wp.main([str(main)]) == 0
+    assert "remove\t" not in capsys.readouterr().out
 
 
 def test_uncommitted_and_untracked_changes_are_kept(repo, no_prs):
