@@ -88,9 +88,9 @@ def test_restricted_skill_cannot_be_selected(package, host):
 
 @pytest.mark.parametrize("metadata", ["hosts: [unknown]\n", "requires: [invalid]\n", "requires-context: elsewhere\n"])
 def test_invalid_frontmatter_is_rejected(package, metadata):
-    skill = package / "skills/worktree/SKILL.md"
+    skill = package / "skills/adversarial-review/SKILL.md"
     skill.write_text(skill.read_text().replace("---\n", "---\n" + metadata, 1))
-    with pytest.raises(ValueError, match="skills/worktree/SKILL.md"):
+    with pytest.raises(ValueError, match="skills/adversarial-review/SKILL.md"):
         support.build_catalog(package)
 
 
