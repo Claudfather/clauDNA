@@ -10,6 +10,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Document Codex marketplace pinning and require a SessionStart hook review and Delegate preflight after a refresh.
 
+## [0.36.1] - 2026-12-09
+### Changed
+- Correct setup prerequisites, contributor guidance, and historical documentation status.
+- Clarify which historical plan version the Codex workflow audit receipt identifies.
+- Archive the landed package-foundations plans, retaining the separate native acceptance and release queue.
+- **Under allow patterns, the permissions hook gives a command over 4,096 characters the permission prompt at once.** `plugin-hooks/pretooluse-permissions.sh` matches a command against the allow patterns one character at a time, in time that grows with the square of its length. It now matches only a command of 4,096 characters or less; a longer one gets the prompt, unmatched, after the gh read-guard and the git output guard have read it. A bare `Bash` grant still approves it. `tests/test_pretooluse_permissions_hook.py` checks a command of 4,096 characters, one of 4,097 and one of 128 KiB.
+- **CI runs the permissions hook's tests on macOS.** A new job, `permissions hook on macOS`, runs `tests/test_gh_guard_limits.py`, `tests/test_pretooluse_permissions_hook.py` and `tests/test_gh_guard_bash32_strings.py` on macos-latest, under the `/bin/bash` (3.2) and the userland of stock macOS, after a step that checks that `/bin/bash` is bash 3.2.
+
+### Fixed
+- **A Bash call is refused when the permissions hook fails.** `plugin-hooks/hooks.json` sets `onFailure` to `block` on the hook (Claude Code 2.1.295 or later), so an exit other than 0, output that does not parse, or a run past the hook's time limit now refuses the call. When the hook cannot run at all, every Bash call is refused until it can. The hook's approval now gives its reason as `permissionDecisionReason`, the field the hooks reference lists, in place of a `reason` key. `tests/test_pretooluse_permissions_hook.py` checks the entry, and `tests/test_pretooluse_permissions_json.py` the key.
+- **Below bash 4, the permissions hook strips quotes with `tr`.** On bash 3.2, the `/bin/bash` of macOS, stripping quotes and backslashes with a pattern, bracket or literal, takes time that grows at least with the square of the text's length. Below bash 4 the hook now uses one `tr -d` for the text its triggers read and one for each sub-command it reads, so a long command reaches the gh read-guard and the git output guard in seconds there. `tests/test_gh_guard_limits.py` and `tests/test_pretooluse_permissions_hook.py` record the `tr` calls under the bash the tests run.
+- **The `gh` read-guard also reads each `$'...'` string as bash 3.2 gives it.** bash 3.2, the `/bin/bash` of macOS, keeps `\u` and `\U` as typed, gives `\c?` as 0x1F and a final `\c` as a backslash, and takes one backslash after `\c`. The guard in the permissions hook (`plugin-hooks/gh-guard-decide.py`) now also reads each command with its `$'...'` strings, and each here-document delimiter, as bash 3.2 gives them, and makes its gh and git checks on that reading as well: it denies a `gh` call that reads the environment or reaches a host other than github.com, and a `git` output flag it reads. `tests/test_gh_guard_bash32_strings.py` checks each of those values, against bash 3.2 where the tests run under it, and five commands that read the environment under bash 3.2: four `--jq` values and a here-document.
+
 ## [0.36.0] - 2026-12-04
 ### Added
 - Add a read-only Codex parent preflight to Delegate and an end-to-end eval for hook capture, worker launch, settlement and cleanup. The optional live consult checks the real Codex parent and Claude worker.

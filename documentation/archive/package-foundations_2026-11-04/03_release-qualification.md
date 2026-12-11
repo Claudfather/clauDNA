@@ -1,17 +1,17 @@
 ---
 title: "P3: Exact-commit release staging and lifecycle qualification"
 type: plan
-status: active
+status: completed
 owner: claudna:build-all
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-06
 tags: [enhancement]
 repos: [Claudfather/clauDNA]
 links: [https://github.com/Claudfather/clauDNA/issues/462]
 ---
 # P3: Exact-commit release staging and lifecycle qualification
 
-Status: SOURCE VERIFIED; independent review complete. Publication receipts are tracked in [#462](https://github.com/Claudfather/clauDNA/issues/462); merge and native acceptance remain owner-gated.
+Status: ✅ COMPLETE for source landing through [#477](https://github.com/Claudfather/clauDNA/pull/477). Sprint publication receipts are tracked in [#462](https://github.com/Claudfather/clauDNA/issues/462); native acceptance remains separate.
 
 ## Summary
 P3: Exact-commit release staging and lifecycle qualification implements one bounded slice of the approved package-foundations workstream.
@@ -25,7 +25,7 @@ See [overview](00_OVERVIEW.md) and its pinned baseline. Existing owners remain m
 P1 and P2 exact branch heads.
 
 ### Blocks
-Owner-controlled merge, native acceptance and distribution promotion.
+Native acceptance and distribution promotion remain separate from source landing.
 
 ### Steps
 1. Add maintainer tooling that resolves an explicit Git ref once and exports tracked source with modes preserved into an owned output. Normalize archive metadata, emit SHA-256 and external receipt containing commit/version/file hashes. Keep runtime dependencies intact; full tracked export matches existing source distribution and avoids a speculative allowlist.

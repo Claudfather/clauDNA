@@ -2,7 +2,8 @@
 #
 # The primary CI job runs `make check` with the pinned toolchain and
 # event-specific validation settings. Separate CI jobs run packaged macOS
-# qualification, runtime compatibility, and live Claudron integration.
+# qualification, runtime compatibility, the permissions hook's tests on
+# stock macOS (`hook-macos`), and live Claudron integration.
 # Define check commands in Makefile targets.
 #
 # Every tool is invoked as `python3 -m <tool>`, never by bare name. `make deps`
@@ -101,7 +102,7 @@ RUNTIME_TESTS = tests/test_delegation.py tests/test_delegate_e2e.py tests/test_s
 	tests/test_auto_format_hook.py tests/test_notify_hook.py tests/test_pretooluse_permissions_hook.py \
 	tests/test_permissions_hook_without_jq.py tests/test_hook_input_hardening.py tests/test_git_output_guard.py \
 	tests/test_gh_guard_decide.py tests/test_gh_guard_dollar_quotes.py tests/test_gh_guard_r3_arity.py \
-	tests/test_gh_guard_heredocs.py tests/test_gh_guard_limits.py \
+	tests/test_gh_guard_heredocs.py tests/test_gh_guard_limits.py tests/test_gh_guard_bash32_strings.py \
 	tests/test_gh_guard_shell_lines.py tests/test_gh_guard_v2_additions.py tests/test_gh_guard_v3_additions.py \
 	tests/test_gh_guard_v4_additions.py tests/test_gh_guard_wrapper_options.py \
 	tests/test_crawl_page.py tests/test_resolve_memory_dir.py tests/test_skill_usefulness.py tests/test_env_from_file.py \

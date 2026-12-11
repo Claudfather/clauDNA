@@ -73,13 +73,12 @@ Payload classes are the §10.5.5 inventory, verified against `main` (post-v0.17.
 | 5 | `skills/ironclad/lenses/*.md` · 6 files, 127–270 ln — `align-to-mission`, `cost-benefit`, `extension-check`, `first-principles`, `plan-health-audit`, `precedent-check` | **closure — stays** | Mostly method, with embedded checklists that *are* each lens's evaluation procedure. They version when the ironclad method changes. Pure closure. | A lens's embedded checklist consulted outside an `/claudna:ironclad` run, **or** a capture-dedup hit. (Very low — this is method, not world-truth.) |
 | 6 | `skills/init-project/references/*.md` · 2 files — `CHANGELOG_TEMPLATE.md`, `CLAUDE_MD_TEMPLATE.md` | **closure — stays** | Stamped artifacts: the templates `/claudna:init-project` writes into a new project. They version with the skill that stamps them (change the scaffold → change the template), not with any external SSOT. | A template reused/consulted outside `/claudna:init-project`, **or** a capture-dedup hit on template content. (Very low — these are outputs of the skill.) |
 
-**Verdict summary: 6 payload classes (~24 files) inventoried · 6 closure-stays · 0 library-moves · 0 promotion signals fired.**
+**Verdict at the D2 audit: 6 payload classes (~24 files) inventoried · 6 closure-stays · 0 library-moves · 0 promotion signals observed.** This is a dated inventory, not a claim about every later skill or capture.
 
 ## Rendered copies of an external SSOT: the drift-gate assertion
 
 Per D2 step 3, any payload kept as a *rendered copy of an external SSOT* must carry an
-output-guide-§3-style CI drift gate. **Audit result: there is exactly one such rendered copy in the
-repo, and it is already gated.**
+output-guide-§3-style CI drift gate. **At the D2 audit, one such rendered copy was identified and gated.**
 
 - `skills/_shared/output-guide.md` §3 renders Claudron's `SCHEMA.md` frontmatter vocabulary, stamped
   with the source commit, gated by `scripts/check_schema_drift.py` (wired into

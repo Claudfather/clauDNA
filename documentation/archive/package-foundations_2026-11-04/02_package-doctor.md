@@ -1,17 +1,17 @@
 ---
 title: "P2: Read-only package doctor"
 type: plan
-status: active
+status: completed
 owner: claudna:build-all
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-06
 tags: [enhancement]
 repos: [Claudfather/clauDNA]
 links: [https://github.com/Claudfather/clauDNA/issues/462]
 ---
 # P2: Read-only package doctor
 
-Status: SOURCE VERIFIED; owner-gated merge and native acceptance, PR publication recorded in RUN_LOG.md.
+Status: ✅ COMPLETE for source landing through [#477](https://github.com/Claudfather/clauDNA/pull/477); native acceptance is separate. See RUN_LOG.md.
 
 ## Summary
 P2: Read-only package doctor implements one bounded slice of the approved package-foundations workstream.

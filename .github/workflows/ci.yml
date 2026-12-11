@@ -88,6 +88,27 @@ jobs:
       - name: Run the runtime suites
         run: make test-runtime
 
+  hook-macos:
+    # The permissions hook's own tests on stock macOS: they pin PATH to /usr/bin:/bin, so they run its
+    # /bin/bash (3.2) and its userland. The job names its test files.
+    name: permissions hook on macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install the runtime test toolchain
+        run: make deps-runtime
+
+      - name: Check that /bin/bash is bash 3.2
+        run: /bin/bash -c 'echo "$BASH_VERSION"; (( BASH_VERSINFO[0] < 4 ))'
+
+      - name: Run the hook's tests
+        run: make test-runtime RUNTIME_TESTS="tests/test_gh_guard_limits.py tests/test_pretooluse_permissions_hook.py tests/test_gh_guard_bash32_strings.py"
+
   claudron-contract:
     # clauDNA's Claudron door and harvest against the real engine, at the
     # release contracts/claudron.ref names. Targets live in the Makefile.

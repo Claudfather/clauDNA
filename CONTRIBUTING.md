@@ -190,15 +190,7 @@ The repo is kept submission-ready; `make check-manifest` covers the mechanical h
 2. Confirm the plugin loads in Cursor from a local copy at `~/.cursor/plugins/local/claudna` (**Developer: Reload Window**, then check **Customize** for the expected skills and agents, and for the absence of hooks).
 3. Submit the repository URL at [cursor.com/marketplace/publish](https://cursor.com/marketplace/publish). Cursor reviews every plugin manually.
 
-## Code of Conduct
-
-Be respectful, constructive, and assume good intent. We're building tools that make developers more productive — that mission extends to how we treat each other in issues and PRs.
-
-## Questions?
-
-Open an [issue](https://github.com/Claudfather/clauDNA/issues) — no question is too small.
-
-### Codex verification
+## Codex verification
 
 `make routing-eval-codex` checks the deterministic catalog floor and is part of
 `make check`. Explicit `--live` mode measures bounded `catalog_selection` choices
@@ -211,7 +203,7 @@ execution/context-delivery evidence are separate gates in the
 Do not transfer desktop delegation proof to native CLI or mark the mixed-fleet
 week complete from a local source/native canary.
 
-### Delegate evaluation
+## Delegate evaluation
 
 Put new workflow eval runners in `scripts/harness/`. Run `make delegate-eval`
 for the deterministic suite already covered by `make check`. It drives the
@@ -238,7 +230,7 @@ independently checked file read and clean Git workspace, and the persisted
 settlement and cleanup. The live probe exercises a read-only consult. Native
 Claude `/simplify` expansion requires separate evidence.
 
-## Held storage ownership qualification
+## Storage ownership qualification
 
 Internal output uses `CLAUDNA_STATE_DIR` (absolute), default `~/.claudna`.
 Maintainer scripts reuse the session-store resolver and allocator through
@@ -271,3 +263,11 @@ qualified rollback. D6 requires a major release or an owner-approved exception,
 and release/installation still need their own authorization. v0.35.0 was released
 under an owner-approved D6 exception on 2026-11-14; native-host and external-consumer
 acceptance were not run for it and stay in the owner queue.
+
+## Code of Conduct
+
+Be respectful, constructive, and assume good intent. We're building tools that make developers more productive — that mission extends to how we treat each other in issues and PRs.
+
+## Questions?
+
+Open an [issue](https://github.com/Claudfather/clauDNA/issues) — no question is too small.

@@ -18,7 +18,7 @@ import pytest
 
 _ROOT = Path(__file__).resolve().parent.parent
 HOOK = _ROOT / "plugin-hooks" / "pretooluse-permissions.sh"
-TOOLS = ("bash", "cat", "mkdir", "mv", "wc", "date", "sed", "dirname", "env")
+TOOLS = ("bash", "cat", "mkdir", "mv", "wc", "date", "sed", "tr", "dirname", "env")  # tr: below bash 4
 ALLOW = ["Bash(gh pr list *)", "Bash(gh pr view *)", "Bash(ls *)"]
 
 ENV_READ = "gh pr list --json number --jq env.X"  # a --jq expression that reads the process environment
