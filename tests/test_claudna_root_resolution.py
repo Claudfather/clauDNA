@@ -134,7 +134,7 @@ def test_every_bundled_script_resolves_and_runs_without_claude_plugin_root(
     filled_in, env, owner, cache, expected = CASES[case]
     scripts = _bundled_scripts()
     assert scripts == {"check_provenance.py", "crawl_page.py", "delegate.py", "env_from_file.py",
-                       "redact.py", "resolve_memory_dir.py"}
+                       "redact.py", "resolve_memory_dir.py", "worktree_prune.py"}
     run_env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_PLUGIN_ROOT", "CLAUDNA_ROOT")}
     run_env["HOME"] = str(tmp_path / "home")
     layout["work"].mkdir(exist_ok=True)

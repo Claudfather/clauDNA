@@ -106,7 +106,7 @@ RUNTIME_TESTS = tests/test_delegation.py tests/test_delegate_e2e.py tests/test_s
 	tests/test_gh_guard_shell_lines.py tests/test_gh_guard_v2_additions.py tests/test_gh_guard_v3_additions.py \
 	tests/test_gh_guard_v4_additions.py tests/test_gh_guard_wrapper_options.py \
 	tests/test_crawl_page.py tests/test_resolve_memory_dir.py tests/test_skill_usefulness.py tests/test_env_from_file.py \
-	tests/test_claudron_contract.py tests/test_claudna_root_resolution.py
+	tests/test_claudron_contract.py tests/test_claudna_root_resolution.py tests/test_worktree_prune.py
 
 deps-runtime:
 	python3 -m pip install -r requirements-runtime-test.txt

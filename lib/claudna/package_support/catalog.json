@@ -765,14 +765,19 @@
       "requires_context": null
     },
     "worktree": {
-      "description": "Use when starting feature work that needs isolation from the current workspace, or when running multiple Claude sessions in parallel on different branches — creates and manages git worktrees. For fetching latest main into every existing worktree and branch across your sibling repos, use /claudna:sync-branches instead.",
+      "description": "Use when starting feature work that needs isolation from the current workspace, or when running multiple Claude sessions in parallel on different branches — creates, manages and prunes git worktrees. For fetching latest main into every existing worktree and branch across your sibling repos, use /claudna:sync-branches instead.",
       "hosts": [
         "claude-code",
         "codex",
         "cursor"
       ],
       "path": "skills/worktree/SKILL.md",
-      "requires": [],
+      "requires": [
+        {
+          "cli": "gh",
+          "reason": "Soft, prune only: reads PR state; without gh every worktree is kept and nothing is removed"
+        }
+      ],
       "requires_context": null
     }
   },
@@ -825,6 +830,6 @@
     "skills/vercel/SKILL.md": "60c4641a94c521c4975d1c95db6af7a9715cd792aea3d8c887c59a7c361766fb",
     "skills/verify-completion/SKILL.md": "8ead1f37e9e0ee45cd317d75146b632eb94bc5d8f7d56cd5818aaedf1b778226",
     "skills/weigh-development-paths/SKILL.md": "75cc4f2cb50bc2cc9d00ebac9c6dea55eff222c26fd4fd33148d9f23df8eba04",
-    "skills/worktree/SKILL.md": "ba3778c68e1384cbfd74859a1742cfc9229e4db0b29b646aeafaf178c6af0cd5"
+    "skills/worktree/SKILL.md": "309aee1089836793582bf6a568481164a0af6062ba2a60df475a4a1b96019753"
   }
 }

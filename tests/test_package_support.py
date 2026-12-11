@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 
@@ -89,7 +90,10 @@ def test_restricted_skill_cannot_be_selected(package, host):
 @pytest.mark.parametrize("metadata", ["hosts: [unknown]\n", "requires: [invalid]\n", "requires-context: elsewhere\n"])
 def test_invalid_frontmatter_is_rejected(package, metadata):
     skill = package / "skills/worktree/SKILL.md"
-    skill.write_text(skill.read_text().replace("---\n", "---\n" + metadata, 1))
+    key = metadata.split(":", 1)[0]
+    # Drop the skill's own value (and its indented continuation lines) so the injected one is the only one.
+    text = re.sub(rf"^{key}:.*\n(?:[ \t]+.*\n)*", "", skill.read_text(), count=1, flags=re.M)
+    skill.write_text(text.replace("---\n", "---\n" + metadata, 1))
     with pytest.raises(ValueError, match="skills/worktree/SKILL.md"):
         support.build_catalog(package)
 
