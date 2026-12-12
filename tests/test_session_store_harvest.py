@@ -25,6 +25,7 @@ from conftest import ACTOR, ORIGIN, rewrite_log, segment_summary
 
 from claudna.session_store import harvest, project
 from claudna.session_store.fsio import atomic_write_json, exclusive_lock
+from claudna.session_store.store import StoreError
 
 BLOCK = {"home": "entity", "subject_hint": {"name": "staging DB", "kind": "service", "aliases": []},
          "claim": "The staging DB is reset nightly at 02:00 UTC.", "asserted_by": "user", "tags": ["env:staging"]}
@@ -88,6 +89,27 @@ def cursor(handle) -> int:
 
 
 class TestHarvest:
+    @pytest.mark.parametrize("damage", ["syntax", "schema", "entry", "sid", "encoding"])
+    def test_damaged_consumer_file_is_preserved(self, store, damage):
+        h = store.session("sample")
+        assert h.cursor("first") == 0
+        h.ack("first", 2)
+        path = h.paths.consumers
+        doc = json.loads(path.read_bytes())
+        if damage == "entry":
+            doc["consumers"]["other"] = {"through_seg": "broken"}
+        elif damage == "schema":
+            doc["schema"] = "unknown"
+        elif damage == "sid":
+            doc["sid"] = "elsewhere"
+        payload = {"syntax": b"{", "encoding": b"\xff"}.get(damage, json.dumps(doc).encode())
+        path.write_bytes(payload)
+        with pytest.raises(StoreError, match="consumers.json"):
+            h.cursor("other")
+        with pytest.raises(StoreError, match="consumers.json"):
+            h.ack("other", 3)
+        assert path.read_bytes() == payload
+
     def test_blocks_become_draft_findings_scoped_to_the_repo(self, store):
         h = summarized_session(store, "s1", [[BLOCK, PERSON]])
         capture = FakeCapture()

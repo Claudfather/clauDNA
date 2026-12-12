@@ -16,7 +16,9 @@ What these guard:
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 from conftest import ACTOR, ORIGIN, complete_segment, rewrite_log, segment_summary
@@ -119,6 +121,75 @@ class TestRollup:
 
 
 class TestReaders:
+    @pytest.mark.parametrize("opened,modified,keep", [
+        ("00.000", 1_500, True),   # lifecycle written exactly at the cutoff
+        ("01.500", 0, True),       # opened exactly at the cutoff
+        ("00.000", 1_499, False),  # both earlier, even in the same second
+    ])
+    def test_since_uses_open_or_lifecycle_time(self, store, monkeypatch, opened, modified, keep):
+        monkeypatch.setattr(ev, "now_ts", lambda: f"2000-01-01T00:00:{opened}Z")
+        h = session_with(store, "sample", [])
+        stamp = 946684800 * 10**9 + modified * 10**6
+        os.utime(h.paths.lifecycle, ns=(stamp, stamp))
+        rows = readers.list_sessions(store, since="2000-01-01T00:00:01.500Z")
+        assert [row["sid"] for row in rows] == (["sample"] if keep else [])
+
+    def test_failure_cutoff_uses_event_time_when_log_mtime_is_rounded(self, store, monkeypatch):
+        monkeypatch.setattr(ev, "now_ts", lambda: "2000-01-01T00:00:01.500Z")
+        h = session_with(store, "sample", [], close=False)
+        h.open_segment("session_open", 0)
+        h.append("tool.failed", {"tool": "tool", "signature": "sample failure", "exit_code": 1})
+        os.utime(h.paths.segment(1).events, (946684801, 946684801))
+        assert [row["sid"] for row in readers.failures(store, since="2000-01-01T00:00:01.500Z")] == ["sample"]
+
+    @pytest.mark.parametrize("view", ["list", "failures"])
+    def test_since_reports_a_stat_failure_after_privacy_checks(self, store, monkeypatch, view):
+        blocked = set()
+        for sid in ("visible", "private"):
+            h = session_with(store, sid, [None], close=False)
+            h.open_segment("compact", 100)
+            h.append("tool.failed", {"tool": "tool", "signature": "failure in readable segment", "exit_code": 1})
+            if sid == "private":
+                h.set_private(True)
+            blocked.add(h.paths.lifecycle if view == "list" else h.paths.segment(1).events)
+        stat = Path.stat
+
+        def deny_stat(path, *args, **kwargs):
+            if path in blocked:
+                raise PermissionError("fixture access denied")
+            return stat(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "stat", deny_stat)
+        unreadable = []
+        reader = readers.list_sessions if view == "list" else readers.failures
+        rows = reader(store, since="2000-01-01", unreadable=unreadable)
+        assert [row["sid"] for row in rows] == (["visible"] if view == "failures" else [])
+        assert unreadable == ["visible"]
+
+    @pytest.mark.parametrize("recovery", ["current", "missing-projection", "damaged-lifecycle"])
+    def test_segment_read_error_keeps_readable_sibling_failures(self, store, monkeypatch, recovery):
+        h = session_with(store, "sample", [None], close=False)
+        h.paths.segment(1).events.touch()
+        h.open_segment("compact", 100)
+        h.append("tool.failed", {"tool": "tool", "signature": "readable failure", "exit_code": 1})
+        if recovery == "missing-projection":
+            h.paths.session_json.unlink()
+        elif recovery == "damaged-lifecycle":
+            with h.paths.lifecycle.open("a") as log:
+                log.write("torn tail\n")
+        original = Path.read_bytes
+
+        def read_bytes(path):
+            if path == h.paths.segment(1).events:
+                raise PermissionError("unreadable segment")
+            return original(path)
+
+        monkeypatch.setattr(Path, "read_bytes", read_bytes)
+        unreadable = []
+        failures = readers.failures(store, since="2000-01-01", unreadable=unreadable)
+        assert [row["seg"] for row in failures] == [2]
+        assert unreadable == ["sample"]
+
     def test_list_is_newest_first_and_filters(self, store):
         session_with(store, "old", [None], repo="api")
         session_with(store, "new", [{"title": "the new one", "blocks": []}], repo="webapp", bot="scout")
@@ -385,11 +456,18 @@ def test_artifact_only_and_pre_open_remnants_never_enter_global_readers(store):
     assert readers.failures(store) == []
 
 
-def test_private_malformed_session_identity_stays_out_of_global_diagnostics(store):
+def test_private_malformed_session_identity_stays_out_of_global_diagnostics(store, monkeypatch):
+    from claudna.session_store import store as store_module
+
     h = session_with(store, "private-damaged", [None])
     h.set_private(True)
     with h.paths.lifecycle.open("a") as log:
         log.write("torn tail\n")
+
+    def unreadable_activity(*args):
+        raise PermissionError("recovery scan unavailable")
+
+    monkeypatch.setattr(store_module, "load_activity", unreadable_activity)
 
     unreadable = []
     assert readers.list_sessions(store, unreadable=unreadable) == []

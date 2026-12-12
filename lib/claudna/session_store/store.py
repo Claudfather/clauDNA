@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import json
 import os
 import shutil
 from pathlib import Path
@@ -49,6 +50,10 @@ class StoreError(RuntimeError):
 
 class NotAppendable(StoreError):
     """The event has nowhere to go: no segment yet, or a closed session. Expected for async activity hooks."""
+
+
+class DamagedConsumers(StoreError, ValueError):
+    """The stored watermarks cannot be trusted. Readers and writers must stop."""
 
 
 def capture_state(paths: SessionPaths) -> str:
@@ -510,13 +515,24 @@ class SessionHandle:
     def set_private(self, private: bool, *, by: str = "user") -> dict:
         return self.append("session.privacy_set", {"private": private, "by": by})
 
+    def _consumer_document(self) -> dict:
+        try:
+            doc = json.loads(self.paths.consumers.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {"schema": "claudna.consumers/1", "sid": self.sid, "consumers": {}}
+        except ValueError as exc:
+            raise DamagedConsumers("cannot read damaged consumers.json") from exc
+        if (not isinstance(doc, dict) or doc.get("schema") != "claudna.consumers/1"
+                or doc.get("sid") != self.sid or not isinstance(doc.get("consumers"), dict)):
+            raise DamagedConsumers("invalid consumers.json document")
+        for entry in doc["consumers"].values():
+            if not isinstance(entry, dict) or type(entry.get("through_seg")) is not int or entry["through_seg"] < 0:
+                raise DamagedConsumers("invalid consumers.json cursor")
+        return doc
+
     def cursor(self, consumer: str) -> int:
         """How far ``consumer`` has taken this session's segments (``consumers.json``, spec §6.8); 0 if never."""
-        doc = read_json(self.paths.consumers)
-        try:
-            return int(doc["consumers"][consumer]["through_seg"])
-        except (TypeError, KeyError, ValueError):
-            return 0
+        return self._consumer_document()["consumers"].get(consumer, {}).get("through_seg", 0)
 
     def ack(self, consumer: str, through: int) -> None:
         """Record, under the lock, that ``consumer`` has taken every segment up to ``through``.
@@ -527,10 +543,8 @@ class SessionHandle:
         records them), and a lost ack re-exports or re-harvests work.
         """
         with self._locked():
-            doc = read_json(self.paths.consumers)
-            if not isinstance(doc, dict) or doc.get("schema") != "claudna.consumers/1":
-                doc = {"schema": "claudna.consumers/1", "sid": self.sid, "consumers": {}}
-            if through > self.cursor(consumer):
+            doc = self._consumer_document()
+            if through > doc["consumers"].get(consumer, {}).get("through_seg", 0):
                 doc["consumers"][consumer] = {"through_seg": through, "acked_at": ev.now_ts()}
                 atomic_write_json(self.paths.consumers, doc, durable=True)
 
