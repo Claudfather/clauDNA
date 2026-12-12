@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Handoff and checkpoint compatibility copies refuse to change the host's existing canonical references. Turn off the copy while a host writer may update the same file.
+- Clarify the history of standalone Ironclad review cycles and host-specific dispatch in ADR 002.
 
 ## [0.36.2] - 2026-12-11
 ### Fixed
