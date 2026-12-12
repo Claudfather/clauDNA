@@ -140,7 +140,11 @@ stay in the session store. A private session's handoff and a capture-off handoff
 without that section remain eligible. An existing host-owned canonical references
 block must remain byte-for-byte identical at the end of the copy. A host refresh
 envelope, ambiguous markers, or a file too large to inspect causes the copy to
-report `failed` and preserves the existing file. The result reports the outcome as `legacy_copy`.
+report `failed` and preserves the existing file. The check inspects the current
+file before the atomic replacement. A host write between those operations can
+be overwritten. Turn off the compatibility copy while another writer may update
+the file. Concurrent preservation requires coordination with that writer.
+The result reports the outcome as `legacy_copy`.
 `CLAUDNA_HANDOFF_LEGACY_COPY=0` turns it off. Resume and the SessionStart
 briefing read the per-cwd file only when no scoped pointer resolves. Once
 Claudlobby reads the session-owned path, a later release removes the copy, with
