@@ -12,7 +12,7 @@ python3 -B "<claudna-root>/lib/claudna/session_store" <verb> [args]
 
 | Verb | Args | Shows |
 |------|------|-------|
-| `list` | `[--since 30m\|12h\|7d\|2w\|<ISO date>] [--repo <name>] [--bot <name>] [--limit N]` | sessions, newest first: status, segment count, repo, title |
+| `list` | `[--since 30m\|12h\|7d\|2w\|<ISO date>] [--repo <name>] [--bot <name>] [--limit N]` | sessions, newest opening first, with status, segment count, repo and title. `--since` includes sessions opened or written to in the lifecycle log at or after the cutoff. |
 | `show` | `<session-id>` | one session: status and lineage (parent, children), each segment's counts and summary state, the rolled-up summary |
 | `timeline` | `<session-id>` | every lifecycle and activity event, in time order |
 | `failures` | `[<session-id>] [--group] [--since …]` | failing tool calls, newest first; `--group` folds them by signature across sessions |
