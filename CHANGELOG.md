@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Restore the visible bug-reporting row in the system specification skill’s reference table.
+
 ## [0.36.2] - 2026-12-11
 ### Fixed
 - Session history includes sessions opened or updated in the lifecycle log since the cutoff. Export and harvest preserve a damaged consumer cursor file and report the error.
