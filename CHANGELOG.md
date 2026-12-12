@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Document Codex marketplace pinning and require a SessionStart hook review and Delegate preflight after a refresh.
 - Test that Delegate blocks a fresh Codex chat until its own SessionStart is recorded, even when the same project has an older captured session.
+- Update the archived autonomy plans with the current rollout and validation evidence, retaining the original task details.
 
 ## [0.36.1] - 2026-12-09
 ### Changed

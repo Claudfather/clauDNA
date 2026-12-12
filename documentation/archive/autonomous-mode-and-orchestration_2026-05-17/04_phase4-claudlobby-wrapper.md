@@ -4,11 +4,22 @@ type: plan
 status: completed
 owner: chrisrogers37
 created: 2026-05-17
-updated: 2026-10-27
+updated: 2026-12-11
 tags: [autonomous-mode, phase-4, claudlobby, autonomous-runner, wrapper]
 repos: [Claudlobby]
 links: []
 ---
+
+> **Status update, 2026-12-11:** The deferred validation issue
+> [Claudlobby #294](https://github.com/Claudfather/Claudlobby/issues/294) was
+> closed as **not planned**; its closure is not evidence that the deployment
+> tests below passed. References below to that issue being open describe the
+> July 2026 audit. The separate
+> [Claudlobby #896](https://github.com/Claudfather/Claudlobby/issues/896)
+> remains open: [PR #1989](https://github.com/Claudfather/Claudlobby/pull/1989)
+> replaced the runner's old direct writer path, but the issue also concerns
+> validation in the underlying writer. Neither the issue status nor the source
+> change establishes the behavior of a live fleet.
 
 > **Mostly ✅ COMPLETE, Claudlobby-side (verified 2026-07-06 docs audit).** Every deliverable in this plan lives in the sibling Claudlobby repo, not clauDNA — ordinarily **UNVERIFIABLE FROM THIS REPO ALONE**. A live local checkout was available at `/path/to/claudlobby` (real git history, GitHub remote `Claudfather/Claudlobby`) for this audit; treat the findings below as a point-in-time spot-check, not something clauDNA's own CI/repo verifies going forward.
 >
