@@ -211,18 +211,46 @@ codex plugin remove claudna@Claudfather
 
 `marketplace upgrade` refreshes the configured snapshot; that alone does not
 prove that an installed plugin or running session adopted the new bytes. Use
-the host's installed-plugin view and inspect its version/content. Help also
-offers `marketplace add <source> --ref <ref>` for selecting a Git ref; an immutable
-pin and rollback lifecycle have not been qualified. There is no help-advertised
-`plugin update` or `plugin rollback` command in this measured CLI. Check your
-version's `codex plugin --help` before applying these forms. Help inspection is
-interface evidence only, not an executed installation/removal receipt.
+the host's installed-plugin view and inspect its version and content.
 
-Hook trust remains a separate operator action; installation is not permission to
-execute hooks. Role prompts need actual same-host spawn/wait controls. See
+To pin the marketplace, add its Git source with
+`codex plugin marketplace add Claudfather/clauDNA --ref <release-tag>` using a
+published tag. On Codex `0.173.0-alpha.4.1`, changing the ref of a configured
+marketplace requires removing the marketplace with
+`codex plugin marketplace remove Claudfather` and adding it again with the
+selected ref. Confirm the installed plugin is enabled and matches the intended
+release. A later `marketplace upgrade Claudfather` refreshes the same pin. Change
+the ref explicitly to adopt a different release.
+
+If Codex keeps marking hooks modified after refreshing an unchanged Git pin,
+use the published release archive as a local marketplace. Verify
+`package.tar.gz` against the release's `package.sha256` and extract it to a new
+directory for that version. Replace the configured Claudfather marketplace with
+the extracted directory using the native CLI.
+
+```sh
+codex plugin marketplace remove Claudfather
+codex plugin marketplace add "/absolute/path/to/claudna-release"
+codex plugin add claudna@Claudfather
+```
+
+For each later release, verify and extract it into a new directory and repeat
+these commands with that directory.
+
+#### Review SessionStart after an upgrade
+
+After every Codex marketplace refresh, pin change, or release install, review
+the installed clauDNA `session-store.sh --host codex SessionStart` hook in the
+Codex CLI `/hooks` interface. Codex can mark it modified after refreshing the
+same tag, including on startup. If it needs approval, review the command and
+approve it there. Then open a fresh chat in Codex and run
+`python3 -B -S "<loaded-package>/scripts/delegate.py" preflight` from that chat.
+The upgrade is ready for Delegate when the preflight returns `ready`. If
+restarting Codex triggers another refresh, check trust again in that process.
+
+Role prompts need actual same-host spawn/wait controls. See
 [Codex setup](../../SETUP_GUIDE.md#codex-workflows-and-continuity) and the
-[tool mapping](../../skills/_shared/codex-tools.md). No global settings, feature
-flags or native agent registrations are needed from clauDNA to simulate support.
+[tool mapping](../../skills/_shared/codex-tools.md).
 
 ## Privacy, retained data and support
 
