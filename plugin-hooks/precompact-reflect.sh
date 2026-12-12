@@ -105,16 +105,17 @@ engine_precompact_registered() {
 # probe_engine_version — print the engine version via the sanctioned capability
 # probe (`claudron status --json` → data.engine_version), or nothing. Bounded so
 # a slow/hung engine cannot stall compaction; always exits 0 (an absent version
-# is a valid answer and drives the fail-safe "do not defer" branch).
+# is a valid answer and drives the fail-safe "do not defer" branch). Skip the
+# probe if neither timer is installed.
 probe_engine_version() {
     command -v claudron &>/dev/null || return 0
     command -v jq &>/dev/null || return 0
-    local t=""
-    if command -v timeout &>/dev/null; then t="timeout 3"
-    elif command -v gtimeout &>/dev/null; then t="gtimeout 3"
+    local timer out
+    if command -v timeout &>/dev/null; then timer=timeout
+    elif command -v gtimeout &>/dev/null; then timer=gtimeout
+    else return 0
     fi
-    local out
-    out="$($t claudron status --json 2>/dev/null)" || return 0
+    out="$("$timer" 3 claudron status --json 2>/dev/null)" || return 0
     printf '%s' "$out" | jq -r '.data.engine_version // empty' 2>/dev/null || return 0
 }
 
