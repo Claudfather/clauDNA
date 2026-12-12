@@ -69,6 +69,7 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
     for sid in store.session_ids():
         handle = store.session(sid)
         paths = handle.paths
+        damaged = False  # reported once, in ``finally``, whichever way the iteration leaves
         try:
             state = capture_state(paths)
             if state == "artifact-only":
@@ -77,8 +78,7 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
             if not include_private and session_facts(lifecycle.events).private:
                 continue
             if not any(event["kind"] == "session.opened" for event in lifecycle.events):
-                if state in ("partial", "corrupt") and unreadable is not None:
-                    unreadable.append(sid)
+                damaged = state in ("partial", "corrupt")
                 continue
             doc = session_doc(paths, lifecycle)
             actor, origin = doc.get("actor") or {}, doc.get("origin") or {}
@@ -86,8 +86,7 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
             # session identities stay out of cross-session diagnostics too.
             if doc.get("private") and not include_private:
                 continue
-            if state in ("partial", "corrupt") and unreadable is not None:
-                unreadable.append(sid)
+            damaged = state in ("partial", "corrupt")
             if cutoff and (_older_than(paths.lifecycle, cutoff) and
                            (doc.get("opened_at") or "") < cutoff):
                 continue  # the lifecycle mtime and opening timestamp both predate the cutoff
@@ -96,9 +95,11 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
                 continue
             roll = _rollup(paths)  # only for a row that is kept
         except OSError:
-            if unreadable is not None and (not unreadable or unreadable[-1] != sid):
-                unreadable.append(sid)
+            damaged = True
             continue
+        finally:
+            if damaged and unreadable is not None:
+                unreadable.append(sid)
         rows.append({
             "sid": sid, "opened_at": doc.get("opened_at"), "status": doc.get("status"),
             "close_reason": doc.get("close_reason"), "private": doc.get("private"),
@@ -205,15 +206,14 @@ def _failures(store: SessionStore, sids: Iterable[str], cutoff: str | None, *, s
                 continue  # signatures carry hosts, paths, repo URLs: never folded into another session's view
             damaged = state in ("partial", "corrupt")
             for index in paths.segment_indices():
-                if cutoff:
-                    try:
-                        if _older_than(paths.segment(index).events, cutoff):
-                            continue
-                    except FileNotFoundError:
-                        continue  # an empty segment has no activity log yet
-                    except OSError:
-                        damaged = True
+                try:
+                    if cutoff and _older_than(paths.segment(index).events, cutoff):
                         continue
+                except FileNotFoundError:
+                    continue  # an empty segment has no activity log yet
+                except OSError:
+                    damaged = True
+                    continue
                 out += [{"sid": sid, "seg": index, "ts": e["ts"], **e["data"]}
                         for e in load_activity(paths, index).events if e["kind"] == "tool.failed"]
         except OSError:
@@ -224,9 +224,9 @@ def _failures(store: SessionStore, sids: Iterable[str], cutoff: str | None, *, s
 
 
 def _older_than(path, cutoff: str) -> bool:
-    seconds, nanos = divmod(path.stat().st_mtime_ns, 1_000_000_000)
+    seconds, millis = divmod(path.stat().st_mtime_ns // 1_000_000, 1000)
     modified = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds))
-    return f"{modified}.{nanos // 1_000_000:03d}Z" < cutoff
+    return f"{modified}.{millis:03d}Z" < cutoff
 
 
 def failures(store: SessionStore, sid: str | None = None, *, group: bool = False, since: str | None = None,
