@@ -166,19 +166,25 @@ class TestReaders:
         assert [row["sid"] for row in rows] == (["visible"] if view == "failures" else [])
         assert unreadable == ["visible"]
 
-    def test_segment_read_error_keeps_readable_sibling_failures(self, store, monkeypatch):
+    @pytest.mark.parametrize("recovery", ["current", "missing-projection", "damaged-lifecycle"])
+    def test_segment_read_error_keeps_readable_sibling_failures(self, store, monkeypatch, recovery):
         h = session_with(store, "sample", [None], close=False)
         h.paths.segment(1).events.touch()
         h.open_segment("compact", 100)
         h.append("tool.failed", {"tool": "tool", "signature": "readable failure", "exit_code": 1})
-        original = readers.load_activity
+        if recovery == "missing-projection":
+            h.paths.session_json.unlink()
+        elif recovery == "damaged-lifecycle":
+            with h.paths.lifecycle.open("a") as log:
+                log.write("torn tail\n")
+        original = Path.read_bytes
 
-        def load(paths, index):
-            if index == 1:
+        def read_bytes(path):
+            if path == h.paths.segment(1).events:
                 raise PermissionError("unreadable segment")
-            return original(paths, index)
+            return original(path)
 
-        monkeypatch.setattr(readers, "load_activity", load)
+        monkeypatch.setattr(Path, "read_bytes", read_bytes)
         unreadable = []
         failures = readers.failures(store, since="2000-01-01", unreadable=unreadable)
         assert [row["seg"] for row in failures] == [2]

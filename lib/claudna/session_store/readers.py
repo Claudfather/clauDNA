@@ -20,7 +20,8 @@ from typing import Iterable
 from .events import REGISTRY
 from .fsio import read_json
 from .paths import SessionPaths
-from .project import load_activity, load_lifecycle, segment_docs, session_doc, session_facts
+from .project import (SESSION_SCHEMA, load_activity, load_lifecycle, read_projection, segment_docs,
+                      session_doc, session_facts)
 from .rollup import current, rollup_path, trusted
 from .store import SessionStore, capture_state
 
@@ -196,17 +197,22 @@ def _failures(store: SessionStore, sids: Iterable[str], cutoff: str | None, *, s
             lifecycle = load_lifecycle(paths)
             if skip_private and session_facts(lifecycle.events).private:
                 continue
-            state = capture_state(paths)
-            if state == "artifact-only":
-                continue
-            if not any(event["kind"] == "session.opened" for event in lifecycle.events):
-                if skip_private and unreadable is not None and state in ("partial", "corrupt"):
-                    unreadable.append(sid)
+            if any(event["kind"] == "session.opened" for event in lifecycle.events):
+                # The opening establishes capture. Rebuilding session.json here would read all activity
+                # before the per-segment error handling below.
+                damaged = bool(lifecycle.projected_from["skipped"])
                 if skip_private:
+                    cached = read_projection(paths.session_json, SESSION_SCHEMA,
+                                             bytes_before=lifecycle.projected_from["bytes"])
+                    if cached and cached["private"]:
+                        continue
+            else:
+                state = capture_state(paths)
+                damaged = state in ("partial", "corrupt")
+                if skip_private or state == "artifact-only":
+                    if damaged and unreadable is not None:
+                        unreadable.append(sid)
                     continue
-            if skip_private and session_doc(paths, lifecycle).get("private"):
-                continue  # signatures carry hosts, paths, repo URLs: never folded into another session's view
-            damaged = state in ("partial", "corrupt")
             for index in paths.segment_indices():
                 try:
                     if segment_cutoff and _older_than(paths.segment(index).events, segment_cutoff):
