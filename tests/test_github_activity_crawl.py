@@ -38,7 +38,10 @@ file="$OUT/$endpoint-$page"
 @pytest.mark.parametrize("pages", [
     {}, {"pulls-1": []}, {"pulls-1": ""}, {"pulls-1": "[]\n[]"},
     {"pulls-1": {"message": "error"}}, {"pulls-1": ["bad"]}, {"pulls-1": [{}]},
+    {"pulls-1": [dict(PR, created_at="garbage!!!")]},
+    {"pulls-1": [dict(PR, created_at="2026-02-31T00:00:00Z")]},
     {"pulls-1": [], "commits-1": [{"sha": "x"}]},
+    {"pulls-1": [], "commits-1": [dict(COMMIT, commit={"author": {"name": [], "date": {}}})]},
     {"pulls-1": [dict(PR, number=n + 1) for n in range(100)]},
     {"pulls-1": [], "commits-1": [dict(COMMIT, sha=f"{n:040x}") for n in range(100)]},
 ])
@@ -71,3 +74,10 @@ def test_pagination_window_and_nullable_authors(tmp_path):
     assert rows[0]["author"] is None and rows[0]["date"] is None
     assert rows[-1]["author"] == "Unlinked"
     assert len((tmp_path / "prs.jsonl").read_text().splitlines()) == 100
+
+    # A failed retry in the same scratch directory invalidates the preceding result.
+    (tmp_path / "commits-2").unlink()
+    retry = crawl(tmp_path, {})
+    assert retry.returncode != 0
+    for name in ("prs.jsonl", "commits.jsonl", "per_repo.tsv"):
+        assert not (tmp_path / name).exists()

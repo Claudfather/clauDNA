@@ -34,8 +34,7 @@ if [ ! -s "$OUT/repos.txt" ]; then
 fi
 
 # Reports are consumable only after the complete crawl succeeds.
-summary="$OUT/per_repo.tsv"
-rm -f "$summary"
+rm -f "$OUT/per_repo.tsv" "$OUT/prs.jsonl" "$OUT/commits.jsonl"
 stage=$(mktemp -d "$OUT/.crawl.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 : > "$stage/prs.jsonl"
@@ -52,12 +51,22 @@ read_page() {
   # Validate the container, identifiers and fields needed to count/filter a page.
   # GitHub permits missing attribution on both PRs and commits.
   if ! n=$(jq -ser --arg endpoint "$endpoint" '
+    def timestamp:
+      type == "string" and
+      test("^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt]([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)([.][0-9]+)?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$") and
+      (.[:10] as $date | try (($date + "T00:00:00Z" | fromdateiso8601 | todateiso8601 | .[:10]) == $date) catch false);
+    def nullable_string: . == null or type == "string";
     def valid_row:
       type == "object" and
       (if $endpoint == "pulls" then
-         (.number | type == "number") and (.created_at | type == "string" and length >= 10)
-         and (.state | type == "string")
-       else (.sha | type == "string" and length > 0) and (.commit | type == "object")
+         (.number | type == "number" and . > 0 and . == floor) and
+         (.created_at | timestamp) and has("merged_at") and (.merged_at | . == null or timestamp) and
+         (.state | type == "string") and has("user") and (.user | . == null or (.login | type == "string"))
+       else
+         (.sha | type == "string" and length > 0) and has("author") and
+         (.author | . == null or (type == "object" and (.login | nullable_string))) and
+         (.commit | type == "object" and has("author")) and
+         (.commit.author | . == null or (type == "object" and (.name | nullable_string) and (.date | . == null or timestamp)))
        end);
     if length == 1 and (.[0] | type == "array" and length <= 100 and all(.[]; valid_row))
     then (.[0] | length) else error("invalid page") end
