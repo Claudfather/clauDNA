@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The compaction hook skips the engine probe when it cannot bound it. Startup and resume briefings put the newest next steps and open questions first.
 
+### Changed
+- Handoff and checkpoint compatibility copies refuse to change the host's existing canonical references. Turn off the copy while a host writer may update the same file.
+
 ## [0.36.2] - 2026-12-11
 ### Fixed
 - Session history includes sessions opened or updated in the lifecycle log since the cutoff. Export and harvest preserve a damaged consumer cursor file and report the error.

@@ -10,9 +10,10 @@ from __future__ import annotations
 import io
 import json
 import sys
+from pathlib import Path
 
 import pytest
-from conftest import ACTOR, fire
+from conftest import ACTOR, ORIGIN, fire
 
 import claudna.session_store.continuity as continuity
 from claudna.session_store.cli import main
@@ -54,9 +55,12 @@ def resolve(store, monkeypatch, sid: str, workspace):
                                kind="handoff")
 
 
+def index_path(store, workspace):
+    return store.root / "continuity" / scope_hash(canonical_scope(f"workspace:{workspace}")) / "index.json"
+
+
 def index_refs(store, workspace) -> list:
-    scope = canonical_scope(f"workspace:{workspace}")
-    return read_json(store.root / "continuity" / scope_hash(scope) / "index.json")["refs"]
+    return read_json(index_path(store, workspace))["refs"]
 
 
 def published_predecessor(store, monkeypatch, workspace, sid: str = "previous"):
@@ -220,3 +224,96 @@ def test_an_unreadable_index_records_nothing_and_never_fails_the_session_start(s
     assert not (current.paths.dir / continuity.START_PATH).exists()
     assert code == 0 and result["publish"]["status"] == "unavailable"
     assert (index_dir / "index.json").read_text() == "not json\n"
+
+
+def test_checkpoint_switch_is_in_the_documented_write_command():
+    guide = Path(__file__).resolve().parents[1] / "documentation/guides/STORAGE_OWNERSHIP.md"
+    usage = next(line for line in guide.read_text().splitlines() if line.startswith("`handoff-write --session "))
+    assert "[--no-publish]" in usage.split("`")[1]
+
+
+def test_failed_start_record_write_is_logged_after_open(store, workspace, monkeypatch):
+    from claudna.session_store.cli import run_hook
+
+    handle = store.session("current")
+    record = handle.paths.dir / continuity.START_PATH
+    real_write = continuity.atomic_write_json
+
+    def fail_record(path, *args, **kwargs):
+        if path == record:
+            raise PermissionError("fixture write refused")
+        return real_write(path, *args, **kwargs)
+
+    monkeypatch.setattr(continuity, "atomic_write_json", fail_record)
+    event = {"session_id": handle.sid, "source": "startup", "cwd": str(workspace)}
+    run_hook("SessionStart", json.dumps(event), env={"CLAUDNA_STATE_DIR": str(store.root)})
+    assert handle.capture_state() == "captured"
+    assert not record.exists()
+    error = json.loads((handle.paths.hooks / "errors.log").read_text())
+    assert error["event"] == "SessionStart" and "PermissionError" in error["error"]
+
+
+def test_resume_keeps_an_absent_start_record_absent(store, workspace):
+    handle = store.session("existing")
+    handle.open_session("startup", actor=ACTOR, origin={**ORIGIN, "cwd": str(workspace)}, transcript_path=None,
+                        agent_cli="claude")
+    opened(store, handle.sid, workspace, source="resume")
+    assert not (handle.paths.dir / continuity.START_PATH).exists()
+
+
+def test_failed_owned_write_leaves_pointer_and_compatibility_copy_intact(store, workspace, monkeypatch, capsys):
+    published_predecessor(store, monkeypatch, workspace)
+    handle = opened(store, "current", workspace)
+    handle.paths.handoff.mkdir()
+    legacy = workspace / ".claude" / "session.md"
+    legacy.parent.mkdir()
+    legacy.write_bytes(b"previous capture\n")
+    index = index_path(store, workspace)
+    before = index.read_bytes()
+    code, result = write(store, monkeypatch, capsys, handle.sid, workspace, "new capture")
+    assert code == 2 and result["handoff_path"] is None
+    assert "publish" not in result and "legacy_copy" not in result
+    assert index.read_bytes() == before and legacy.read_bytes() == b"previous capture\n"
+
+
+def test_invalid_first_handoff_creates_no_owner_or_publication(store, workspace, monkeypatch, capsys):
+    published_predecessor(store, monkeypatch, workspace)
+    index = index_path(store, workspace)
+    before = index.read_bytes()
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "first")
+    monkeypatch.setattr(sys, "stdin", io.StringIO(handoff(workspace, "sample").replace("12:00:00Z", "25:00:00Z")))
+    assert main(["handoff-write", "--session", "first", "--host", "claude", "--root", str(store.root), "--json"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "publish" not in result and index.read_bytes() == before
+    assert not store.session("first").paths.dir.exists()
+
+
+@pytest.mark.parametrize("options", [(), ("--no-publish",)], ids=["handoff", "checkpoint"])
+def test_legacy_copy_refuses_to_drop_host_references(store, workspace, monkeypatch, capsys, options):
+    legacy = workspace / ".claude" / "session.md"
+    legacy.parent.mkdir()
+    previous = (b"old capture\n<!-- claudlobby first-adoption canonical references begin -->\r\n"
+                b'{"task": "fixture"}\r\n<!-- claudlobby first-adoption canonical references end -->\r\n')
+    legacy.write_bytes(previous)
+    handle = opened(store, "current", workspace)
+    code, result = write(store, monkeypatch, capsys, handle.sid, workspace, "new capture", *options)
+    assert code == 0 and handle.paths.handoff.read_text() == handoff(workspace, "new capture")
+    assert result["legacy_copy"]["status"] == "failed"
+    assert legacy.read_bytes() == previous
+
+
+def test_copy_accepts_an_unchanged_final_reference_block_and_refuses_ambiguous_markers(workspace):
+    legacy = workspace / ".claude" / "session.md"
+    legacy.parent.mkdir()
+    tail = ("<!-- claudlobby first-adoption canonical references begin -->\n"
+            "```json\n{}\n```\n<!-- claudlobby first-adoption canonical references end -->\n")
+    content = handoff(workspace, "updated") + tail
+    legacy.write_text(handoff(workspace, "previous") + tail)
+    assert continuity.write_legacy_copy(content, env={})["status"] == "written"
+    assert legacy.read_bytes() == content.encode()
+    for malformed in (tail.splitlines()[0], tail + "trailing notes\n", tail + tail,
+                      "<!-- claudlobby first-adoption reference refresh begin -->\n" + tail):
+        previous = (handoff(workspace, "previous") + malformed).encode()
+        legacy.write_bytes(previous)
+        assert continuity.write_legacy_copy(content, env={})["status"] == "failed"
+        assert legacy.read_bytes() == previous
