@@ -77,7 +77,7 @@ Session Resume: <cwd basename>
 ═══════════════════════════════════════════════════════════════════════════
 ```
 
-Omit any section with no data. Cap each list at 5.
+Omit any section with no data. Cap each list at 5. For Next Steps and Open Questions, take the last surviving bullets and show the newest first.
 
 ### 6. Suggest a focus
 
@@ -85,7 +85,7 @@ Prioritize:
 1. PR with changes-requested → "PR #N has changes requested. Address those first?"
 2. In-progress plan doc → "Phase N is in progress. Continue with `/build`?"
 3. PRs awaiting review → "N PRs waiting for your review. Run `/claudna:review-work pr N`?"
-4. Handoff next-step → "Last session suggested: <step>. Pick that up?"
+4. Newest surviving handoff next-step → "Last session suggested: <step>. Pick that up?"
 5. Dirty working tree → "Uncommitted changes. Review and commit first?"
 
 ### 7. Ask the user
