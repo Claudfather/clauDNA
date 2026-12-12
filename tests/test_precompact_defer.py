@@ -99,6 +99,7 @@ def _curated_bin(tmp_path: Path, engine_version: str | None, *, with_jq: bool = 
         claudron.write_text(
             "#!/usr/bin/env bash\n"
             'if [ "$1" = "status" ]; then\n'
+            '  touch "$HOME/probed"\n'
             '  if [ -n "${FAKE_ENGINE_VERSION:-}" ]; then\n'
             "    printf '{\"ok\":true,\"command\":\"status\",\"data\":"
             '{"engine_version":"%s","root":"/v","tiers":{},"total_docs":0,'
@@ -125,6 +126,7 @@ def run_hook(
     engine_version: str | None,
     session_id: str = "sess-defer-1",
     with_jq: bool = True,
+    timer: str | None = "timeout",
 ) -> tuple[int, str]:
     """Invoke the hook with an isolated HOME/cwd and the given settings + engine.
 
@@ -143,6 +145,11 @@ def run_hook(
         (proj / ".claude" / "settings.local.json").write_text(json.dumps(local_settings))
 
     bindir = _curated_bin(tmp_path, engine_version, with_jq=with_jq)
+    if timer:
+        # The fixture engine exits immediately. Check the deadline passed by the hook.
+        wrapper = bindir / timer
+        wrapper.write_text('#!/bin/sh\n[ "$1" = 3 ] || exit 2\nshift\nexec "$@"\n')
+        wrapper.chmod(0o755)
     tmpdir = tmp_path / "tmpd"
     tmpdir.mkdir(exist_ok=True)
     env = {
@@ -179,10 +186,11 @@ class TestDefersOnlyWhenEngineOwnsThePrompt:
         code, out = run_hook(tmp_path, user_settings=ENGINE_HOOK, engine_version=version)
         assert defers(code, out), f"v{version}: expected DEFER, got exit={code} out={out!r}"
 
-    def test_numeric_not_lexical_compare(self, tmp_path):
+    @pytest.mark.parametrize("timer", ["timeout", "gtimeout"])
+    def test_numeric_not_lexical_compare(self, tmp_path, timer):
         # 0.10.0 > 0.4.0 numerically but sorts BEFORE it lexically — a string
         # compare would wrongly prompt here.
-        code, out = run_hook(tmp_path, user_settings=ENGINE_HOOK, engine_version="0.10.0")
+        code, out = run_hook(tmp_path, user_settings=ENGINE_HOOK, engine_version="0.10.0", timer=timer)
         assert defers(code, out)
 
     def test_engine_hook_in_project_settings_is_detected(self, tmp_path):
@@ -224,6 +232,11 @@ class TestPromptsFailSafe:
         # to read → cannot prove the engine will prompt neutrally → we prompt.
         code, out = run_hook(tmp_path, user_settings=ENGINE_HOOK, engine_version="")
         assert prompts(out)
+
+    def test_missing_timer_skips_probe_and_prompts(self, tmp_path):
+        code, out = run_hook(tmp_path, user_settings=ENGINE_HOOK, engine_version="1.0.0", timer=None)
+        assert not (tmp_path / "home" / "probed").exists()
+        assert code == 0 and prompts(out)
 
     def test_engine_not_on_path_prompts(self, tmp_path):
         # Hook entry present but `claudron` is not installed → cannot probe → prompt.
