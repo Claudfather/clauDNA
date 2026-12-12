@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Clarify the history of standalone Ironclad review cycles and host-specific dispatch in ADR 002.
+
 ## [0.36.2] - 2026-12-11
 ### Fixed
 - Session history includes sessions opened or updated in the lifecycle log since the cutoff. Export and harvest preserve a damaged consumer cursor file and report the error.
