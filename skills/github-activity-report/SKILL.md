@@ -105,7 +105,7 @@ Resolve `<scratch>` through orchestration-guide §1 and save the repo list to `<
 Run the bundled `crawl.sh` from this skill's own directory, never a copy (`<claudna-root>` per `../_shared/claudna-root.md`). Pass the scratch directory, scope, since and until via env vars:
 
 ```bash
-OUT=<scratch> SCOPE=<scope> SINCE_DATE=<YYYY-MM-DD> UNTIL_DATE=<YYYY-MM-DD> "<claudna-root>/skills/github-activity-report/crawl.sh"
+OUT=<scratch> SCOPE=<scope> SINCE_DATE=<YYYY-MM-DD> UNTIL_DATE=<YYYY-MM-DD> bash "<claudna-root>/skills/github-activity-report/crawl.sh" 2>"<scratch>/crawl.log"
 ```
 
 The script writes:
@@ -118,7 +118,7 @@ The script writes:
 
 ### Step 5: Roll up stats
 
-Once the crawl finishes, compute aggregates with `jq`:
+After the crawl exits successfully, compute aggregates with `jq`:
 
 ```bash
 cd <scratch>
@@ -189,19 +189,7 @@ Always include these four caveats verbatim — they're the gotchas that surprise
 
 ## Monitoring
 
-The crawl prints `[N/total] <repo>` to stderr per repo. Use `Monitor` with an `until DONE` loop to get progress pings every 30s without polling:
-
-```
-until grep -q "^DONE" <scratch>/crawl.log; do
-  rows=$(wc -l < <scratch>/per_repo.tsv 2>/dev/null)
-  prs=$(wc -l < <scratch>/prs.jsonl 2>/dev/null)
-  cms=$(wc -l < <scratch>/commits.jsonl 2>/dev/null)
-  last=$(tail -1 <scratch>/crawl.log)
-  echo "progress: repos_done=$((rows-1)) prs=$prs commits=$cms last=$last"
-  sleep 30
-done
-echo "DONE"
-```
+The crawl writes `[N/total] <repo>` to stderr. Watch the redirected `crawl.log` for progress and wait for the background task's exit status. On exit 0, proceed to the rollup. On a nonzero exit, report the failed crawl with the diagnostic from the log and skip the rollup. If the host runs foreground commands, use the command's exit status directly.
 
 ---
 
