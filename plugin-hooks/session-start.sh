@@ -120,9 +120,17 @@ if [ -f "$HANDOFF" ]; then
     AGE_H=$(( (NOW - MTIME) / 3600 ))
     if [ "$AGE_H" -lt 24 ]; then HANDOFF_AGE="${AGE_H}h ago"
     else HANDOFF_AGE="$(( AGE_H / 24 ))d ago (stale — treat next steps as hypotheses)"; fi
-    # First 3 bullets under "Next Steps" / "Open Questions" (tolerant of ## or ###).
-    NEXT_STEPS=$(awk '/^#+ *Next Steps/{f=1; next} /^#+ /{f=0} f && /^- /{print; c++} c==3{exit}' "$HANDOFF" 2>/dev/null || true)
-    OPEN_QS=$(awk '/^#+ *Open Questions/{f=1; next} /^#+ /{f=0} f && /^- /{print; c++} c==2{exit}' "$HANDOFF" 2>/dev/null || true)
+    # Checkpoints append bullets. Keep the tail of each section and print the newest first.
+    recent_bullets() {
+        awk -v section="$1" -v limit="$2" '
+            $0 ~ ("^#+ *" section) { active = 1; next }
+            /^#+ / { active = 0; next }
+            active && /^- / { lines[count++ % limit] = $0 }
+            END { for (i = 1; i <= limit && i <= count; i++) print lines[(count - i) % limit] }
+        ' "$HANDOFF" 2>/dev/null || true
+    }
+    NEXT_STEPS=$(recent_bullets "Next Steps" 3)
+    OPEN_QS=$(recent_bullets "Open Questions" 2)
 fi
 
 # --- Open PRs (network — timeout-wrapped, silently skipped on any failure)

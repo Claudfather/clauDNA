@@ -6,8 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- The compaction hook skips the engine probe when it cannot bound it. Startup and resume briefings put the newest next steps and open questions first.
 
 ### Changed
+- Handoff and checkpoint compatibility copies refuse to change the host's existing canonical references. Turn off the copy while a host writer may update the same file.
 - Clarify the history of standalone Ironclad review cycles and host-specific dispatch in ADR 002.
 
 ## [0.36.2] - 2026-12-11
