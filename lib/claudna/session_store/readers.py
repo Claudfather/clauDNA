@@ -71,11 +71,11 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
         paths = handle.paths
         damaged = False  # reported once, in ``finally``, whichever way the iteration leaves
         try:
-            state = capture_state(paths)
-            if state == "artifact-only":
-                continue
             lifecycle = load_lifecycle(paths)
             if not include_private and session_facts(lifecycle.events).private:
+                continue
+            state = capture_state(paths)
+            if state == "artifact-only":
                 continue
             if not any(event["kind"] == "session.opened" for event in lifecycle.events):
                 damaged = state in ("partial", "corrupt")
@@ -188,14 +188,16 @@ def timeline(store: SessionStore, sid: str) -> list[dict]:
 def _failures(store: SessionStore, sids: Iterable[str], cutoff: str | None, *, skip_private: bool,
               unreadable: list[str] | None) -> list[dict]:
     out = []
+    # Log mtimes can be rounded to whole seconds. Scan the cutoff second and filter by event time below.
+    segment_cutoff = cutoff[:19] if cutoff else None
     for sid in sids:
         paths = store.session(sid).paths
         try:
-            state = capture_state(paths)
-            if state == "artifact-only":
-                continue
             lifecycle = load_lifecycle(paths)
             if skip_private and session_facts(lifecycle.events).private:
+                continue
+            state = capture_state(paths)
+            if state == "artifact-only":
                 continue
             if not any(event["kind"] == "session.opened" for event in lifecycle.events):
                 if skip_private and unreadable is not None and state in ("partial", "corrupt"):
@@ -207,15 +209,16 @@ def _failures(store: SessionStore, sids: Iterable[str], cutoff: str | None, *, s
             damaged = state in ("partial", "corrupt")
             for index in paths.segment_indices():
                 try:
-                    if cutoff and _older_than(paths.segment(index).events, cutoff):
+                    if segment_cutoff and _older_than(paths.segment(index).events, segment_cutoff):
                         continue
+                    activity = load_activity(paths, index)
                 except FileNotFoundError:
                     continue  # an empty segment has no activity log yet
                 except OSError:
                     damaged = True
                     continue
                 out += [{"sid": sid, "seg": index, "ts": e["ts"], **e["data"]}
-                        for e in load_activity(paths, index).events if e["kind"] == "tool.failed"]
+                        for e in activity.events if e["kind"] == "tool.failed"]
         except OSError:
             damaged = True
         if damaged and unreadable is not None:
