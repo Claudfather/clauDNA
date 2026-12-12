@@ -55,9 +55,12 @@ def resolve(store, monkeypatch, sid: str, workspace):
                                kind="handoff")
 
 
+def index_path(store, workspace):
+    return store.root / "continuity" / scope_hash(canonical_scope(f"workspace:{workspace}")) / "index.json"
+
+
 def index_refs(store, workspace) -> list:
-    scope = canonical_scope(f"workspace:{workspace}")
-    return read_json(store.root / "continuity" / scope_hash(scope) / "index.json")["refs"]
+    return read_json(index_path(store, workspace))["refs"]
 
 
 def published_predecessor(store, monkeypatch, workspace, sid: str = "previous"):
@@ -265,7 +268,7 @@ def test_failed_owned_write_leaves_pointer_and_compatibility_copy_intact(store, 
     legacy = workspace / ".claude" / "session.md"
     legacy.parent.mkdir()
     legacy.write_bytes(b"previous capture\n")
-    index = store.root / "continuity" / scope_hash(canonical_scope(f"workspace:{workspace}")) / "index.json"
+    index = index_path(store, workspace)
     before = index.read_bytes()
     code, result = write(store, monkeypatch, capsys, handle.sid, workspace, "new capture")
     assert code == 2 and result["handoff_path"] is None
@@ -275,7 +278,7 @@ def test_failed_owned_write_leaves_pointer_and_compatibility_copy_intact(store, 
 
 def test_invalid_first_handoff_creates_no_owner_or_publication(store, workspace, monkeypatch, capsys):
     published_predecessor(store, monkeypatch, workspace)
-    index = store.root / "continuity" / scope_hash(canonical_scope(f"workspace:{workspace}")) / "index.json"
+    index = index_path(store, workspace)
     before = index.read_bytes()
     monkeypatch.setenv("CLAUDE_SESSION_ID", "first")
     monkeypatch.setattr(sys, "stdin", io.StringIO(handoff(workspace, "sample").replace("12:00:00Z", "25:00:00Z")))
