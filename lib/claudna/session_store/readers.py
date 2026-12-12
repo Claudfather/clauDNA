@@ -96,7 +96,7 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
                 continue
             roll = _rollup(paths)  # only for a row that is kept
         except OSError:
-            if unreadable is not None:
+            if unreadable is not None and (not unreadable or unreadable[-1] != sid):
                 unreadable.append(sid)
             continue
         rows.append({
@@ -203,8 +203,7 @@ def _failures(store: SessionStore, sids: Iterable[str], cutoff: str | None, *, s
                     continue
             if skip_private and session_doc(paths, lifecycle).get("private"):
                 continue  # signatures carry hosts, paths, repo URLs: never folded into another session's view
-            if state in ("partial", "corrupt") and unreadable is not None:
-                unreadable.append(sid)
+            damaged = state in ("partial", "corrupt")
             for index in paths.segment_indices():
                 if cutoff:
                     try:
@@ -212,11 +211,15 @@ def _failures(store: SessionStore, sids: Iterable[str], cutoff: str | None, *, s
                             continue
                     except FileNotFoundError:
                         continue  # an empty segment has no activity log yet
+                    except OSError:
+                        damaged = True
+                        continue
                 out += [{"sid": sid, "seg": index, "ts": e["ts"], **e["data"]}
                         for e in load_activity(paths, index).events if e["kind"] == "tool.failed"]
         except OSError:
-            if unreadable is not None:
-                unreadable.append(sid)
+            damaged = True
+        if damaged and unreadable is not None:
+            unreadable.append(sid)
     return out
 
 

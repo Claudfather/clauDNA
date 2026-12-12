@@ -138,7 +138,9 @@ class TestReaders:
     def test_since_reports_a_stat_failure_after_privacy_checks(self, store, monkeypatch, view):
         blocked = set()
         for sid in ("visible", "private"):
-            h = session_with(store, sid, [None])
+            h = session_with(store, sid, [None], close=False)
+            h.open_segment("compact", 100)
+            h.append("tool.failed", {"tool": "tool", "signature": "failure in readable segment", "exit_code": 1})
             if sid == "private":
                 h.set_private(True)
             blocked.add(h.paths.lifecycle if view == "list" else h.paths.segment(1).events)
@@ -152,7 +154,8 @@ class TestReaders:
         monkeypatch.setattr(Path, "stat", deny_stat)
         unreadable = []
         reader = readers.list_sessions if view == "list" else readers.failures
-        assert reader(store, since="2000-01-01", unreadable=unreadable) == []
+        rows = reader(store, since="2000-01-01", unreadable=unreadable)
+        assert [row["sid"] for row in rows] == (["visible"] if view == "failures" else [])
         assert unreadable == ["visible"]
 
     def test_list_is_newest_first_and_filters(self, store):
