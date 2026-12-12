@@ -103,5 +103,6 @@ The method owns the rigor; do not weaken it — a complete inventory + coverage 
 | Thought | Reality |
 |---|---|
 | "Just run full-system, it'll be fine." | It's the most expensive path. Confirm the Phase 0 estimate first, or narrow scope. |
-| "I'm over budget but close — I'll just trim a wing." | The budget governs scope, not coverage. Narrow scope explicitly or stop; never silently drop an in-scope wing. || "I found bugs; I'll note them in the spec." | That's `/claudna:audit`. The spec describes required behavior, not defects to fix. |
+| "I'm over budget but close — I'll just trim a wing." | The budget governs scope, not coverage. Narrow scope explicitly or stop; never silently drop an in-scope wing. |
+| "I found bugs; I'll note them in the spec." | That's `/claudna:audit`. The spec describes required behavior, not defects to fix. |
 | "The docs describe it, so I can skip the code." | Documentation is a lead, not truth. Load-bearing claims come from inspected source. |
