@@ -4,11 +4,18 @@ type: plan
 status: completed
 owner: chrisrogers37
 created: 2026-05-17
-updated: 2026-10-27
+updated: 2026-12-11
 tags: [autonomous-mode, phase-3, implement-plan, synthesis-pass]
 repos: [clauDNA]
 links: []
 ---
+
+> **Status update, 2026-12-11:** [PR #87](https://github.com/Claudfather/clauDNA/pull/87)
+> states that Task 14's live `--auto` invocation was not run; the recorded
+> checks were static. The PR left a real-issue invocation as an unchecked
+> follow-up. This historical record does not establish whether a later live
+> happy-path, sparse-issue refusal, or scope-bypass test ran or passed. The
+> current successor is [`/claudna:build`](../../../skills/build/SKILL.md).
 
 > **✅ COMPLETE (verified 2026-07-06 docs audit).** All 15 tasks shipped via PR #87 ("Phase 3: /implement-plan --auto mode", merged as `765b2c7`; tracked as Claudfather/clauDNA#84 — see `CHANGELOG.md:110-115`). `skills/implement-plan/SKILL.md` (933 lines) contains every deliverable this plan specifies: `--auto`/`--autonomous` argument, the canonical "Autonomous Mode" reference section, Step 1.5 sparse-issue refusal, Step 2.5 scope tripwire, Step 3-AUTO synthesis pass, Step 5/6.5 blocked/partial outcomes, Step 7 PR footer, Step 8 skip, Step 9 structured result, disallowed picker/queue paths, and a flowchart with all new `--auto` nodes wired in — grep-verified against every check this plan's own Verification section specifies. Two minor deviations from the original spec, both refinements rather than gaps: Step 2.5's tripwire condition changed from fixed numeric thresholds ("≥2x files") to qualitative judgment (`SKILL.md:484`); and `AskUserQuestion`/emoji references were generalized or dropped in the main skill body (though the shared `_shared/subagent-prompts/*.md` files still say `AskUserQuestion` verbatim — stale by comparison, see Phase 2's Task 3 note). One task (Task 14, smoke test) has no on-record evidence in this repo — see its note below. Otherwise this plan holds up cleanly against the shipped code.
 

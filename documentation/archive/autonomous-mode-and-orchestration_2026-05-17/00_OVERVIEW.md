@@ -4,13 +4,23 @@ type: plan
 status: completed
 owner: chrisrogers37
 created: 2026-05-17
-updated: 2026-10-27
+updated: 2026-12-11
 tags: [autonomous-mode, orchestration, planning, overview]
 repos: [clauDNA, Claudlobby]
 links: []
 ---
 
 # Autonomous Mode & Orchestration — Implementation Plan Overview
+
+> **Status update, 2026-12-11:** The implementation phases landed, but the
+> [rollout overview issue #81](https://github.com/Claudfather/clauDNA/issues/81)
+> remains open. [PR #87](https://github.com/Claudfather/clauDNA/pull/87) recorded
+> only static checks for the Phase 3 smoke test, not a live invocation. The Phase
+> 4 validation deployment was later closed as **not planned** in
+> [Claudlobby #294](https://github.com/Claudfather/Claudlobby/issues/294); that
+> closure does not show its happy-path or bypass tests passed. The July 2026
+> audit below is historical, including its then-current issue status and paths.
+> See the Phase 4 note for the separately open runner follow-up.
 
 > **✅ COMPLETE (verified 2026-07-06 docs audit).** All four phases shipped, three within a day or two of this plan's authoring:
 > - **Phase 1** (`01_phase1-contract-and-shape.md`) — ✅ 100%, PR #85, merged 2026-05-18 (next day). The §10.C structured-result contract is still load-bearing today — later skills that didn't exist yet (`/forge`, `/ironclad --auto`) adopted it. One divergence: `/adversarial-review --dispatch` moved from this plan's JSON shape to markdown+YAML frontmatter (PR #130, 2026-06-02) to feed `/ironclad`'s multi-lens convergence loop — a superseding wire format, not a gap.

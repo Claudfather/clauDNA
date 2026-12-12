@@ -84,17 +84,17 @@ def cli(harness, script, *args, payload=None):
     return result.returncode, json.loads(result.stdout)
 
 
-def capture_parent(harness, provider="codex"):
-    transcript = Path(harness["HOME"]) / "rollout.jsonl"
+def capture_parent(harness, provider="codex", *, sid=SID):
+    transcript = Path(harness["HOME"]) / f"{sid}.jsonl"
     transcript.touch()
-    payload = {"session_id": SID, "source": "startup", "hook_event_name": "SessionStart"}
+    payload = {"source": "startup", "hook_event_name": "SessionStart"}
     if provider == "codex":
         startup = next((FIXTURES / "codex").glob("sessionstart-startup-*.json"))
         payload.update(json.loads(startup.read_text()))
         hooks_file, root_var = "codex-hooks.json", "${PLUGIN_ROOT}"
     else:
         hooks_file, root_var = "hooks.json", "${CLAUDE_PLUGIN_ROOT}"
-    payload.update(cwd=harness["HOME"], transcript_path=str(transcript))
+    payload.update(session_id=sid, cwd=harness["HOME"], transcript_path=str(transcript))
     hooks = json.loads((ROOT / "plugin-hooks" / hooks_file).read_text())
     command, = (hook["command"] for group in hooks["hooks"]["SessionStart"]
                 for hook in group["hooks"] if "session-store.sh" in hook.get("command", ""))
@@ -197,6 +197,35 @@ def test_unresolved_parent_stops_before_fixture_or_worker(harness, tmp_path, cha
     assert not workspace.exists()
     assert not Path(harness["WORKER_STARTED"]).exists()
     assert not (Path(harness["HOME"]) / ".claudna").exists()
+
+
+def test_new_codex_parent_requires_its_own_session_start(harness, tmp_path):
+    prior_sid = "00000000-0000-4000-8000-000000000002"
+    capture_parent(harness, sid=prior_sid)
+    store = Path(harness["HOME"]) / ".claudna"
+    prior_lifecycle = store / "sessions" / prior_sid / "lifecycle.jsonl"
+    prior_before = prior_lifecycle.read_bytes()
+    workspace = tmp_path / "owned"
+
+    rc, report = cli(harness, EVAL_SCRIPT, "--workspace", workspace)
+    assert rc == 1, report
+    assert report["parent"]["reason"] == "parent_not_captured", report
+    assert report["parent"]["capture_state"] == "absent"
+    assert "worker" not in report
+    assert not workspace.exists()
+    assert not Path(harness["WORKER_STARTED"]).exists()
+    assert not (store / "delegation" / "active.json").exists()
+
+    capture_parent(harness)
+    rc, report = cli(harness, EVAL_SCRIPT, "--workspace", workspace)
+    assert rc == 0 and report["passed"], report
+    assert Path(harness["WORKER_STARTED"]).exists()
+    rc, status = cli(harness, "delegate.py", "status", "--parent", SID)
+    assert rc == 0 and status["active"] is None
+    job, = status["delegations"]
+    assert (job["job_id"], job["decision"], job["cleanup"]) == (
+        report["worker"]["job_id"], "accepted", "complete")
+    assert prior_lifecycle.read_bytes() == prior_before
 
 
 def test_preflight_reports_inaccessible_store(harness):
