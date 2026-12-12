@@ -123,7 +123,8 @@ if [ -f "$HANDOFF" ]; then
     # Checkpoints append bullets. Keep the tail of each section and print the newest first.
     recent_bullets() {
         awk -v section="$1" -v limit="$2" '
-            /^#+/ { active = ($0 ~ ("^#+ *" section "([[:space:]]|$)")); next }
+            $0 ~ ("^#+ *" section) { active = 1; next }
+            /^#+ / { active = 0; next }
             active && /^- / { lines[count++ % limit] = $0 }
             END { for (i = 1; i <= limit && i <= count; i++) print lines[(count - i) % limit] }
         ' "$HANDOFF" 2>/dev/null || true

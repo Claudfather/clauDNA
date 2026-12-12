@@ -148,6 +148,18 @@ class TestSessionStartHook:
         assert "- which section?\n- which fixture?" in out
         assert all(text not in out for text in ("finished step", "resolved question", "unrelated activity"))
 
+    def test_legacy_section_labels_and_issue_lines_keep_the_newest_bullets(self, tmp_path):
+        directory = tmp_path / ".claude"
+        directory.mkdir()
+        (directory / "session.md").write_text(
+            "### Next Steps:\n- earlier step\n#123\n- latest step\n"
+            "## Open Questions:\n- earlier question\n- latest question\n"
+        )
+        code, out, _ = run_hook(tmp_path)
+        assert code == 0
+        assert "- latest step\n- earlier step" in out
+        assert "- latest question\n- earlier question" in out
+
     def test_the_last_harvest_run_is_shown_as_escaped_data(self, tmp_path):
         claude = tmp_path / ".claude"
         claude.mkdir()
