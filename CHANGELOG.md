@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`/claudna:worktree prune` reports, and with `--apply` removes, merged and idle worktrees.** `scripts/worktree_prune.py` keeps any worktree that is not in origin's default branch (ancestor, or a merged PR's head, for squash merges), has uncommitted or untracked files, has an open PR, was active within 2 days, is locked or is the session's folder, or holds ignored files beyond regenerable output such as `node_modules` and build caches, and always skips Codex-owned, fleet-root and `/Volumes` paths. Removal is `git worktree remove` without `--force`; branches are kept. `--strip-node-modules` deletes only ignored `node_modules/` in clean, idle worktrees. `tests/test_worktree_prune.py` covers each verdict on temporary repositories.
 
 ### Changed
+- Clarify the history of standalone Ironclad review cycles and host-specific dispatch in ADR 002.
 - Document Codex marketplace pinning and require a SessionStart hook review and Delegate preflight after a refresh.
 - Test that Delegate blocks a fresh Codex chat until its own SessionStart is recorded, even when the same project has an older captured session.
 - Update the archived autonomy plans with the current rollout and validation evidence, retaining the original task details.
