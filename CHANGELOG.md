@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+- The GitHub activity crawler reports failed requests, invalid pages and incomplete pagination before publishing totals. Its progress instructions use the crawl exit status.
 - The compaction hook skips the engine probe when it cannot bound it. Startup and resume briefings put the newest next steps and open questions first.
 
 ### Changed
