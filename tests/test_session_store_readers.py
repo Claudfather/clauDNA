@@ -16,7 +16,9 @@ What these guard:
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 from conftest import ACTOR, ORIGIN, complete_segment, rewrite_log, segment_summary
@@ -119,6 +121,40 @@ class TestRollup:
 
 
 class TestReaders:
+    @pytest.mark.parametrize("opened,modified,keep", [
+        ("00.000", 1_500, True),   # lifecycle written exactly at the cutoff
+        ("01.500", 0, True),       # opened exactly at the cutoff
+        ("00.000", 1_499, False),  # both earlier, even in the same second
+    ])
+    def test_since_uses_open_or_lifecycle_time(self, store, monkeypatch, opened, modified, keep):
+        monkeypatch.setattr(ev, "now_ts", lambda: f"2000-01-01T00:00:{opened}Z")
+        h = session_with(store, "sample", [])
+        stamp = 946684800 * 10**9 + modified * 10**6
+        os.utime(h.paths.lifecycle, ns=(stamp, stamp))
+        rows = readers.list_sessions(store, since="2000-01-01T00:00:01.500Z")
+        assert [row["sid"] for row in rows] == (["sample"] if keep else [])
+
+    @pytest.mark.parametrize("view", ["list", "failures"])
+    def test_since_reports_a_stat_failure_after_privacy_checks(self, store, monkeypatch, view):
+        blocked = set()
+        for sid in ("visible", "private"):
+            h = session_with(store, sid, [None])
+            if sid == "private":
+                h.set_private(True)
+            blocked.add(h.paths.lifecycle if view == "list" else h.paths.segment(1).events)
+        stat = Path.stat
+
+        def deny_stat(path, *args, **kwargs):
+            if path in blocked:
+                raise PermissionError("fixture access denied")
+            return stat(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "stat", deny_stat)
+        unreadable = []
+        reader = readers.list_sessions if view == "list" else readers.failures
+        assert reader(store, since="2000-01-01", unreadable=unreadable) == []
+        assert unreadable == ["visible"]
+
     def test_list_is_newest_first_and_filters(self, store):
         session_with(store, "old", [None], repo="api")
         session_with(store, "new", [{"title": "the new one", "blocks": []}], repo="webapp", bot="scout")

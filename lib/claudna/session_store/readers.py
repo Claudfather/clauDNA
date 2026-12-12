@@ -88,7 +88,7 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
                 continue
             if state in ("partial", "corrupt") and unreadable is not None:
                 unreadable.append(sid)
-            if cutoff and (_older_than(paths.lifecycle, cutoff) or
+            if cutoff and (_older_than(paths.lifecycle, cutoff) and
                            (doc.get("opened_at") or "") < cutoff):
                 continue  # the lifecycle mtime and opening timestamp both predate the cutoff
             if (repo and origin.get("repo") != repo) or (bot and bot not in (actor.get("bot_name"),
@@ -193,8 +193,6 @@ def _failures(store: SessionStore, sids: Iterable[str], cutoff: str | None, *, s
             state = capture_state(paths)
             if state == "artifact-only":
                 continue
-            indices = [i for i in paths.segment_indices()  # untouched since before the cutoff: one stat, no read
-                       if not (cutoff and _older_than(paths.segment(i).events, cutoff))]
             lifecycle = load_lifecycle(paths)
             if skip_private and session_facts(lifecycle.events).private:
                 continue
@@ -207,9 +205,13 @@ def _failures(store: SessionStore, sids: Iterable[str], cutoff: str | None, *, s
                 continue  # signatures carry hosts, paths, repo URLs: never folded into another session's view
             if state in ("partial", "corrupt") and unreadable is not None:
                 unreadable.append(sid)
-            if not indices:
-                continue
-            for index in indices:
+            for index in paths.segment_indices():
+                if cutoff:
+                    try:
+                        if _older_than(paths.segment(index).events, cutoff):
+                            continue
+                    except FileNotFoundError:
+                        continue  # an empty segment has no activity log yet
                 out += [{"sid": sid, "seg": index, "ts": e["ts"], **e["data"]}
                         for e in load_activity(paths, index).events if e["kind"] == "tool.failed"]
         except OSError:
@@ -219,10 +221,9 @@ def _failures(store: SessionStore, sids: Iterable[str], cutoff: str | None, *, s
 
 
 def _older_than(path, cutoff: str) -> bool:
-    try:
-        return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(path.stat().st_mtime)) < cutoff[:19]
-    except OSError:
-        return True
+    seconds, nanos = divmod(path.stat().st_mtime_ns, 1_000_000_000)
+    modified = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds))
+    return f"{modified}.{nanos // 1_000_000:03d}Z" < cutoff
 
 
 def failures(store: SessionStore, sid: str | None = None, *, group: bool = False, since: str | None = None,
