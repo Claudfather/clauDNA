@@ -28,6 +28,8 @@ START_PATH = "artifacts/continuity-start.json"
 HANDOFF_WORKFLOW = "session"
 # Set to 0 to stop the compatibility copy at <cwd>/.claude/session.md (write_legacy_copy).
 LEGACY_COPY_ENV = "CLAUDNA_HANDOFF_LEGACY_COPY"
+_HOST_MARKER = re.compile(
+    rb"^<!-- claudlobby first-adoption (canonical references|reference refresh) (begin|end) -->(?:\r?\n|\Z)", re.M)
 WORKFLOW_EVIDENCE_HEADING = "## Workflow Evidence (session-owned)"
 WORKFLOW_EVIDENCE_LIMIT = 4096
 _SHA256_RE = re.compile(r"[0-9a-f]{64}", re.ASCII)
@@ -599,6 +601,18 @@ def write_handoff(store: SessionStore, *, current_sid: str, host: str, content: 
     return target
 
 
+def _host_reference_tail(data: bytes) -> bytes:
+    """Return the final opaque host block. Refuse ambiguous markers or a host-owned refresh envelope."""
+    markers = list(_HOST_MARKER.finditer(data))
+    if not markers:
+        return b""
+    if ([marker.groups() for marker in markers] != [(b"canonical references", b"begin"),
+                                                   (b"canonical references", b"end")]
+            or data[markers[-1].end():].strip()):
+        raise ContinuityError("cannot refresh a legacy handoff with misplaced markers or a host-owned envelope")
+    return data[markers[0].start():]
+
+
 def write_legacy_copy(content: str, *, env=None) -> dict:
     """Refresh an existing ``<cwd>/.claude/session.md`` with a written v2 handoff, for a compatibility window.
 
@@ -645,8 +659,17 @@ def write_legacy_copy(content: str, *, env=None) -> dict:
         reason = "session.md is not a regular file; a symlink is never followed"
         return {"status": "skipped", "path": str(target), "reason": reason}
     try:
+        fd = os.open(target, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as stream:
+            if not os.path.samestat(info, os.fstat(stream.fileno())):
+                raise ContinuityError("legacy handoff changed before inspection")
+            previous = stream.read(HANDOFF_LIMIT + 1)
+        if len(previous) > HANDOFF_LIMIT:
+            raise ContinuityError("legacy handoff exceeds the inspection limit")
+        if _host_reference_tail(previous) != _host_reference_tail(content.encode("utf-8")):
+            raise ContinuityError("legacy copy would change host-owned canonical references")
         atomic_write_text(target, content, durable=True)
-    except OSError as exc:
+    except (ContinuityError, OSError) as exc:
         return {"status": "failed", "path": str(target), "reason": str(exc)}
     return {"status": "written", "path": str(target), "reason": None}
 
