@@ -20,7 +20,8 @@ from typing import Iterable
 from .events import REGISTRY
 from .fsio import read_json
 from .paths import SessionPaths
-from .project import load_activity, load_lifecycle, segment_docs, session_doc, session_facts
+from .project import (SESSION_SCHEMA, load_activity, load_lifecycle, read_projection, segment_docs,
+                      session_doc, session_facts)
 from .rollup import current, rollup_path, trusted
 from .store import SessionStore, capture_state
 
@@ -69,16 +70,16 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
     for sid in store.session_ids():
         handle = store.session(sid)
         paths = handle.paths
+        damaged = False  # reported once, in ``finally``, whichever way the iteration leaves
         try:
-            state = capture_state(paths)
-            if state == "artifact-only":
-                continue
             lifecycle = load_lifecycle(paths)
             if not include_private and session_facts(lifecycle.events).private:
                 continue
+            state = capture_state(paths)
+            if state == "artifact-only":
+                continue
             if not any(event["kind"] == "session.opened" for event in lifecycle.events):
-                if state in ("partial", "corrupt") and unreadable is not None:
-                    unreadable.append(sid)
+                damaged = state in ("partial", "corrupt")
                 continue
             doc = session_doc(paths, lifecycle)
             actor, origin = doc.get("actor") or {}, doc.get("origin") or {}
@@ -86,9 +87,8 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
             # session identities stay out of cross-session diagnostics too.
             if doc.get("private") and not include_private:
                 continue
-            if state in ("partial", "corrupt") and unreadable is not None:
-                unreadable.append(sid)
-            if cutoff and (_older_than(paths.lifecycle, cutoff) or
+            damaged = state in ("partial", "corrupt")
+            if cutoff and (_older_than(paths.lifecycle, cutoff) and
                            (doc.get("opened_at") or "") < cutoff):
                 continue  # the lifecycle mtime and opening timestamp both predate the cutoff
             if (repo and origin.get("repo") != repo) or (bot and bot not in (actor.get("bot_name"),
@@ -96,9 +96,11 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
                 continue
             roll = _rollup(paths)  # only for a row that is kept
         except OSError:
-            if unreadable is not None:
-                unreadable.append(sid)
+            damaged = True
             continue
+        finally:
+            if damaged and unreadable is not None:
+                unreadable.append(sid)
         rows.append({
             "sid": sid, "opened_at": doc.get("opened_at"), "status": doc.get("status"),
             "close_reason": doc.get("close_reason"), "private": doc.get("private"),
@@ -187,42 +189,53 @@ def timeline(store: SessionStore, sid: str) -> list[dict]:
 def _failures(store: SessionStore, sids: Iterable[str], cutoff: str | None, *, skip_private: bool,
               unreadable: list[str] | None) -> list[dict]:
     out = []
+    # Log mtimes can be rounded to whole seconds. Scan the cutoff second and filter by event time below.
+    segment_cutoff = cutoff[:19] if cutoff else None
     for sid in sids:
         paths = store.session(sid).paths
         try:
-            state = capture_state(paths)
-            if state == "artifact-only":
-                continue
-            indices = [i for i in paths.segment_indices()  # untouched since before the cutoff: one stat, no read
-                       if not (cutoff and _older_than(paths.segment(i).events, cutoff))]
             lifecycle = load_lifecycle(paths)
             if skip_private and session_facts(lifecycle.events).private:
                 continue
-            if not any(event["kind"] == "session.opened" for event in lifecycle.events):
-                if skip_private and unreadable is not None and state in ("partial", "corrupt"):
-                    unreadable.append(sid)
+            if any(event["kind"] == "session.opened" for event in lifecycle.events):
+                # The opening establishes capture. Rebuilding session.json here would read all activity
+                # before the per-segment error handling below.
+                damaged = bool(lifecycle.projected_from["skipped"])
                 if skip_private:
+                    cached = read_projection(paths.session_json, SESSION_SCHEMA,
+                                             bytes_before=lifecycle.projected_from["bytes"])
+                    if cached and cached["private"]:
+                        continue
+            else:
+                state = capture_state(paths)
+                damaged = state in ("partial", "corrupt")
+                if skip_private or state == "artifact-only":
+                    if damaged and unreadable is not None:
+                        unreadable.append(sid)
                     continue
-            if skip_private and session_doc(paths, lifecycle).get("private"):
-                continue  # signatures carry hosts, paths, repo URLs: never folded into another session's view
-            if state in ("partial", "corrupt") and unreadable is not None:
-                unreadable.append(sid)
-            if not indices:
-                continue
-            for index in indices:
+            for index in paths.segment_indices():
+                try:
+                    if segment_cutoff and _older_than(paths.segment(index).events, segment_cutoff):
+                        continue
+                    activity = load_activity(paths, index)
+                except FileNotFoundError:
+                    continue  # an empty segment has no activity log yet
+                except OSError:
+                    damaged = True
+                    continue
                 out += [{"sid": sid, "seg": index, "ts": e["ts"], **e["data"]}
-                        for e in load_activity(paths, index).events if e["kind"] == "tool.failed"]
+                        for e in activity.events if e["kind"] == "tool.failed"]
         except OSError:
-            if unreadable is not None:
-                unreadable.append(sid)
+            damaged = True
+        if damaged and unreadable is not None:
+            unreadable.append(sid)
     return out
 
 
 def _older_than(path, cutoff: str) -> bool:
-    try:
-        return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(path.stat().st_mtime)) < cutoff[:19]
-    except OSError:
-        return True
+    seconds, millis = divmod(path.stat().st_mtime_ns // 1_000_000, 1000)
+    modified = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds))
+    return f"{modified}.{millis:03d}Z" < cutoff
 
 
 def failures(store: SessionStore, sid: str | None = None, *, group: bool = False, since: str | None = None,
