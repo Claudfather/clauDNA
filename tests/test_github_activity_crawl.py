@@ -46,6 +46,9 @@ file="$OUT/$endpoint-$page"
     {"pulls-1": [], "commits-1": [dict(COMMIT, sha=f"{n:040x}") for n in range(100)]},
 ])
 def test_incomplete_crawl(tmp_path, pages):
+    # Let the other endpoint succeed so it cannot mask a malformed-pulls regression.
+    if pages.get("pulls-1") not in (None, []):
+        pages = {"commits-1": [], **pages}
     result = crawl(tmp_path, pages)
     assert result.returncode != 0
     assert "DONE" not in result.stderr.splitlines()
