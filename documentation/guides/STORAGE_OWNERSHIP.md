@@ -120,7 +120,7 @@ identifier may fill a missing value. The CLI returns the absolute handoff path.
 That current artifact location is distinct from the source session identity in
 a resolved predecessor or artifact reference.
 
-`handoff-write --session <sid> --host <host> [--background] --json` accepts a
+`handoff-write --session <sid> --host <host> [--background] [--no-publish] --json` accepts a
 complete v2 document on stdin. The runtime validates its v2 schema, absolute
 cwd, UTC timestamp, and 1 MiB bound, then persists it atomically. It does not
 create lifecycle records. Capture-off suppresses background writes; an explicit
@@ -137,7 +137,10 @@ the directory, because a repository can track `.claude/` without ignoring
 session-owned write. Handoffs with the
 [session-owned workflow evidence section](../../skills/session/templates.md#format-rules)
 stay in the session store. A private session's handoff and a capture-off handoff
-without that section remain eligible. The result reports the outcome as `legacy_copy`.
+without that section remain eligible. An existing host-owned canonical references
+block must remain byte-for-byte identical at the end of the copy. A host refresh
+envelope, ambiguous markers, or a file too large to inspect causes the copy to
+report `failed` and preserves the existing file. The result reports the outcome as `legacy_copy`.
 `CLAUDNA_HANDOFF_LEGACY_COPY=0` turns it off. Resume and the SessionStart
 briefing read the per-cwd file only when no scoped pointer resolves. Once
 Claudlobby reads the session-owned path, a later release removes the copy, with
