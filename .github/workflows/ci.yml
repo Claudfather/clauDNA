@@ -101,6 +101,11 @@ jobs:
         run: make test-runtime
 
   hook-macos:
+    # The org's macOS runners are a small shared pool, so draft PRs skip this job.
+    # Pushes to main always run it; the macos-on-draft label opts a draft in.
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.draft != true ||
+      contains(github.event.pull_request.labels.*.name, 'macos-on-draft')
     # The permissions hook's own tests on stock macOS: they pin PATH to /usr/bin:/bin, so they run its
     # /bin/bash (3.2) and its userland. The job names its test files.
     name: permissions hook on macOS
