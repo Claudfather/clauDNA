@@ -93,15 +93,18 @@ class TestEscapeHatches:
         monkeypatch.setenv("PR_LABELS", labels)
         assert get_touched_skills() == {"foo"}
 
-    def test_workflow_includes_labeled_pr_events_without_skipping_jobs(self):
+    def test_workflow_includes_labeled_pr_events_and_only_macos_jobs_skip_drafts(self):
         workflow = yaml.load(
             (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(),
             Loader=yaml.BaseLoader,
         )
         assert workflow["on"]["pull_request"]["types"] == [
-            "opened", "synchronize", "reopened", "labeled"
+            "opened", "synchronize", "reopened", "labeled", "ready_for_review"
         ]
-        assert all("if" not in job for job in workflow["jobs"].values())
+        macos = {"package-macos", "runtime-macos", "hook-macos"}
+        assert {name for name, job in workflow["jobs"].items() if "if" in job} == macos
+        for name in macos:
+            assert "pull_request.draft" in workflow["jobs"][name]["if"]
 
 
 class TestSkillScoping:

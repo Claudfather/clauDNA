@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Restore the visible bug-reporting row in the system specification skill’s reference table.
 
 ### Changed
+- The macOS CI jobs skip draft pull requests, and marking a draft ready starts them; the `macos-on-draft` label opts a draft in. Agent instructions say to iterate as a draft.
 - Handoff and checkpoint compatibility copies refuse to change the host's existing canonical references. Turn off the copy while a host writer may update the same file.
 - Clarify the history of standalone Ironclad review cycles and host-specific dispatch in ADR 002.
 

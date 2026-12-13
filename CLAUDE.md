@@ -101,7 +101,7 @@ When modifying components inside the plugin tree (`skills/`, `agents/`, `plugin-
 1. Edit the file in place (this repo is the source of truth).
 2. Smoke-test the affected native surface where available. For Claude Code, load `claude --plugin-dir <path-to-this-repo>` and invoke the affected route. Follow the [host-specific verification guidance](documentation/guides/PACKAGE_SUPPORT.md) for Codex and Cursor.
 3. Update `CHANGELOG.md` with the change.
-4. Before opening a PR, run `make check`. The `Makefile` defines the primary CI check. The workflow also exercises the package, runtime floors, and live Claudron contract.
+4. Before opening a PR, run `make check`. The `Makefile` defines the primary CI check. The workflow also exercises the package, runtime floors, and live Claudron contract. Open the PR as a draft while you iterate (drafts skip the macOS jobs), then mark it ready for review once review fixes are folded in, which starts the macOS run.
 5. When cutting a release, update the three plugin manifest versions together and regenerate the support inventory. `scripts/release.sh` handles this and `make check-manifest` checks version agreement. See [marketplace resolution](CONTRIBUTING.md#release-process) for what a host fetches.
 
 When adding or modifying a skill, the binding rules live in [SKILL_CONTRACT.md](./SKILL_CONTRACT.md). The contract is enforced by `scripts/validate-skills.py` through `make check` in `.github/workflows/ci.yml`. If you need to relax a rule, update both the contract and the validator together — never one without the other.
