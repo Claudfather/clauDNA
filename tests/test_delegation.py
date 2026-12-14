@@ -378,8 +378,17 @@ def test_handled_observation_failure_reaps_and_cleans(store, job, monkeypatch, e
     assert d.reconcile(store)["outcome"] == "idle"
 
 
-def test_unverified_group_cancellation_retains_the_slot(store, job, monkeypatch):
-    worker(monkeypatch, "pass")
+@pytest.mark.parametrize("stuck", [False, True])
+def test_unverified_group_cancellation_retains_the_slot(store, job, monkeypatch, stuck):
+    worker(monkeypatch, "import time; time.sleep(5)" if stuck else "pass")
+    children = []
+    popen = d.subprocess.Popen
+
+    def track(command, *args, **kwargs):
+        process = popen(command, *args, **kwargs)
+        if kwargs.get("start_new_session"):
+            children.append(process)
+        return process
 
     def interrupt(*_):
         raise KeyboardInterrupt
@@ -389,7 +398,16 @@ def test_unverified_group_cancellation_retains_the_slot(store, job, monkeypatch)
 
     monkeypatch.setattr(d.selectors.DefaultSelector, "select", interrupt)
     monkeypatch.setattr(d.os, "killpg", deny)
-    result = d.run_job(job[0], store)
+    monkeypatch.setattr(d.subprocess, "Popen", track)
+    try:
+        result = d.run_job(job[0], store)
+        if stuck:
+            assert children[0].poll() is None  # Returned while cancellation was still unverified.
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=5)
     assert result.outcome == "incomplete" and result.cleanup == "needs_attention"
     assert result.coordination["job_id"] == result.job_id and result.coordination["category"] == "unresolved_worker"
     assert d.run_job(job[0], store).outcome == "needs_attention"
@@ -742,6 +760,29 @@ def test_cleanup_rechecks_the_observed_finish_at_append(store, job, monkeypatch)
     assert result.cleanup == "needs_attention"
     assert d.reconcile(store)["diagnostics"][0]["category"] == "missing_finished"
     assert parent.paths.lifecycle.read_bytes() == original
+
+
+def test_refresh_failure_after_durable_cleanup_cannot_downgrade_history(store, job, monkeypatch):
+    from claudna.session_store import store as storage
+
+    worker(monkeypatch)
+    refresh = storage.refresh
+
+    def fail_projection(paths, event, **kwargs):
+        if event["data"].get("phase") == "cleaned":
+            raise OSError("projection failed after durable append")
+        return refresh(paths, event, **kwargs)
+
+    monkeypatch.setattr(storage, "refresh", fail_projection)
+    result = d.run_job(job[0], store)
+    assert result.outcome == "completed"
+    parent = store.session("parent")
+    events = [e["data"] for e in load_lifecycle(parent.paths).events if e["kind"] == "delegation.updated"]
+    assert [e["phase"] for e in events] == ["started", "finished", "cleaned"]
+    # Older launchers could append a redundant pending event after this failure.
+    parent.append("delegation.updated", {**events[-1], "phase": "cleanup_pending", "cleanup": "pending"})
+    assert d.reconcile(store) == {"outcome": "idle"}
+    assert readers.show(store, "parent")["delegations"][0]["cleanup"] == "complete"
 
 
 def test_inspection_reads_each_captured_parent_once(store, job, monkeypatch):

@@ -616,7 +616,9 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
                                    start_new_session=True)
     except (OSError, ValueError) as exc:
         return None, observation, False, redact_text(str(exc))
-    with process:
+    # Popen.__exit__ waits indefinitely even when group cancellation failed.
+    # Own the pipes separately so an unverified worker can be reported.
+    with process.stdin, process.stdout, process.stderr:
         try:
             with selectors.DefaultSelector() as selector:
                 for stream, events in ((process.stdin, selectors.EVENT_WRITE),
@@ -660,20 +662,19 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
                 if buffer.strip() and not timed_out:
                     observation.read(buffer)
             if timed_out:
-                os.killpg(process.pid, signal.SIGKILL)
-            try:
-                exit_code = process.wait(timeout=max(0.01, deadline - time.monotonic()))
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                os.killpg(process.pid, signal.SIGKILL)
-                exit_code = process.wait()
+                raise subprocess.TimeoutExpired(command, request.deadline_seconds)
+            exit_code = process.wait(timeout=max(0.01, deadline - time.monotonic()))
         except BaseException as exc:
             # A leader that exited may still have helpers holding the pipes.
             # Don't reap it with poll() before cancelling its owned group.
-            if process.returncode is None:
-                os.killpg(process.pid, signal.SIGKILL)
-            exit_code = process.wait()
-            if isinstance(exc, KeyboardInterrupt):
+            try:
+                if process.returncode is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+            finally:
+                exit_code = process.wait(timeout=1)
+            if isinstance(exc, subprocess.TimeoutExpired):
+                timed_out = True
+            elif isinstance(exc, KeyboardInterrupt):
                 observation.cancelled = True
             elif isinstance(exc, Exception):
                 observation.failed, observation.response = True, ""
@@ -709,9 +710,9 @@ def run_job(request: Request, store: SessionStore) -> Result:
         _save_pointer(path, state)
         try:
             exit_code, observed, timed_out, diagnostic = _observe(command, request)
-        except (OSError, ValueError):
+        except (OSError, ValueError, subprocess.TimeoutExpired):
             # An unsuccessful group cancellation or wait leaves the durable
-            # running state and pointer authoritative even after Popen.__exit__.
+            # running state and pointer authoritative.
             issue = _problem("unresolved_worker", "Could not verify worker group termination.", state)
             return Result(job_id, summary=issue["reason"], cleanup="needs_attention", coordination=issue)
         state.update(exit_code=exit_code, child_sid=observed.sid, phase="finished",
@@ -730,14 +731,15 @@ def run_job(request: Request, store: SessionStore) -> Result:
             if warning:
                 result.summary = (warning + "\n" + result.summary)[:RESPONSE_LIMIT]
         except OSError:
-            _save_payload(payload_path, state)
-            try:
-                record_delegation(parent, job_id, "cleanup_pending", _data(state))
-            except (OSError, ValueError, StoreError):
-                pass  # The durable operational record is the retry authority, not a success claim.
+            # A projection refresh can fail after the cleaned event was fsynced.
+            # Once marked cleared, finished already records pending cleanup.
+            if not state["coordination_cleared"]:
+                try:
+                    record_delegation(parent, job_id, "cleanup_pending", _data(state))
+                except (OSError, ValueError, StoreError):
+                    pass  # The durable terminal payload remains the retry authority.
             result.cleanup = "pending"
         except (ValueError, StoreError) as exc:
-            _save_payload(payload_path, state)
             result.cleanup = "needs_attention"
             result.summary = (redact_text(str(exc)) + "\n" + result.summary)[:RESPONSE_LIMIT]
         return result
