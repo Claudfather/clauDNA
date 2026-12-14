@@ -2,7 +2,9 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    # ready_for_review: marking a draft ready starts the macOS jobs that
+    # a draft skipped.
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
   push:
     branches: [main]
 
@@ -33,6 +35,11 @@ jobs:
           FULL_VALIDATE: ${{ github.event_name == 'push' && '1' || '' }}
 
   package-macos:
+    # The org's macOS runners are a small shared pool, so draft PRs skip this job.
+    # Pushes to main always run it; the macos-on-draft label opts a draft in.
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.draft != true ||
+      contains(github.event.pull_request.labels.*.name, 'macos-on-draft')
     name: packaged lifecycle on macOS
     runs-on: macos-latest
     steps:
@@ -71,6 +78,11 @@ jobs:
         run: make test-runtime
 
   runtime-macos:
+    # The org's macOS runners are a small shared pool, so draft PRs skip this job.
+    # Pushes to main always run it; the macos-on-draft label opts a draft in.
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.draft != true ||
+      contains(github.event.pull_request.labels.*.name, 'macos-on-draft')
     # macOS 15 Intel has the supported x64 runner image and Bash 3.2. setup-python
     # supplies Python 3.9; the user runtime suite itself remains Makefile-owned.
     name: runtime on macOS (Python 3.9 and Bash 3.2)
@@ -89,6 +101,11 @@ jobs:
         run: make test-runtime
 
   hook-macos:
+    # The org's macOS runners are a small shared pool, so draft PRs skip this job.
+    # Pushes to main always run it; the macos-on-draft label opts a draft in.
+    if: >-
+      github.event_name != 'pull_request' || github.event.pull_request.draft != true ||
+      contains(github.event.pull_request.labels.*.name, 'macos-on-draft')
     # The permissions hook's own tests on stock macOS: they pin PATH to /usr/bin:/bin, so they run its
     # /bin/bash (3.2) and its userland. The job names its test files.
     name: permissions hook on macOS
