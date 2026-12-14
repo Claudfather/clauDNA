@@ -359,7 +359,7 @@ def _finalize(store: SessionStore, pointer_path: Path, payload_path: Path | None
         parent = _parent(store, state["parent_sid"], state["parent_provider"])
         if state.get("child_sid"):
             parent.link_child(state["child_sid"], relation="delegation", child_agent_cli=state["provider"],
-                              job_id=state["job_id"])
+                              job_id=state["job_id"], parent_agent_cli=state["parent_provider"])
         record_delegation(parent, state["job_id"], "finished", _data(state))
     if payload_path:
         state["coordination_cleared"] = True
@@ -448,6 +448,7 @@ def _recover_cleared_payloads(store: SessionStore, *, dry_run: bool,
                               active: dict | None = None, active_history: tuple | None = None) -> dict:
     """A missing pointer cannot rule out an orphan. Validate all jobs before writing."""
     pending, diagnostics = [], []
+    seen = set()
     for sid in store.session_ids():
         parent = store.session(sid)
         directory = parent.paths.delegation
@@ -462,10 +463,13 @@ def _recover_cleared_payloads(store: SessionStore, *, dry_run: bool,
         history = active_history if active and sid == active["parent_sid"] else None
         for path in paths:
             identity = {"parent_sid": sid, "job_id": path.stem}
+            if path.stem in seen:
+                return _problem("ownership_conflict", "Job has multiple owners.", identity)
+            seen.add(path.stem)
             if active and path.stem == active["job_id"]:
-                if "version" in active and sid == active["parent_sid"]:
-                    continue  # Already checked against the active pointer.
-                return _problem("ownership_conflict", "Active job has multiple owners.", identity)
+                if "version" not in active or sid != active["parent_sid"]:
+                    return _problem("ownership_conflict", "Active job has multiple owners.", identity)
+                continue  # Already checked against the active pointer.
             try:
                 state = _read_record(path)
                 if not _valid_payload(store, state) or any(state[k] != v for k, v in identity.items()):
@@ -535,6 +539,9 @@ def _reconcile_locked(store: SessionStore, pointer_path: Path, *, dry_run: bool 
                 raise DelegationError("invalid pointer")
         except (OSError, ValueError, KeyError, RecursionError):
             return _problem("invalid_pointer", "Check active pointer and matching durable payload.", pointer)
+    if payload_path and _operator_recovered(state):
+        return {**_problem("operator_cleanup_pending", "Operator recovery stopped before pointer removal.", state),
+                "action": "Preserve the pointer. Retry the original operator recovery with the identical receipt."}
     if not _terminal(state):
         return _problem("unresolved_worker", "Worker exit was not observed. Do not relaunch.", state)
     try:
@@ -556,16 +563,24 @@ def _reconcile_locked(store: SessionStore, pointer_path: Path, *, dry_run: bool 
             "action": "Run reconcile to finalize the terminal job and release its pointer."})
         return report
     try:
-        if missing_finish:
+        if state.get("coordination_cleared"):
+            # Never replay a link or a finish into a possibly restored log.
             if not _clear_pointer(pointer_path, pointer):
                 raise DelegationError("active delegation pointer changed during cleanup")
-            warning = "Released the terminal pointer without recreating history."
+            if "finished" in phases and "cleaned" not in phases:
+                record_delegation(store.session(state["parent_sid"]), state["job_id"], "cleaned",
+                                  _data(state, cleanup="complete"))
+            warning = "Released the terminal pointer without recreating history." if missing_finish else ""
         else:
             warning = _finalize(store, pointer_path, payload_path, state)
     except OSError:
         return _problem("cleanup_write", "Could not finish active cleanup.", state, pending=True)
     except (ValueError, KeyError, StoreError):
         return _problem("history_conflict", "Check active pointer and parent lifecycle.", state)
+    if report.get("diagnostics"):
+        # SessionStart forwards the active-cleanup report into the next briefing.
+        report["issues"] = len(report.pop("diagnostics"))
+        report["action"] = "See reconcile --dry-run"
     return {**report, "outcome": "cleaned", "job_id": state["job_id"], **({"warning": warning} if warning else {})}
 
 
@@ -653,7 +668,9 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
                 os.killpg(process.pid, signal.SIGKILL)
                 exit_code = process.wait()
         except BaseException as exc:
-            if process.poll() is None:
+            # A leader that exited may still have helpers holding the pipes.
+            # Don't reap it with poll() before cancelling its owned group.
+            if process.returncode is None:
                 os.killpg(process.pid, signal.SIGKILL)
             exit_code = process.wait()
             if isinstance(exc, KeyboardInterrupt):
@@ -690,7 +707,13 @@ def run_job(request: Request, store: SessionStore) -> Result:
         _save_payload(payload_path, state)
         record_delegation(parent, job_id, "started", _data(state))
         _save_pointer(path, state)
-        exit_code, observed, timed_out, diagnostic = _observe(command, request)
+        try:
+            exit_code, observed, timed_out, diagnostic = _observe(command, request)
+        except (OSError, ValueError):
+            # An unsuccessful group cancellation or wait leaves the durable
+            # running state and pointer authoritative even after Popen.__exit__.
+            issue = _problem("unresolved_worker", "Could not verify worker group termination.", state)
+            return Result(job_id, summary=issue["reason"], cleanup="needs_attention", coordination=issue)
         state.update(exit_code=exit_code, child_sid=observed.sid, phase="finished",
                      permission_denials=len(observed.permission_denials))
         state["outcome"] = ("cancelled" if observed.cancelled else "timeout" if timed_out else

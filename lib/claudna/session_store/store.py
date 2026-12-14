@@ -476,7 +476,7 @@ class SessionHandle:
                 return None
             return self._seal_open_locked(lifecycle)
 
-    def _append_once(self, kind: str, data: dict, key: tuple[str, ...]) -> dict:
+    def _append_once(self, kind: str, data: dict, key: tuple[str, ...], *, parent_agent_cli: str | None = None) -> dict:
         """Replay a delegation transition under the same lock as its durable append."""
         data = ev.cap_text(kind, data)
         ev.check_data(kind, data)
@@ -487,7 +487,10 @@ class SessionHandle:
             events = log.events
             if not captured_lifecycle(log):
                 raise StoreError("delegation requires intact captured parent history")
-            if kind == "delegation.updated" and session_facts(events).agent_cli == data["provider"]:
+            provider = session_facts(events).agent_cli
+            if parent_agent_cli is not None and provider != parent_agent_cli:
+                raise StoreError("delegation parent provider changed")
+            if kind == "delegation.updated" and provider == data["provider"]:
                 raise StoreError("parent and worker must have different providers")
             if kind == "delegation.updated" and data["phase"] == "cleaned":
                 # Recheck under the writer lock. A restore between inspection
@@ -515,8 +518,8 @@ class SessionHandle:
                     return event
             return self._append_locked(kind, data, seg=None)
 
-    def link_child(self, child_sid: str, *, relation: str = "continuation",
-                   child_agent_cli: str | None = None, job_id: str | None = None) -> dict:
+    def link_child(self, child_sid: str, *, relation: str = "continuation", child_agent_cli: str | None = None,
+                   job_id: str | None = None, parent_agent_cli: str | None = None) -> dict:
         if relation == "continuation":
             return self.append("session.child_linked", {"child_sid": child_sid})
         if relation != "delegation" or child_agent_cli not in ev.AGENT_CLIS or not job_id or not child_sid:
@@ -526,7 +529,7 @@ class SessionHandle:
         validate_sid(child_sid)
         return self._append_once("session.child_linked", {
             "child_sid": child_sid, "relation": relation, "child_agent_cli": child_agent_cli, "job_id": job_id,
-        }, ("job_id", "relation"))
+        }, ("job_id", "relation"), parent_agent_cli=parent_agent_cli)
 
     def set_private(self, private: bool, *, by: str = "user") -> dict:
         return self.append("session.privacy_set", {"private": private, "by": by})

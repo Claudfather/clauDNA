@@ -227,10 +227,10 @@ def test_terminal_history_failure_preserves_retry_without_rerun(store, job, monk
 
     worker(monkeypatch)
     original = SessionHandle._append_once
-    def fail_finished(handle, kind, data, key):
+    def fail_finished(handle, kind, data, key, **kwargs):
         if data.get("phase") == "finished":
             raise OSError("injected history failure")
-        return original(handle, kind, data, key)
+        return original(handle, kind, data, key, **kwargs)
     with monkeypatch.context() as patch:
         patch.setattr(SessionHandle, "_append_once", fail_finished)
         result = d.run_job(job[0], store)
@@ -376,6 +376,25 @@ def test_handled_observation_failure_reaps_and_cleans(store, job, monkeypatch, e
     assert result.outcome == outcome and result.cleanup == "complete"
     assert processes and all(p.poll() is not None for p in processes)
     assert d.reconcile(store)["outcome"] == "idle"
+
+
+def test_unverified_group_cancellation_retains_the_slot(store, job, monkeypatch):
+    worker(monkeypatch, "pass")
+
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    def deny(*_):
+        raise PermissionError
+
+    monkeypatch.setattr(d.selectors.DefaultSelector, "select", interrupt)
+    monkeypatch.setattr(d.os, "killpg", deny)
+    result = d.run_job(job[0], store)
+    assert result.outcome == "incomplete" and result.cleanup == "needs_attention"
+    assert result.coordination["job_id"] == result.job_id and result.coordination["category"] == "unresolved_worker"
+    assert d.run_job(job[0], store).outcome == "needs_attention"
+    assert (store.root / "delegation/active.json").exists()
+    assert readers.show(store, "parent")["delegations"][0]["phase"] == "started"
 
 
 @pytest.mark.parametrize("sig", ["SIGTERM", "SIGHUP"])
@@ -767,6 +786,59 @@ def test_clear_interrupted_before_unlink_then_parent_recaptured(store, monkeypat
     assert before == (parent.paths.lifecycle.read_bytes(), payload.read_bytes())
 
 
+def test_restore_between_inspection_and_unlink_never_recreates_finish(store, job, monkeypatch):
+    parent = store.session("parent")
+    before = parent.paths.lifecycle.read_bytes()
+    worker(monkeypatch)
+    result = d.run_job(job[0], store)
+    state = json.loads(parent.paths.delegation_record(result.job_id).read_text())
+    atomic_write_json(store.root / "delegation/active.json", d._pointer(state))
+    scan = d._recover_cleared_payloads
+
+    def restore(*args, **kwargs):
+        report = scan(*args, **kwargs)
+        parent.paths.lifecycle.write_bytes(before)
+        return report
+
+    monkeypatch.setattr(d, "_recover_cleared_payloads", restore)
+    assert d.reconcile(store)["outcome"] == "cleaned"
+    assert parent.paths.lifecycle.read_bytes() == before
+
+
+def test_changed_provider_cannot_receive_a_delegation_link(store, job, monkeypatch):
+    parent = store.session("parent")
+    before = parent.paths.lifecycle.read_bytes()
+    changed = before.replace(b'"claude"', b'"codex"')
+    assert changed != before
+    worker(monkeypatch)
+    link = d.SessionHandle.link_child
+
+    def restore(handle, *args, **kwargs):
+        parent.paths.lifecycle.write_bytes(changed)
+        return link(handle, *args, **kwargs)
+
+    monkeypatch.setattr(d.SessionHandle, "link_child", restore)
+    assert d.run_job(job[0], store).cleanup == "needs_attention"
+    assert parent.paths.lifecycle.read_bytes() == changed
+    assert (store.root / "delegation/active.json").exists()
+
+
+def test_duplicate_historical_ownership_blocks_before_cleanup(store, job, monkeypatch):
+    other = _codex_parent(store, monkeypatch)
+    for parent, provider, worker_cli in ((other, "codex", "claude"), (store.session("parent"), "claude", "codex")):
+        state = dict(version=1, parent_sid=parent.sid, parent_provider=provider, provider=worker_cli, job_id="same",
+                     cwd="/work", base="0" * 40, phase="finished", outcome="completed", child_sid="child",
+                     exit_code=0, coordination_cleared=True)
+        ensure_dir(parent.paths.delegation)
+        atomic_write_json(parent.paths.delegation_record("same"), state)
+        d.record_delegation(parent, "same", "finished", d._data(state))
+    assert d.codex_preflight(store)["reason"] == "ownership_conflict"
+    assert d.reconcile(store)["category"] == "ownership_conflict"
+    assert d.run_job(job[0], store).outcome == "needs_attention"
+    for sid in (other.sid, "parent"):
+        assert readers.show(store, sid)["delegations"][0]["cleanup"] == "pending"
+
+
 @pytest.mark.parametrize("damage", ["missing_opening", "denials"])
 def test_inspection_rejects_partial_or_mismatched_finish_before_any_replay(store, job, monkeypatch, damage):
     _codex_parent(store, monkeypatch)
@@ -820,6 +892,10 @@ def test_older_operator_termination_receipts_remain_incomplete(store, job, retai
     with pytest.raises(d.DelegationError):
         d.settle(store, parent.sid, "old", "accepted", "no native finish")
     assert before == (parent.paths.lifecycle.read_bytes(), payload.read_bytes())
+    active = ensure_dir(store.root / "delegation") / "active.json"
+    atomic_write_json(active, d._pointer(state))
+    assert d.reconcile(store)["category"] == "operator_cleanup_pending"
+    assert active.exists() and before == (parent.paths.lifecycle.read_bytes(), payload.read_bytes())
 
 
 @pytest.mark.parametrize("changes", [
