@@ -49,7 +49,9 @@ Resolve the actual loaded root per `../_shared/claudna-root.md`, verifying the h
 
 ### 2. Version
 
-Report the installed version. Only for a requested remote update check, if `gh` is available and a bounded read is permitted, run `gh release view --repo Claudfather/clauDNA --json tagName` with a three-second subprocess timeout. Compare versions semantically. Offline/timeout → INFO with installed version, not a claim of latest release. Updating remains a separate authorized action.
+Report the installed version. The [startup briefing](../../SETUP_GUIDE.md#36-sessionstart-briefing-on-by-default) checks for a stable release daily unless disabled. For a separate user-requested remote check, if `gh` is available and a bounded read is permitted, run `gh release view --repo github.com/Claudfather/clauDNA --json tagName` with a three-second subprocess timeout. Compare versions semantically. If offline or timed out, report only the installed version.
+
+Skip upgrade offers for known pins. Updating or changing a pin requires explicit approval. Follow the [host's update procedure](../../documentation/guides/PACKAGE_SUPPORT.md#install-update-pin-and-remove) and verify the loaded version. After a Codex refresh, have the user [review SessionStart in `/hooks` and verify Delegate in a fresh chat](../../documentation/guides/PACKAGE_SUPPORT.md#review-sessionstart-after-an-upgrade).
 
 ### 3. Hook declaration, trust and observation
 
