@@ -492,23 +492,21 @@ class SessionHandle:
                 raise StoreError("delegation parent provider changed")
             if kind == "delegation.updated" and provider == data["provider"]:
                 raise StoreError("parent and worker must have different providers")
-            if kind == "delegation.updated" and data["phase"] == "cleaned":
-                # Recheck under the writer lock. A restore between inspection
-                # and append must not give another lifecycle a cleanup event.
-                finishes = [e["data"] for e in events if e["kind"] == kind
-                            and e["data"]["job_id"] == data["job_id"] and e["data"]["phase"] == "finished"]
-                if finishes != [{**data, "phase": "finished", "cleanup": "pending"}]:
-                    raise StoreError("cleanup requires one matching observed finish")
             decision = kind == "delegation.updated" and data["phase"] in ("accepted", "rejected")
-            if decision:
+            if kind == "delegation.updated" and (decision or data["phase"] == "cleaned"):
+                # Recheck under the writer lock. A restore must not transfer
+                # cleanup or an assessment to a different observed worker.
                 job_events = [e for e in events if e["kind"] == kind
                               and e["data"]["job_id"] == data["job_id"]]
-                if not any(e["data"]["phase"] == "finished" for e in job_events):
-                    raise StoreError("job has no observed finish")
+                finishes = [e["data"] for e in job_events if e["data"]["phase"] == "finished"]
+                expected = {**data, "phase": "finished", "cleanup": "pending", "summary": ""}
+                if finishes != [expected]:
+                    raise StoreError("delegation requires one matching observed finish")
+            if decision:
                 for event in job_events:
                     prior = event["data"]
                     if prior["phase"] in ("accepted", "rejected"):
-                        if prior["phase"] != data["phase"] or prior["summary"] != data["summary"]:
+                        if prior != {**data, "cleanup": prior["cleanup"]}:
                             raise StoreError("conflicting delegation decision")
                         return event  # Cleanup is independent of a parent's decision.
             for event in events:

@@ -744,6 +744,80 @@ def test_missing_cleanup_is_replayed_and_launch_continues_in_same_call(store, jo
     assert d.reconcile(store) == {"outcome": "idle"}
 
 
+def test_read_only_historical_cleanup_does_not_block_another_parent(store, job, monkeypatch):
+    record = d.record_delegation
+
+    def read_only(parent, job_id, phase, data):
+        if parent.sid == "parent" and phase == "cleaned":
+            raise PermissionError("archived history")
+        return record(parent, job_id, phase, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(d, "record_delegation", read_only)
+        worker(patch)
+        old = d.run_job(job[0], store)
+        assert old.cleanup == "pending"
+        parent = _codex_parent(store, patch)
+        req = replace(job[0], parent_sid=parent.sid, parent_provider="codex", provider="claude")
+        worker(patch, final=[{"type": "result", "subtype": "success", "is_error": False,
+                              "session_id": "child", "permission_denials": []}])
+        for _ in range(2):
+            assert d.codex_preflight(store)["outcome"] == "ready"
+            result = d.run_job(req, store)
+            assert result.job_id and result.outcome == "completed" and result.cleanup == "complete"
+            issue, = d.reconcile(store)["diagnostics"]
+            assert (issue["category"], issue["parent_sid"], issue["job_id"]) == ("cleanup_write", "parent", old.job_id)
+    assert len(readers.show(store, parent.sid)["delegations"]) == 2
+    assert d.reconcile(store) == {"outcome": "recovered", "job_ids": [old.job_id]}
+    assert d.reconcile(store) == {"outcome": "idle"}
+
+
+@pytest.mark.parametrize("damage", ["duplicate", "replaced"])
+def test_settlement_rechecks_one_matching_finish_under_lock(store, job, monkeypatch, damage):
+    worker(monkeypatch)
+    result = d.run_job(job[0], store)
+    parent = store.session("parent")
+    record = d.record_delegation
+
+    def restore_before_append(handle, job_id, phase, data):
+        events = load_lifecycle(handle.paths).events
+        finish = next(e for e in events if e["data"].get("phase") == "finished")
+        if damage == "duplicate":
+            events.append(finish)
+        else:
+            finish["data"]["child_sid"] = "different"
+        handle.paths.lifecycle.write_text("".join(json.dumps(e) + "\n" for e in events))
+        return record(handle, job_id, phase, data)
+
+    monkeypatch.setattr(d, "record_delegation", restore_before_append)
+    with pytest.raises(d.StoreError, match="matching observed finish"):
+        d.settle(store, parent.sid, result.job_id, "accepted", "checked")
+    assert not any(e["data"].get("phase") == "accepted" for e in load_lifecycle(parent.paths).events)
+
+
+def test_historical_cleanup_write_error_cannot_hide_changed_evidence(store, job, monkeypatch):
+    worker(monkeypatch)
+    record = d.record_delegation
+
+    def interrupted_append(parent, job_id, phase, data):
+        if phase == "cleaned":
+            raise PermissionError
+        return record(parent, job_id, phase, data)
+
+    monkeypatch.setattr(d, "record_delegation", interrupted_append)
+    first = d.run_job(job[0], store)
+    assert first.cleanup == "pending"
+
+    def conflicting_append(parent, job_id, phase, data):
+        assert phase == "cleaned" and job_id == first.job_id
+        parent.append("delegation.updated", {**data, "job_id": job_id, "phase": phase, "child_sid": "different"})
+        raise OSError("failed after conflicting restore")
+
+    monkeypatch.setattr(d, "record_delegation", conflicting_append)
+    result = d.run_job(job[0], store)
+    assert not result.job_id and result.coordination["category"] == "history_conflict"
+
+
 def test_cleanup_rechecks_the_observed_finish_at_append(store, job, monkeypatch):
     worker(monkeypatch)
     record = d.record_delegation

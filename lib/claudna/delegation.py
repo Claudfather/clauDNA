@@ -505,7 +505,17 @@ def _recover_cleared_payloads(store: SessionStore, *, dry_run: bool,
         try:
             record_delegation(parent, state["job_id"], "cleaned", _data(state, cleanup="complete"))
         except OSError:
-            return _problem("cleanup_write", "Could not record cleanup.", state, pending=True)
+            # The slot was already released. A read-only archive need not
+            # block another launch, but a damaged or changed log still must.
+            try:
+                phases = _phases(state, _history(parent))
+            except (OSError, ValueError, StoreError):
+                return _problem("history_conflict", "Cannot verify history after cleanup.", state)
+            if "cleaned" not in phases:
+                diagnostics.append({"parent_sid": parent.sid, "job_id": state["job_id"],
+                                    "category": "cleanup_write",
+                                    "action": "Check history write access and retry reconcile."})
+                continue
         except (ValueError, StoreError):
             return _problem("history_conflict", "Parent lifecycle changed during cleanup.", state)
         recovered.append(state["job_id"])

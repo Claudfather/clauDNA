@@ -55,7 +55,7 @@ python3 -B -S "<claudna-root>/scripts/delegate.py" reconcile
 
 The first command inspects without writing. The second retries deterministic cleanup under the shared lock. SessionStart retries when an active pointer exists. Codex preflight checks identity, coordination and CLI availability. It reserves no slot. Launch checks coordination again under the lock and validates the actual workspace and request. Authentication and model access are established by the native call.
 
-* **Terminal pointer or missing cleanup.** Reconciliation finishes a matching terminal pointer. After removal, only a matching recorded finish authorizes a missing `cleaned` event. The next launch can proceed in the same call.
+* **Terminal pointer or missing cleanup.** Reconciliation finishes a matching terminal pointer. After removal, only a matching recorded finish authorizes a missing `cleaned` event. If the verified history is read-only, `cleanup_write` reports the pending append. Unrelated work can proceed. Retry reconcile when write access returns.
 * **Missing finish.** A cleared terminal payload stays under `sessions/<parent>/delegation/<job>.json`. A later capture or restore can lack the job entirely. The diagnostic preserves the gap. No child, finish or decision is added. A previous operator recovery records termination only and leaves the native result incomplete.
 * **Busy or unresolved.** Wait for the current owner. For unverified exit, inconsistent ownership, damaged records or conflicting history, preserve the workspace, pointer, payload and lock. Check the reported parent and job against the original worker and store receipts. Escalate unresolved termination to the operator. Removing the pointer alone cannot resolve an unknown worker.
 
