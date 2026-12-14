@@ -19,7 +19,7 @@ from claudna.session_store.events import AGENT_CLIS
 from claudna.session_store.fsio import atomic_write_json, ensure_dir, exclusive_lock, read_json
 from claudna.session_store.paths import CHILD_ENV, InvalidSessionId, validate_sid
 from claudna.session_store.project import load_lifecycle, session_facts
-from claudna.session_store.store import SessionHandle, SessionStore, StoreError, record_delegation
+from claudna.session_store.store import SessionHandle, SessionStore, StoreError, captured_lifecycle, record_delegation
 
 RECORD_LIMIT, RESPONSE_LIMIT, TAIL_LIMIT = 1048576, 65536, 16384
 PAYLOAD_LIMIT = 32768
@@ -145,8 +145,18 @@ def _git(cwd: str, *args: str) -> str:
     return result.stdout.strip()
 
 
+def _check_lifecycle_file(parent: SessionHandle) -> None:
+    try:
+        info = parent.paths.lifecycle.lstat()
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(info.st_mode):
+        raise DelegationError("unsafe parent lifecycle file")
+
+
 def _parent(store: SessionStore, sid: str, provider: str):
     parent = store.session(sid)
+    _check_lifecycle_file(parent)
     capture_state = parent.capture_state()
     if capture_state != "captured":
         raise ParentUnavailable("parent session is not recorded", "parent_not_captured", capture_state)
@@ -277,10 +287,16 @@ def _terminal(state: dict) -> bool:
 def _operator_recovered(state: dict) -> bool:
     """The old exact-job operator receipt (9620b3d) is never a native finish."""
     evidence = state.get("recovery_evidence")
-    return (state["phase"] == "recovered" and state["outcome"] == "incomplete"
-            and state["coordination_cleared"] and state["child_sid"] is None and state["exit_code"] is None
-            and isinstance(evidence, str) and bool(evidence.strip()) and len(OPERATOR_PREFIX + evidence) <= 1000
-            and redact_text(evidence) == evidence)
+    error = state.get("observation_error", "")
+    if not (state["phase"] == "recovered" and state["coordination_cleared"]
+            and isinstance(evidence, str) and evidence.strip() and len(OPERATOR_PREFIX + evidence) <= 1000
+            and redact_text(evidence) == evidence and isinstance(error, str) and len(error) <= 1000
+            and redact_text(error) == error):
+        return False
+    if state["exit_code"] is None:
+        return state["outcome"] == "incomplete" and state["child_sid"] is None
+    # The old launcher could reap the child yet fail to cancel its process group.
+    return bool(error) and state["outcome"] in ("failed", "timeout", "cancelled", "protocol_error")
 
 
 def _valid_payload(store: SessionStore, state: dict) -> bool:
@@ -288,7 +304,10 @@ def _valid_payload(store: SessionStore, state: dict) -> bool:
         return False
     required = {"version", "job_id", "parent_sid", "parent_provider", "provider", "cwd", "base",
                 "phase", "outcome", "child_sid", "exit_code", "coordination_cleared"}
-    if not required <= state.keys() <= required | {"permission_denials", "recovery_evidence"}:
+    allowed = required | {"permission_denials"}
+    if state.get("phase") == "recovered":
+        allowed.update(("recovery_evidence", "observation_error"))
+    if not required <= state.keys() <= allowed:
         return False
     if (type(state["version"]) is not int or state["version"] != 1
             or not isinstance(state["job_id"], str) or not isinstance(state["parent_sid"], str)
@@ -314,88 +333,45 @@ def _valid_payload(store: SessionStore, state: dict) -> bool:
     return True
 
 
-def _valid_legacy_record(state: dict) -> bool:
-    """Validate the exact full-record schema written before v1 pointers."""
-    if not isinstance(state, dict):
+def _valid_legacy_record(store: SessionStore, state: dict) -> bool:
+    """The pre-pointer format stored the whole job in active.json."""
+    if state.keys() & {"version", "coordination_cleared", "recovery_evidence", "observation_error"}:
         return False
-    required = {"job_id", "parent_sid", "parent_provider", "provider", "cwd", "base", "phase",
-                "outcome", "child_sid", "exit_code"}
-    if set(state) not in (required, required | {"permission_denials"}):
-        return False
-    if (not isinstance(state["job_id"], str) or len(state["job_id"]) > 64
-            or not isinstance(state["parent_sid"], str)
-            or not isinstance(state["parent_provider"], str) or state["parent_provider"] not in AGENT_CLIS
-            or not isinstance(state["provider"], str) or state["provider"] not in AGENT_CLIS
-            or state["parent_provider"] == state["provider"]
-            or not isinstance(state["cwd"], str) or len(state["cwd"]) > 4096
-            or not isinstance(state["base"], str) or len(state["base"]) != 40
-            or any(char not in "0123456789abcdef" for char in state["base"])
-            or not isinstance(state["phase"], str) or not isinstance(state["outcome"], str)
-            or (state["child_sid"] is not None and not isinstance(state["child_sid"], str))
-            or (state["exit_code"] is not None and type(state["exit_code"]) is not int)
-            or ("permission_denials" in state and
-                (type(state["permission_denials"]) is not int or state["permission_denials"] < 0))):
+    if not _valid_payload(store, {**state, "version": 1, "coordination_cleared": False}):
         return False
     try:
         uuid.UUID(state["job_id"])
-        validate_sid(state["parent_sid"])
-        if state["child_sid"] is not None:
-            validate_sid(state["child_sid"])
-    except (ValueError, TypeError, AttributeError):
+    except ValueError:
         return False
-    return True
+    return len(state["job_id"]) <= 64 and len(state["base"]) == 40 and len(state["cwd"]) <= 4096
 
 
-def _finalize(store: SessionStore, pointer_path: Path, payload_path: Path, state: dict) -> str:
+def _finalize(store: SessionStore, pointer_path: Path, payload_path: Path | None, state: dict) -> str:
+    """Release only a matching terminal job. Legacy jobs have no separate retry payload."""
     if not _terminal(state):
         raise DelegationError("worker exit was not observed; do not clean or relaunch")
-    parent_handle = store.session(state["parent_sid"])
-    parent_state = parent_handle.capture_state()
-    if parent_state == "absent" or parent_state == "artifact-only":
+    expected = _pointer(state) if payload_path else state
+    if read_json(pointer_path) != expected:
+        raise DelegationError("active delegation pointer changed before cleanup")
+    parent = store.session(state["parent_sid"])
+    captured = parent.capture_state() not in ("absent", "artifact-only")
+    if captured:
+        parent = _parent(store, state["parent_sid"], state["parent_provider"])
+        if state.get("child_sid"):
+            parent.link_child(state["child_sid"], relation="delegation", child_agent_cli=state["provider"],
+                              job_id=state["job_id"])
+        record_delegation(parent, state["job_id"], "finished", _data(state))
+    if payload_path:
         state["coordination_cleared"] = True
         _save_payload(payload_path, state)
-        if not _clear_pointer(pointer_path, _pointer(state)):
-            raise DelegationError("active delegation pointer changed during cleanup")
-        return "Parent history is absent; removed known-terminal bookkeeping without recreating it."
-    if parent_state != "captured":
-        raise DelegationError("parent lifecycle is incomplete or corrupt; preserve delegation evidence")
-    parent = _parent(store, state["parent_sid"], state["parent_provider"])
-    if state.get("child_sid"):
-        parent.link_child(state["child_sid"], relation="delegation", child_agent_cli=state["provider"],
-                          job_id=state["job_id"])
-    record_delegation(parent, state["job_id"], "finished", _data(state))
-    state["coordination_cleared"] = True
-    _save_payload(payload_path, state)
-    if not _clear_pointer(pointer_path, _pointer(state)):
+    elif captured:
+        # The legacy active record must survive until both events are durable.
+        record_delegation(parent, state["job_id"], "cleaned", _data(state, cleanup="complete"))
+    if not _clear_pointer(pointer_path, expected):
         raise DelegationError("active delegation pointer changed during cleanup")
-    record_delegation(parent, state["job_id"], "cleaned", _data(state, cleanup="complete"))
-    return ""
-
-
-def _finalize_legacy(store: SessionStore, active_path: Path, state: dict) -> str:
-    """Clear only an observed terminal record, retaining it until history is durable."""
-    if read_json(active_path) != state:
-        raise DelegationError("legacy active record changed before cleanup")
-    parent_handle = store.session(state["parent_sid"])
-    parent_state = parent_handle.capture_state()
-    if parent_state in ("absent", "artifact-only"):
-        if not _clear_pointer(active_path, state):
-            raise DelegationError("legacy active record changed during cleanup")
-        return "Parent history is absent; removed known-terminal bookkeeping without recreating it."
-    if parent_state != "captured":
-        raise DelegationError("parent lifecycle is incomplete or corrupt; preserve delegation evidence")
-    parent = _parent(store, state["parent_sid"], state["parent_provider"])
-    if state.get("child_sid"):
-        parent.link_child(state["child_sid"], relation="delegation", child_agent_cli=state["provider"],
-                          job_id=state["job_id"])
-    record_delegation(parent, state["job_id"], "finished", _data(state))
-    # The legacy record remains the retry authority until both lifecycle events
-    # are durable. A failed unlink is safe: the exact terminal state is retried
-    # idempotently under the same global slot lock.
-    record_delegation(parent, state["job_id"], "cleaned", _data(state, cleanup="complete"))
-    if not _clear_pointer(active_path, state):
-        raise DelegationError("legacy active record changed during cleanup")
-    return ""
+    if captured and payload_path:
+        record_delegation(parent, state["job_id"], "cleaned", _data(state, cleanup="complete"))
+    return "" if captured else "Parent history is absent. Released the terminal job without recreating history."
 
 
 def _problem(category: str, reason: str, state: dict | None = None, *, pending: bool = False) -> dict:
@@ -423,20 +399,18 @@ def _read_record(path: Path) -> dict:
 
 def _history(parent: SessionHandle) -> tuple[str | None, dict]:
     """Index each parent's log once, even for many jobs or a partially restored store."""
-    if parent.paths.lifecycle.is_symlink():
-        raise DelegationError("unsafe lifecycle")
+    _check_lifecycle_file(parent)
     log = load_lifecycle(parent.paths)
-    if not log.events and parent.capture_state() in ("absent", "artifact-only"):
-        return None, {}
-    facts = session_facts(log.events)
-    if log.projected_from["skipped"] or facts.status == "unknown":
+    if not captured_lifecycle(log):
+        if not log.events and parent.capture_state() in ("absent", "artifact-only"):
+            return None, {}
         raise DelegationError("invalid lifecycle")
     jobs = {}
     for event in log.events:
         data = event["data"]
         if event["kind"] in ("delegation.updated", "session.child_linked") and "job_id" in data:
             jobs.setdefault(data["job_id"], []).append(data)
-    return facts.agent_cli, jobs
+    return session_facts(log.events).agent_cli, jobs
 
 
 def _phases(state: dict, history: tuple) -> set:
@@ -445,7 +419,7 @@ def _phases(state: dict, history: tuple) -> set:
     if provider is not None and provider != state["parent_provider"]:
         raise DelegationError("parent provider mismatch")
     phases = set()
-    recovered = _operator_recovered(state)
+    recovered = state["phase"] == "recovered"
     for data in jobs.get(state["job_id"], ()):
         phase = data.get("phase", "link")
         if phase in phases or (phase in ("accepted", "rejected") and phases & {"accepted", "rejected"}):
@@ -455,22 +429,24 @@ def _phases(state: dict, history: tuple) -> set:
             expected = {"relation": "delegation", "child_sid": state["child_sid"],
                         "child_agent_cli": state["provider"]}
         elif phase == "started":
-            expected = _data({"provider": state["provider"], "outcome": "incomplete"})
+            expected = {**_data({"provider": state["provider"], "outcome": "incomplete"}), "phase": phase}
         else:
             if recovered and phase in ("finished", "accepted"):
                 raise DelegationError("operator recovery cannot imply native completion")
             expected = _data(state, cleanup="complete" if phase == "cleaned" else "pending",
                              summary=OPERATOR_PREFIX + state["recovery_evidence"] if recovered else "")
+            expected["phase"] = phase
             if phase in ("accepted", "rejected"):
                 # A decision has independent evidence and may predate cleanup.
-                del expected["summary"], expected["cleanup"]
-        if any(data.get(key) != value for key, value in expected.items()):
+                expected.update(summary=data["summary"], cleanup=data["cleanup"])
+        if data != {**expected, "job_id": state["job_id"]}:
             raise DelegationError("contradictory transition")
     return phases
 
 
-def _recover_cleared_payloads(store: SessionStore, active: dict | None, *, dry_run: bool) -> dict:
-    """No pointer alone cannot rule out an orphan. Validate all jobs before writing."""
+def _recover_cleared_payloads(store: SessionStore, *, dry_run: bool,
+                              active: dict | None = None, active_history: tuple | None = None) -> dict:
+    """A missing pointer cannot rule out an orphan. Validate all jobs before writing."""
     pending, diagnostics = [], []
     for sid in store.session_ids():
         parent = store.session(sid)
@@ -483,7 +459,7 @@ def _recover_cleared_payloads(store: SessionStore, active: dict | None, *, dry_r
             continue
         except (OSError, DelegationError):
             return _problem("unsafe_directory", "Cannot inspect session delegation records.", {"parent_sid": sid})
-        history = None
+        history = active_history if active and sid == active["parent_sid"] else None
         for path in paths:
             identity = {"parent_sid": sid, "job_id": path.stem}
             if active and path.stem == active["job_id"]:
@@ -504,29 +480,31 @@ def _recover_cleared_payloads(store: SessionStore, active: dict | None, *, dry_r
                 phases = _phases(state, history)
             except (OSError, ValueError, StoreError):
                 return _problem("history_conflict", "Check parent lifecycle, provider and job evidence.", identity)
-            if _operator_recovered(state):
-                diagnostics.append({**identity, "category": "operator_recovered",
-                                    "action": "Retain operator termination evidence. No native finish inferred."})
+            if state["phase"] == "recovered":
+                interrupted = "cleanup_pending" in phases and "cleaned" not in phases
+                diagnostics.append({**identity,
+                                    "category": "operator_cleanup_pending" if interrupted else "operator_recovered",
+                                    "action": "Retain the original operator receipt. No native finish inferred."})
             elif "finished" not in phases:
                 # A retired or restored log may have *none* of this job. Do not
                 # manufacture an observed finish, a parent decision or a child link.
                 diagnostics.append({**identity, "category": "missing_finished",
                                     "action": "Keep the terminal payload. No lifecycle replay without a finish."})
             elif "cleaned" not in phases:
-                pending.append((parent, state))
                 if dry_run:
                     diagnostics.append({**identity, "category": "missing_cleaned",
                                         "action": "Run reconcile to append the matching cleanup."})
+                else:
+                    pending.append((parent, state))
     recovered = []
-    if not dry_run:
-        for parent, state in pending:
-            try:
-                record_delegation(parent, state["job_id"], "cleaned", _data(state, cleanup="complete"))
-            except OSError:
-                return _problem("cleanup_write", "Could not record cleanup.", state, pending=True)
-            except (ValueError, StoreError):
-                return _problem("history_conflict", "Parent lifecycle changed during cleanup.", state)
-            recovered.append(state["job_id"])
+    for parent, state in pending:
+        try:
+            record_delegation(parent, state["job_id"], "cleaned", _data(state, cleanup="complete"))
+        except OSError:
+            return _problem("cleanup_write", "Could not record cleanup.", state, pending=True)
+        except (ValueError, StoreError):
+            return _problem("history_conflict", "Parent lifecycle changed during cleanup.", state)
+        recovered.append(state["job_id"])
     result = {"outcome": "recovered", "job_ids": recovered} if recovered else {"outcome": "idle"}
     if diagnostics:
         result["diagnostics"] = diagnostics
@@ -537,12 +515,12 @@ def _reconcile_locked(store: SessionStore, pointer_path: Path, *, dry_run: bool 
     try:
         pointer = _read_record(pointer_path)
     except FileNotFoundError:
-        return _recover_cleared_payloads(store, None, dry_run=dry_run)
+        return _recover_cleared_payloads(store, dry_run=dry_run)
     except (OSError, ValueError, RecursionError):
         return _problem("invalid_pointer", "Cannot read the active delegation pointer safely.")
-    legacy = "version" not in pointer
-    if legacy:
-        if not _valid_legacy_record(pointer):
+    payload_path = None
+    if "version" not in pointer:
+        if not _valid_legacy_record(store, pointer):
             return _problem("invalid_pointer", "Invalid legacy delegation record.", pointer)
         state = pointer
     else:
@@ -560,20 +538,28 @@ def _reconcile_locked(store: SessionStore, pointer_path: Path, *, dry_run: bool 
     if not _terminal(state):
         return _problem("unresolved_worker", "Worker exit was not observed. Do not relaunch.", state)
     try:
-        _phases(state, _history(store.session(state["parent_sid"])))
+        history = _history(store.session(state["parent_sid"]))
+        phases = _phases(state, history)
     except (OSError, ValueError, StoreError):
         return _problem("history_conflict", "Check parent lifecycle, provider and job evidence.", state)
-    report = _recover_cleared_payloads(store, state, dry_run=dry_run)
+    report = _recover_cleared_payloads(store, active=state, active_history=history, dry_run=dry_run)
     if report["outcome"] not in LAUNCHABLE:
         return report
+    missing_finish = state.get("coordination_cleared") and "finished" not in phases
+    if missing_finish:
+        report.setdefault("diagnostics", []).append({
+            "category": "missing_finished", "job_id": state["job_id"], "parent_sid": state["parent_sid"],
+            "action": "Release only the matching pointer. Preserve the gap in history."})
     if dry_run:
         report.setdefault("diagnostics", []).append({
             "category": "terminal_pointer", "job_id": state["job_id"], "parent_sid": state["parent_sid"],
             "action": "Run reconcile to finalize the terminal job and release its pointer."})
         return report
     try:
-        if legacy:
-            warning = _finalize_legacy(store, pointer_path, state)
+        if missing_finish:
+            if not _clear_pointer(pointer_path, pointer):
+                raise DelegationError("active delegation pointer changed during cleanup")
+            warning = "Released the terminal pointer without recreating history."
         else:
             warning = _finalize(store, pointer_path, payload_path, state)
     except OSError:

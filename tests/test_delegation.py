@@ -739,6 +739,88 @@ def test_inspection_reads_each_captured_parent_once(store, job, monkeypatch):
     assert d.reconcile(store, dry_run=True) == {"outcome": "idle"}
     assert loads == ["parent"]
 
+    # A surviving pointer must not require a second index for the same parent.
+    path = next(store.session("parent").paths.delegation.glob("*.json"))
+    atomic_write_json(store.root / "delegation/active.json", d._pointer(json.loads(path.read_text())))
+    loads.clear()
+    assert d.reconcile(store, dry_run=True)["diagnostics"][0]["category"] == "terminal_pointer"
+    assert loads == ["parent"]
+
+
+def test_clear_interrupted_before_unlink_then_parent_recaptured(store, monkeypatch):
+    state = dict(version=1, parent_sid="old", parent_provider="claude", provider="codex", job_id="past",
+                 cwd="/work", base="0" * 40, phase="finished", outcome="completed", child_sid="native",
+                 exit_code=0, coordination_cleared=False)
+    active, payload = _write_active_payload(store, state)
+    with monkeypatch.context() as patch:
+        patch.setattr(d, "_clear_pointer", lambda *_: False)
+        assert d.reconcile(store)["outcome"] == "needs_attention"
+    assert json.loads(payload.read_text())["coordination_cleared"] and active.exists()
+    parent = store.session("old")
+    parent.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None)
+    before = parent.paths.lifecycle.read_bytes(), payload.read_bytes()
+    assert d.reconcile(store, dry_run=True)["diagnostics"][0]["category"] == "missing_finished"
+    assert active.exists()
+    assert d.reconcile(store)["outcome"] == "cleaned"
+    assert not active.exists()
+    assert d.reconcile(store)["outcome"] == "idle"
+    assert before == (parent.paths.lifecycle.read_bytes(), payload.read_bytes())
+
+
+@pytest.mark.parametrize("damage", ["missing_opening", "denials"])
+def test_inspection_rejects_partial_or_mismatched_finish_before_any_replay(store, job, monkeypatch, damage):
+    _codex_parent(store, monkeypatch)
+    parent = store.session("parent")
+    ensure_dir(parent.paths.delegation)
+    for job_id in ("a", "b"):
+        state = dict(version=1, parent_sid=parent.sid, parent_provider="claude", provider="codex", job_id=job_id,
+                     cwd="/work", base="0" * 40, phase="finished", outcome="completed", child_sid="child",
+                     exit_code=0, coordination_cleared=True)
+        atomic_write_json(parent.paths.delegation_record(job_id), state)
+        data = d._data(state)
+        if job_id == "b" and damage == "denials":
+            data["permission_denials"] = 1
+        d.record_delegation(parent, job_id, "finished", data)
+    parent.close_session("other")
+    if damage == "missing_opening":
+        parent.paths.lifecycle.write_bytes(parent.paths.lifecycle.read_bytes().split(b"\n", 1)[1])
+    before = parent.paths.lifecycle.read_bytes()
+    assert d.codex_preflight(store)["reason"] == "history_conflict"
+    assert d.reconcile(store)["category"] == "history_conflict"
+    with pytest.raises(d.StoreError):
+        d.record_delegation(parent, "b", "cleaned", d._data(state, cleanup="complete"))
+    assert parent.paths.lifecycle.read_bytes() == before
+
+
+@pytest.mark.parametrize("retained", ["absent", "pending", "complete"])
+@pytest.mark.parametrize("observation", [
+    dict(outcome="incomplete", exit_code=None, child_sid=None, observation_error="wait failed"),
+    dict(outcome="cancelled", exit_code=17, child_sid="child", observation_error="cancel denied", permission_denials=0),
+])
+def test_older_operator_termination_receipts_remain_incomplete(store, job, retained, observation):
+    parent = store.session("parent")
+    state = dict(version=1, parent_sid=parent.sid, parent_provider="claude", provider="codex", job_id="old",
+                 cwd="/work", base="0" * 40, phase="recovered", recovery_evidence="private termination receipt",
+                 coordination_cleared=True, **observation)
+    ensure_dir(parent.paths.delegation)
+    payload = parent.paths.delegation_record("old")
+    atomic_write_json(payload, state)
+    for phase in {"pending": ["cleanup_pending"], "complete": ["cleanup_pending", "cleaned"], "absent": []}[retained]:
+        data = d._data(state, cleanup="complete" if phase == "cleaned" else "pending",
+                       summary="Operator-verified termination: private termination receipt")
+        parent.append("delegation.updated", {**data, "job_id": "old", "phase": phase})
+    before = parent.paths.lifecycle.read_bytes(), payload.read_bytes()
+    for dry_run in (True, False):
+        report = d.reconcile(store, dry_run=dry_run)
+        assert report["outcome"] == "idle"
+        category = "operator_cleanup_pending" if retained == "pending" else "operator_recovered"
+        assert report["diagnostics"][0]["category"] == category
+        assert "private termination receipt" not in json.dumps(report)
+        assert observation["observation_error"] not in json.dumps(report)
+    with pytest.raises(d.DelegationError):
+        d.settle(store, parent.sid, "old", "accepted", "no native finish")
+    assert before == (parent.paths.lifecycle.read_bytes(), payload.read_bytes())
+
 
 @pytest.mark.parametrize("changes", [
     {"outcome": "completed", "exit_code": 1}, {"outcome": "completed", "exit_code": None},

@@ -28,6 +28,7 @@ from .fsio import (DIR_MODE, append_jsonl, append_jsonl_many, atomic_write_json,
                    file_size, read_json)
 from .paths import SessionPaths, session_ids, session_paths, state_root, validate_root
 from .project import (
+    Log,
     SESSION_SCHEMA,
     RebuildReport,
     by_segment,
@@ -56,6 +57,10 @@ class DamagedConsumers(StoreError, ValueError):
     """The stored watermarks cannot be trusted. Readers and writers must stop."""
 
 
+def captured_lifecycle(log: Log) -> bool:
+    return log.projected_from["skipped"] == 0 and any(e["kind"] == "session.opened" for e in log.events)
+
+
 def capture_state(paths: SessionPaths) -> str:
     """Classify capture evidence without changing the physical ``exists`` predicate.
 
@@ -67,8 +72,7 @@ def capture_state(paths: SessionPaths) -> str:
     if not paths.dir.is_dir():
         return "absent"
     lifecycle = load_lifecycle(paths)
-    opened = any(event["kind"] == "session.opened" for event in lifecycle.events)
-    if opened and lifecycle.projected_from["skipped"] == 0:
+    if captured_lifecycle(lifecycle):
         return "captured"
     malformed = lifecycle.projected_from["skipped"] > 0
     remnants = paths.lifecycle.exists()
@@ -481,8 +485,10 @@ class SessionHandle:
         with self._locked():
             log = load_lifecycle(self.paths)
             events = log.events
-            if log.projected_from["skipped"] or session_facts(events).status == "unknown":
+            if not captured_lifecycle(log):
                 raise StoreError("delegation requires intact captured parent history")
+            if kind == "delegation.updated" and session_facts(events).agent_cli == data["provider"]:
+                raise StoreError("parent and worker must have different providers")
             if kind == "delegation.updated" and data["phase"] == "cleaned":
                 # Recheck under the writer lock. A restore between inspection
                 # and append must not give another lifecycle a cleanup event.

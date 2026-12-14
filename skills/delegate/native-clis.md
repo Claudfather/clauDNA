@@ -46,7 +46,7 @@ The CLI handles Ctrl-C, SIGTERM and SIGHUP by cancelling and reaping its worker 
 
 ## Inspect and recover
 
-Run the bundled helper against the existing store. Neither command calls a worker.
+Resolve `<claudna-root>` using `../_shared/claudna-root.md`. Run the bundled helper against the existing store. Neither command calls a worker.
 
 ```bash
 python3 -B -S "<claudna-root>/scripts/delegate.py" reconcile --dry-run
