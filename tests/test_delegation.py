@@ -576,6 +576,215 @@ def test_terminal_payload_with_missing_parent_clears_only_pointer(store):
     assert not active.exists() and payload.exists()
     assert json.loads(payload.read_text())["coordination_cleared"] is True
 
+    # A later SessionStart for that same ID cannot recreate the retired history.
+    parent = store.session("retired-parent")
+    parent.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None, agent_cli="claude")
+    before = parent.paths.lifecycle.read_bytes(), payload.read_bytes()
+    for dry_run in (True, False, False):
+        report = d.reconcile(store, dry_run=dry_run)
+        assert report["outcome"] == "idle"
+        issue, = report["diagnostics"]
+        assert (issue["category"], issue["parent_sid"], issue["job_id"]) == (
+            "missing_finished", parent.sid, state["job_id"])
+    assert before == (parent.paths.lifecycle.read_bytes(), payload.read_bytes())
+    with pytest.raises(d.DelegationError, match="no observed finish"):
+        d.settle(store, parent.sid, state["job_id"], "accepted", "cannot infer this")
+
+
+def _codex_parent(store, monkeypatch):
+    parent = store.session("other")
+    parent.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None, agent_cli="codex")
+    monkeypatch.setenv("CODEX_THREAD_ID", parent.sid)
+    monkeypatch.delenv("CODEX_SESSION_ID", raising=False)
+    monkeypatch.setattr(d.shutil, "which", lambda name: "/native/" + name)
+    return parent
+
+
+def test_busy_preflight_and_cleanup_cannot_race_a_launch(store, job, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    _codex_parent(store, monkeypatch)
+    entered, release = Event(), Event()
+    worker(monkeypatch)
+    observe = d._observe
+
+    def paused(*args):
+        entered.set()
+        assert release.wait(10)
+        return observe(*args)
+
+    monkeypatch.setattr(d, "_observe", paused)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        launch = pool.submit(d.run_job, job[0], store)
+        try:
+            assert entered.wait(10)
+            assert d.codex_preflight(store)["reason"] == "busy"
+            assert d.run_job(job[0], store).outcome == "busy"
+            assert d.reconcile(store)["outcome"] == d.reconcile(store, dry_run=True)["outcome"] == "busy"
+        finally:
+            release.set()
+        assert launch.result().cleanup == "complete"
+    assert d.codex_preflight(store)["outcome"] == "ready"
+    assert len(readers.show(store, "parent")["delegations"]) == 1
+
+
+@pytest.mark.parametrize("stage", [
+    "running", "started", "pointer", "observed", "terminal", "link", "finished", "cleared", "unlink", "cleaned",
+])
+def test_interrupted_persistence_never_duplicates_work(stage, store, job, monkeypatch):
+    """Crash immediately after each durable step, including exit before its durable save."""
+    class Crash(BaseException):
+        pass
+
+    calls = []
+    worker(monkeypatch)
+    parent = store.session("parent")
+    _codex_parent(store, monkeypatch)
+    with monkeypatch.context() as patch:
+        def interrupt(owner, name, boundary):
+            original = getattr(owner, name)
+
+            def wrapper(*args, **kwargs):
+                value = original(*args, **kwargs)
+                if name == "_observe":
+                    calls.append("launch")
+                if boundary(*args, **kwargs) == stage:
+                    raise Crash
+                return value
+
+            patch.setattr(owner, name, wrapper)
+
+        interrupt(d, "_save_payload", lambda _, s: "cleared" if s["coordination_cleared"] else
+                  "terminal" if s["phase"] == "finished" else "running")
+        interrupt(d, "record_delegation", lambda _, job, phase, data: phase)
+        interrupt(d, "_save_pointer", lambda *_: "pointer")
+        interrupt(d, "_observe", lambda *_: "observed")
+        interrupt(d.SessionHandle, "link_child", lambda *_, **kw: "link")
+        interrupt(d, "_clear_pointer", lambda *_: "unlink")
+        with pytest.raises(Crash):
+            d.run_job(job[0], store)
+    assert len(calls) == int(stage not in ("running", "started", "pointer"))
+    monkeypatch.setattr(d, "_observe", lambda *_: pytest.fail("no replay of an interrupted job"))
+    files = [p for p in store.root.rglob("*") if p.is_file()]
+    before = {p: p.read_bytes() for p in files}
+    check = d.codex_preflight(store)
+    audit = d.reconcile(store, dry_run=True)
+    assert before == {p: p.read_bytes() for p in store.root.rglob("*") if p.is_file()}
+    if stage in ("running", "started", "pointer", "observed"):
+        assert check["outcome"] == "blocked" and check["reason"] == "unresolved_worker"
+        result = d.run_job(job[0], store)
+        assert not result.job_id and result.coordination == audit == d.reconcile(store)
+        assert audit["parent_sid"] == parent.sid and audit["job_id"] and audit["action"]
+        assert before == {p: p.read_bytes() for p in files}
+        return
+    assert check["outcome"] == "ready"
+    if stage != "cleaned":
+        issue, = audit["diagnostics"]
+        assert issue["category"] == ("missing_cleaned" if stage == "unlink" else "terminal_pointer")
+    d.reconcile(store)
+    assert d.reconcile(store) == {"outcome": "idle"}
+    events = [e["data"] for e in load_lifecycle(parent.paths).events if "job_id" in e["data"]]
+    assert [data.get("phase", "link") for data in events] == ["started", "link", "finished", "cleaned"]
+
+
+def test_missing_cleanup_is_replayed_and_launch_continues_in_same_call(store, job, monkeypatch):
+    worker(monkeypatch)
+    record = d.record_delegation
+
+    def fail_cleaned(parent, job_id, phase, data):
+        if phase == "cleaned":
+            raise OSError
+        return record(parent, job_id, phase, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(d, "record_delegation", fail_cleaned)
+        first = d.run_job(job[0], store)
+    assert first.cleanup == "pending"
+    second = d.run_job(job[0], store)
+    assert second.job_id != first.job_id and second.outcome == "completed"
+    assert [j["cleanup"] for j in readers.show(store, "parent")["delegations"]] == ["complete", "complete"]
+    assert d.reconcile(store) == {"outcome": "idle"}
+
+
+def test_cleanup_rechecks_the_observed_finish_at_append(store, job, monkeypatch):
+    worker(monkeypatch)
+    record = d.record_delegation
+    parent = store.session("parent")
+    original = parent.paths.lifecycle.read_bytes()
+
+    def restore_before_append(handle, job_id, phase, data):
+        if phase == "cleaned":
+            parent.paths.lifecycle.write_bytes(original)
+        return record(handle, job_id, phase, data)
+
+    monkeypatch.setattr(d, "record_delegation", restore_before_append)
+    result = d.run_job(job[0], store)
+    assert result.cleanup == "needs_attention"
+    assert d.reconcile(store)["diagnostics"][0]["category"] == "missing_finished"
+    assert parent.paths.lifecycle.read_bytes() == original
+
+
+def test_inspection_reads_each_captured_parent_once(store, job, monkeypatch):
+    worker(monkeypatch)
+    for _ in range(3):
+        assert d.run_job(job[0], store).cleanup == "complete"
+    loads = []
+
+    def counted(paths):
+        loads.append(paths.sid)
+        return load_lifecycle(paths)
+
+    monkeypatch.setattr(d, "load_lifecycle", counted)
+    assert d.reconcile(store, dry_run=True) == {"outcome": "idle"}
+    assert loads == ["parent"]
+
+
+@pytest.mark.parametrize("changes", [
+    {"outcome": "completed", "exit_code": 1}, {"outcome": "completed", "exit_code": None},
+    {"phase": "running"}, {"phase": "unresolved"}, {"coordination_cleared": False},
+    {"parent_sid": "wrong"}, {"permission_denials": True}, {"exit_code": False},
+    {"recovery_evidence": "incompatible phase"},
+    {"phase": "recovered", "outcome": "incomplete", "exit_code": None, "recovery_evidence": " "},
+    {"phase": "recovered", "outcome": "incomplete", "exit_code": None, "recovery_evidence": "x" * 970},
+    {"phase": "recovered", "outcome": "incomplete", "exit_code": None},
+    {"phase": "recovered", "recovery_evidence": "no proof of completion"},
+])
+def test_untrusted_history_blocks_even_with_an_unrelated_terminal_pointer(store, job, monkeypatch, changes):
+    _codex_parent(store, monkeypatch)
+    state = dict(version=1, parent_sid="parent", parent_provider="claude", provider="codex", job_id="old",
+                 cwd="/old", base="0" * 40, phase="finished", outcome="completed", child_sid=None,
+                 exit_code=0, coordination_cleared=True)
+    active, _ = _write_active_payload(store, {**state, "job_id": "new", "coordination_cleared": False})
+    payload = store.session("parent").paths.delegation_record("old")
+    atomic_write_json(payload, {**state, **changes})
+    before = active.read_bytes(), payload.read_bytes()
+    monkeypatch.setattr(d, "native_command", lambda *_: pytest.fail("unresolved orphan"))
+    check = d.codex_preflight(store)
+    assert check["outcome"] == "blocked" and check["coordination"]["job_id"] == "old"
+    assert d.run_job(job[0], store).outcome == "needs_attention"
+    assert (active.read_bytes(), payload.read_bytes()) == before
+
+
+@pytest.mark.parametrize("phase", ["started", "link", "finished", "cleaned", "accepted", "duplicate"])
+def test_contradictory_history_does_not_authorize_mutation(store, job, monkeypatch, phase):
+    worker(monkeypatch)
+    first = d.run_job(job[0], store)
+    d.settle(store, "parent", first.job_id, "accepted", "checked")
+    parent = store.session("parent")
+    events = load_lifecycle(parent.paths).events
+    if phase == "duplicate":
+        events.append(next(e for e in events if e["data"].get("phase") == "finished"))
+    else:
+        data = next(e["data"] for e in events if e["data"].get("job_id") == first.job_id
+                    and e["data"].get("phase", "link") == phase)
+        data["child_sid"] = "different"
+    parent.paths.lifecycle.write_text("".join(json.dumps(e) + "\n" for e in events))
+    before = parent.paths.lifecycle.read_bytes()
+    monkeypatch.setattr(d, "_observe", lambda *_: pytest.fail("contradictory evidence"))
+    assert d.run_job(job[0], store).coordination["category"] == "history_conflict"
+    assert parent.paths.lifecycle.read_bytes() == before
+
 
 def test_terminal_provider_mismatch_keeps_pointer_and_payload(store):
     store.session("parent").open_session("startup", actor=ACTOR, origin=ORIGIN,

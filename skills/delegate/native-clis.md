@@ -42,8 +42,21 @@ Codex supplies `thread.started.thread_id`, final agent-message records and `turn
 
 Actual exit, parent acceptance and cleanup are separate observations in the existing lifecycle log. Provider-qualified delegation child links do not alter `/clear` chains or invent native-only child transcript directories. Late lifecycle results do not reopen a closed parent. Normal cleanup and reconciliation use one finalizer/lock, independent of harvest settings. No worker state is inferred from PID absence, file age or elapsed time.
 
-The CLI routes Ctrl-C, SIGTERM and SIGHUP through owned-worker cancellation: kill, reap, record cancellation, and terminal cleanup. An ordinary observation error after reaping records failure and cleans up too. SIGKILL and other abrupt death without observed exit retain the protected slot. The host's process timeout must exceed the worker deadline. Parent settlement waits on the existing session lock like other lifecycle writers; its decision and evidence remain visible independently of cleanup and identical replay is safe. Retired parent history is never recreated: a known-terminal record is removed with a warning instead.
+The CLI handles Ctrl-C, SIGTERM and SIGHUP by cancelling and reaping its worker before terminal cleanup. SIGKILL or another abrupt death without observed exit leaves the slot protected. The host's process timeout must exceed the worker deadline. Settlement uses the existing parent session lock. Its decision and evidence remain independent of cleanup.
 
-Deletion and history append are not a distributed transaction. Cleanup is recorded **after** deletion. Abrupt death between them may leave history pending although bookkeeping is gone; never invent a success event. A known logging failure restores the small retry record. This harmless reporting gap does not justify a second journal/database. User code remains in the borrowed workspace throughout.
+## Inspect and recover
 
-SessionStart cannot run while the host is absent. Unknown execution needs an operator decision: preserve the workspace, verify termination of the owned worker, then remove only its exact `active.json`, retaining `.lock`. Routine automatic cleanup never discards unknown work. Provider-native history is managed by its provider, not clauDNA.
+Run the bundled helper against the existing store. Neither command calls a worker.
+
+```bash
+python3 -B -S "<claudna-root>/scripts/delegate.py" reconcile --dry-run
+python3 -B -S "<claudna-root>/scripts/delegate.py" reconcile
+```
+
+The first command inspects without writing. The second retries deterministic cleanup under the shared lock. SessionStart retries when an active pointer exists. Codex preflight checks identity, coordination and CLI availability. It reserves no slot. Launch checks coordination again under the lock and validates the actual workspace and request. Authentication and model access are established by the native call.
+
+* **Terminal pointer or missing cleanup.** Reconciliation finishes a matching terminal pointer. After removal, only a matching recorded finish authorizes a missing `cleaned` event. The next launch can proceed in the same call.
+* **Missing finish.** A cleared terminal payload stays under `sessions/<parent>/delegation/<job>.json`. A later capture or restore can lack the job entirely. The diagnostic preserves the gap. No child, finish or decision is added. A previous operator recovery records termination only and leaves the native result incomplete.
+* **Busy or unresolved.** Wait for the current owner. For unverified exit, inconsistent ownership, damaged records or conflicting history, preserve the workspace, pointer, payload and lock. Check the reported parent and job against the original worker and store receipts. Escalate unresolved termination to the operator. Removing the pointer alone cannot resolve an unknown worker.
+
+The launcher writes the session payload before the active pointer. A crash or partial restore can leave an orphan anywhere in the store. Reconciliation therefore checks all payloads, grouping jobs by parent to avoid rereading the same lifecycle for each job.

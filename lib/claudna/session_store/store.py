@@ -479,7 +479,17 @@ class SessionHandle:
         if not self.exists():
             raise StoreError("delegation requires an existing parent session")
         with self._locked():
-            events = load_lifecycle(self.paths).events
+            log = load_lifecycle(self.paths)
+            events = log.events
+            if log.projected_from["skipped"] or session_facts(events).status == "unknown":
+                raise StoreError("delegation requires intact captured parent history")
+            if kind == "delegation.updated" and data["phase"] == "cleaned":
+                # Recheck under the writer lock. A restore between inspection
+                # and append must not give another lifecycle a cleanup event.
+                finishes = [e["data"] for e in events if e["kind"] == kind
+                            and e["data"]["job_id"] == data["job_id"] and e["data"]["phase"] == "finished"]
+                if finishes != [{**data, "phase": "finished", "cleanup": "pending"}]:
+                    raise StoreError("cleanup requires one matching observed finish")
             decision = kind == "delegation.updated" and data["phase"] in ("accepted", "rejected")
             if decision:
                 job_events = [e for e in events if e["kind"] == kind

@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+- Delegate can launch after a restored session loses history for a terminal, cleared job. Preflight checks the shared slot and reports unresolved workers. Use `scripts/delegate.py reconcile --dry-run` to inspect recovery before making changes.
 - The GitHub activity crawler reports failed requests, invalid pages and incomplete pagination before publishing totals. Its progress instructions use the crawl exit status.
 - The compaction hook skips the engine probe when it cannot bound it. Startup and resume briefings put the newest next steps and open questions first.
 - Restore the visible bug-reporting row in the system specification skill’s reference table.
