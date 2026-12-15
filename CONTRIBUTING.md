@@ -127,6 +127,12 @@ Before opening a PR, verify:
 - [ ] `make check` passes (the primary CI check-set)
 - [ ] You exercised the changed workflow on the affected host where applicable
 
+### Configuration changes
+
+Update [CONFIGURATION.md](CONFIGURATION.md) in the same change as a new control. Use a three-column table row. Put the exact backticked name in the first cell and include the default, accepted values, host, timing and consequences. For skill switches, link the skill's `SKILL.md` in the first cell and put each backticked flag in the second.
+
+`make check-configuration` runs in `make check`. It compares literal `CLAUDNA_*` names in package sources, skill `requires` environment entries and `argument-hint` flags, installer environment assignments and settings examples with the reference. It checks the four introductory links too. Keep internal exceptions narrow and explained in [the checker](scripts/check_configuration.py). Reviewers still verify behavior, defaults, interactions and controls only described in prose.
+
 ### The Claudron contract
 
 clauDNA drives the Claudron engine through its CLI, and mirrors a few parts of its schema (each memory home's sections, the capabilities harvest gates on, the summary schema's home enum). Two checks keep the two repos in step:

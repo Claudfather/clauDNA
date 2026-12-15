@@ -25,7 +25,7 @@
 # Standalone CLI/CI explicitly passes STORAGE_OWNER_ARGS=--standalone. No fallback from missing native IDs.
 STORAGE_OWNER_ARGS ?=
 
-check: routing-eval-codex check-skills check-integration check-agents check-manifest check-package-support check-changelog lint test
+check: routing-eval-codex check-skills check-integration check-agents check-manifest check-package-support check-configuration check-changelog lint test
 
 deps:
 	python3 -m pip install -r requirements-dev.txt
@@ -44,6 +44,10 @@ check-manifest:
 
 check-package-support:
 	PYTHONDONTWRITEBYTECODE=1 python3 scripts/generate_package_support.py --check
+
+.PHONY: check-configuration
+check-configuration:
+	PYTHONDONTWRITEBYTECODE=1 python3 scripts/check_configuration.py
 
 # Explicit refs prevent a dirty checkout or a moving branch from becoming an
 # implicit release input. Outputs must be new directories owned by this run.
