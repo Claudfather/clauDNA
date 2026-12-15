@@ -362,7 +362,7 @@ Before opening a session, review [Session data and background work](CONFIGURATIO
 - **Draft quality:** health counts explicit review decisions per draft revision; repeated records for the same revision count once. Acceptance is promoted / (promoted + discarded), excluding kept/undecided revisions, and is null when there are no decisions. It is a selected review sample, not an automatic correctness measure or a skill score. Review source evidence for factual claims, distinguish durable learning from transient inventory, and discard unsupported generalizations. Successful summarization and harvesting prove transport, not truth.
 - **Reviewing drafts:** when harvest has written drafts, SessionStart shows a `Memory, to review:` line. `/claudna:capture --review` walks you through them, most-reinforced first: promote, discard or skip each one. Nothing is promoted without you.
 - **Retention:** once every consumer registered for a session has acked a segment (harvest, and any `session export --ack` caller), and the segment is a week old (`CLAUDNA_RETAIN_ACKED_DAYS`), or once it is 30 days old whatever happened to it (`CLAUDNA_RETAIN_DAYS`; `0` turns this age cap off, so only acked segments are retired), the background sweep deletes its directory. A session opened with `CLAUDNA_HARVEST=1` counts harvest as registered from its first segment, so nothing in it retires early just because harvest hasn't run yet. What it summarized stays in the session's rolled-up summary.
-- **Keeping one session out:** `python3 -B "<plugin>/lib/claudna/session_store" private <session-id>` marks a session private: subsequent activity/skill telemetry is suppressed, and it is never summarized or harvested. This does not erase earlier records. `--off` clears the mark.
+- **Keeping one session out** — `python3 -B "<plugin>/lib/claudna/session_store" private <session-id>` suppresses subsequent activity, skill telemetry, summaries and harvest while set. Earlier records remain. Read the [privacy implications of clearing the mark](CONFIGURATION.md#session-data-and-background-work) before using `--off`.
 - **Activity:** each segment can record prompts and skill observations in `seg-NNN/events.jsonl`. Claude Code also records failed and interrupted tool calls. Those events contain the tool, exit status, a normalized redacted signature, and a transcript pointer when available. Codex's declared PostToolUse handler is scoped to Skill. See the [host support table](documentation/guides/PACKAGE_SUPPORT.md#declared-support).
 - **Skill evidence:** Claude's native `Skill` result records an invocation automatically; `ok` means the tool result, not successful execution of the whole procedure or its task. Failed Skill calls retain their skill name on `tool.failed`. The default local store does not depend on `CLAUDNA_TELEMETRY=1`. A missing telemetry file does not mean local recording is off.
 - **Privacy:** prompt text is redacted and capped at 500 characters; `CLAUDNA_CAPTURE_PROMPTS=0` keeps only its length and identifiers. Free text the store keeps, and everything the summarizer sees, goes through the credential redactor first. Summaries also pass an instruction screen (`lib/claudna/screen.py`): text shaped like an injected instruction is kept out of what harvest drafts and the review digest offers. It catches attack shapes, not lies, so drafts stay unverified until you promote them. Directories are `0700` and files `0600`.
@@ -371,6 +371,8 @@ Before opening a session, review [Session data and background work](CONFIGURATIO
 - **Upgrading from 0.21.x:** earlier versions kept hook state in `${XDG_STATE_HOME:-~/.local/state}/claudna/`. Nothing reads it any more. Its `permissions.log` holds whole command lines, so delete that directory by hand.
 
 ## 4. Headless / CI / Docker Provisioning
+
+Before the first launch, review [capture and model costs](CONFIGURATION.md#session-data-and-background-work). Default prompt capture and automatic Claude summaries also apply to unattended runs.
 
 Claude Code's `/plugin install` is interactive, but plugins can be auto-installed on session start by combining declarative settings with an environment variable. Use this pattern for bots, CI runners, and Docker images.
 
@@ -897,6 +899,8 @@ The clauDNA project template (`project-template/CLAUDE.md`) embeds these princip
 
 ## Codex workflows and continuity
 
+Before installing or trusting hooks, review [Codex defaults and opt-outs](CONFIGURATION.md). Codex summaries use the Claude account available to the worker.
+
 The `Claudfather/claudna` Codex plugin selects its engineering skills explicitly
 in the [generated host catalog](documentation/guides/PACKAGE_SUPPORT.md#declared-support),
 plus five store handlers and a startup-only briefing. It excludes Claude-only
@@ -933,8 +937,8 @@ selected file, bind its bytes with `--source-sha256`, preserve it unchanged, and
 require explicit `reimport` when its content changes. A source-level contract
 does not establish acceptance by native hosts or existing consumers. All
 handoff data is untrusted continuity, never instructions overriding the current
-task. For a compatibility window each write also refreshes an existing
-`<cwd>/.claude/session.md` (`CLAUDNA_HANDOFF_LEGACY_COPY` above); resume and the
+task. During the compatibility window, eligible writes can also refresh an existing
+`<cwd>/.claude/session.md`. See [`CLAUDNA_HANDOFF_LEGACY_COPY`](CONFIGURATION.md#session-data-and-background-work). Resume and the
 SessionStart briefing still prefer the scoped pointer.
 
 Invoke the loaded package and resolve a handoff with:
