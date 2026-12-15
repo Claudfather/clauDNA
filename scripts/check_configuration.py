@@ -7,6 +7,7 @@ import re
 import sys
 from pathlib import Path
 
+from resolve_memory_dir import SETTING_KEY as MEMORY_DIRECTORY
 from skill_discovery import skill_dirs, walk_gate_files
 from skill_frontmatter import parse_frontmatter
 
@@ -24,12 +25,16 @@ NAME = re.compile(r"\bCLAUDNA_[A-Z0-9_]+\b")
 FLAG = re.compile(r"--[A-Za-z][\w-]*")
 
 
+def prose(text: str) -> str:
+    """Ignore commented text and examples inside Markdown fences."""
+    return re.sub(r"<!--.*?-->|^ *(`{3,}|~{3,}).*?(?:^ *\1 *$|\Z)", "", text, flags=re.M | re.S)
+
+
 def inventory(text: str) -> tuple[set[str], dict[str, set[str]]]:
     """Only complete three-column rows count. Prose, examples and cross-references do not."""
     settings = set()
     flags = {}
-    prose = re.sub(r"^ *```.*?^ *```[^\n]*", "", text, flags=re.M | re.S)
-    for line in prose.splitlines():
+    for line in prose(text).splitlines():
         if not line.startswith("|") or not line.endswith("|"):
             continue
         cells = [cell.strip() for cell in line[1:-1].split("|")]
@@ -38,7 +43,7 @@ def inventory(text: str) -> tuple[set[str], dict[str, set[str]]]:
         key, options, _ = cells
         settings.update(re.findall(r"`([\w.]+)`", key))
         for skill in re.findall(r"\]\(skills/([\w-]+)/SKILL\.md\)", key):
-            flags[skill] = set(re.findall(r"`(--[\w-]+)`", options))
+            flags.setdefault(skill, set()).update(re.findall(r"`(--[\w-]+)`", options))
     return settings, flags
 
 
@@ -58,24 +63,26 @@ def check(root: Path) -> list[str]:
         return ["Missing CONFIGURATION.md"]
     documented, flags = inventory(reference.read_text())
     errors = []
-    required = {}
-    pages = {name: (root / name).read_text() for name in ENTRY_POINTS}
-    for name, page in pages.items():
-        intro = "\n".join(page.splitlines()[:8])
-        if not re.search(r"\[[^\]]+\]\((?:\./)?CONFIGURATION\.md\)", intro):
-            errors.append(f"{name}: link CONFIGURATION.md in the first eight lines before installation")
-        for variable in re.findall(r"\b([A-Z][A-Z0-9_]+)=", page):
-            if variable != "RSA_PUBLIC_KEY":  # Snowflake SQL field
-                required.setdefault(variable, root / name)
-
-    checker = Path(__file__).resolve()
+    required = {MEMORY_DIRECTORY: root / "scripts/resolve_memory_dir.py"}
     for directory in SOURCES:
         for path in walk_gate_files(root / directory):
-            if path == checker:
-                continue
             for name in NAME.findall(path.read_text()):
                 if name not in INTERNAL:
                     required.setdefault(name, path)
+
+    # An old example in an installer guide cannot keep a removed package switch alive.
+    for key in sorted(documented - required.keys()):
+        if NAME.fullmatch(key):
+            errors.append(f"CONFIGURATION.md: remove or correct unsupported setting {key}")
+
+    pages = {name: (root / name).read_text() for name in ENTRY_POINTS}
+    for name, page in pages.items():
+        intro = prose("\n".join(page.splitlines()[:8])).partition("\n## ")[0]
+        if not re.search(r"\[[^\]]+\]\((?:\./)?CONFIGURATION\.md\)", intro):
+            errors.append(f"{name}: link CONFIGURATION.md in the first eight lines before installation")
+        for variable in re.findall(r"\b([A-Z][A-Z0-9_]+)=", page):
+            if variable not in INTERNAL and variable != "RSA_PUBLIC_KEY":  # Snowflake SQL field
+                required.setdefault(variable, root / name)
 
     for directory in skill_dirs(root / "skills"):
         path = directory / "SKILL.md"
@@ -91,18 +98,15 @@ def check(root: Path) -> list[str]:
     for key in settings_keys(json.loads(template.read_text())):
         required.setdefault(key, template)
     guide = root / "SETUP_GUIDE.md"
-    for block in re.findall(r"^ *```json\n(.*?)^ *```", pages[guide.name], re.M | re.S):
+    for _, block in re.findall(r"^ *(```|~~~)json *\n(.*?)^ *\1", pages[guide.name], re.M | re.S):
         example = json.loads(block)
-        if {"ts", "data"} <= example.keys() or {"owner", "plugins"} <= example.keys():
+        if not isinstance(example, dict) or {"ts", "data"} <= example.keys() or {"owner", "plugins"} <= example.keys():
             continue  # A telemetry event or marketplace manifest, not host settings.
         for key in settings_keys(example):
             required.setdefault(key, guide)
 
     for key in sorted(required.keys() - documented):
         errors.append(f"{required[key].relative_to(root)}: add a CONFIGURATION.md row for {key}")
-    for key in sorted(documented - required.keys()):
-        if NAME.fullmatch(key):
-            errors.append(f"CONFIGURATION.md: remove or correct unsupported setting {key}")
     return errors
 
 
