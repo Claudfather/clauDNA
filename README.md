@@ -2,6 +2,8 @@
 
 clauDNA gives software teams a common way to plan, review, ship, and resume work with their coding agents. It packages curated skills, role definitions, and host-specific hooks for **Claude Code**, **Codex**, and **Cursor**.
 
+**Before installing or configuring clauDNA**, read [CONFIGURATION.md](CONFIGURATION.md) for opt-outs and optional features such as vault harvesting. By default, active hooks on Claude Code and Codex save redacted prompt text locally and send redacted conversation text to Claude for summaries that can incur charges. Cursor has no hooks.
+
 The [generated support table](documentation/guides/PACKAGE_SUPPORT.md) lists each host's workflows, prerequisites, install paths, and verification limits. Use the [local package doctor](documentation/guides/PACKAGE_SUPPORT.md#local-package-doctor) to check the loaded package.
 
 ## Quick Start

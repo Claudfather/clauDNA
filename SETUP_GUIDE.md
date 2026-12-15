@@ -1,5 +1,7 @@
 # clauDNA Setup Guide
 
+Read [CONFIGURATION.md](CONFIGURATION.md) before installing or configuring clauDNA. By default, active hooks on Claude Code and Codex save redacted prompt text locally and send redacted conversation text to Claude for summaries that can incur charges. Cursor has no hooks. Review opt-outs and optional features such as vault harvesting before opening a session.
+
 For host-specific scope, install/update/removal, pin/rollback limits and retained
 data, start with the [package support guide](documentation/guides/PACKAGE_SUPPORT.md).
 Its generated catalog derives counts and prerequisites from the package sources.
@@ -348,18 +350,7 @@ With summaries enabled, a detached worker summarizes each segment after it is se
 
 **Background model usage:** summaries automatically make a Haiku call on your Claude account per segment; cost depends on transcript size and account billing. The redacted user/assistant prose is sent to the Claude model provider; stored artifacts stay local and the plugin adds no analytics upload. Set `CLAUDNA_SESSION_SUMMARY=0` before opening a session to disable these calls. The summarizer runs with `--setting-sources ""`, so it doesn't load an `apiKeyHelper` from your settings. The child authenticates with whatever else Claude Code finds (a stored login, or `ANTHROPIC_API_KEY`), which may be a different account. Missing CLI/authentication is recorded as a summary failure; retryable failures have at most 3 attempts in all. Codex uses this same Claude runner. Helper-only authentication has not been verified.
 
-| Setting | Default | What it does |
-|---|---|---|
-| `CLAUDNA_SESSION_STORE=0` | on | Turns the store hook off and suppresses default telemetry. An explicit `CLAUDNA_TELEMETRY=1` still requests the independent compatibility file (§8). |
-| `CLAUDNA_SKILL_LOG=0` | on | Opts out of local skill identity records, including Codex procedure entries and the compatibility telemetry file. |
-| `CLAUDNA_CAPTURE_PROMPTS=0` | on for new capture | Omits prompt text; length and timestamp remain. The choice persists across resumes. It does not stop summaries reading the host transcript. |
-| `CLAUDNA_HARVEST=1` | off | Turns draft harvesting on for this session and the harvest worker. Unset or any other value leaves it off; `0` also disables automatic summaries unless `CLAUDNA_SESSION_SUMMARY=1` explicitly requests them. |
-| `CLAUDNA_SESSION_SUMMARY` | on for new sessions, including headless/bots | `0` records a persistent summary opt-out; `1` at an opening/resume explicitly enables it. Private sessions never summarize. |
-| `CLAUDNA_SUMMARY_MODEL` | `haiku` | The model the summarizer asks for. |
-| `CLAUDNA_HARVEST_INTERVAL_H` | `6` | Normal interval between harvest runs. An idle run uses a shorter interval of at most one hour. |
-| `CLAUDNA_UNCLOSED_AFTER_H` | `24` | How long a session whose owning agent process (the `claude` that opened it, recorded as `claude_pid`) is gone may sit open before the sweep closes it as `abandoned`. Never under 1. |
-| `CLAUDNA_STATE_DIR` | `~/.claudna` | Where all clauDNA state lives: the store, hook markers, logs. It must be an absolute path. A relative one keeps no state instead of writing into your project. |
-| `CLAUDNA_HANDOFF_LEGACY_COPY=0` | on, for a compatibility window | Disables refreshes of an existing `<cwd>/.claude/session.md`. The compatibility copy skips handoffs with session-owned workflow evidence; a private session's handoff is copied like any other. It only refreshes an existing eligible file. Copy failures are reported separately from the session-owned write. |
+Before opening a session, review [Session data and background work](CONFIGURATION.md#session-data-and-background-work) for defaults, opt-outs and the legacy handoff setting (`CLAUDNA_HANDOFF_LEGACY_COPY`).
 
 - **What it never does:** it never writes to the vault except through `claudron`, never writes to git (it reads the branch and HEAD once, at SessionStart), never prints into your session, and never blocks. It always exits 0.
 - **Sessions that never ended:** a crash or a kill skips SessionEnd and leaves a session open. About every 6 hours, a SessionStart starts a detached sweep. It closes up to 5 sessions that have sat idle for `CLAUDNA_UNCLOSED_AFTER_H` and whose owning agent process is gone, and marks them `abandoned`. Their last segment is summarized if its recorded policy allows it. A session that recorded no process id is never closed automatically. `python3 -B "<plugin>/lib/claudna/session_store" sweep --dry-run` lists the candidates, and `seal <session-id>` closes one by hand. A worker or manual `seal` cannot override a recorded summary opt-out.
