@@ -283,8 +283,9 @@ def write_report(output, rows, coverage, manifests, notes):
         "The legacy telemetry format has no tool-use ID; suppression is conservative per session/skill, "
         "not an invented exact match. Historical aliases normalize only namespaced clauDNA calls. "
         "Bare names may be local or another plugin; they remain unattributed.",
-        "Retained final segments normally expire at 30 days or 7 days after registered consumer ack. "
-        "Open sessions are not age-pruned; no lifetime coverage is implied.", "",
+        "By default, the sweep can retire final segments 30 days after sealing, or 7 days after sealing "
+        "if all registered consumers have acknowledged them. This includes earlier segments of open sessions, "
+        "so this report can omit older activity.", "",
         "Manifest selections and versions, source paths, malformed entries, exclusions and alias mappings "
         "are in coverage.json. Full columns and evidence locators are in assessment.csv.", "",
         "## Every canonical skill", "",

@@ -1,5 +1,7 @@
 # clauDNA
 
+Read [CONFIGURATION.md](CONFIGURATION.md) before installing or configuring clauDNA. Explain the host defaults and optional features such as vault harvesting. By default, active hooks on Claude Code and Codex save redacted prompt text locally and send redacted conversation text to Claude for summaries that can incur charges. Cursor has no hooks. Honor existing preferences and apply only changes the user approves.
+
 The `claudna` plugin ships to Claude Code, Cursor, and Codex. The [generated support table](documentation/guides/PACKAGE_SUPPORT.md) owns per-host counts and lifecycle guidance. Production distribution uses host marketplaces. Contributors can load source locally for testing. Use [SETUP_GUIDE §4](./SETUP_GUIDE.md#4-headless--ci--docker-provisioning) for Claude Code headless provisioning.
 
 ## Repo Structure

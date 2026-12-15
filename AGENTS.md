@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Read [CONFIGURATION.md](CONFIGURATION.md) before installing or configuring clauDNA. Explain the host defaults and optional features such as vault harvesting. By default, active hooks on Claude Code and Codex save redacted prompt text locally and send redacted conversation text to Claude for summaries that can incur charges. Cursor has no hooks. Honor existing preferences and apply only changes the user approves.
+
 ## Cursor Cloud specific instructions
 
 clauDNA is a plugin pack (markdown skills/agents + shell hooks) shipped to Claude Code via the `Claudfather` marketplace to Cursor via `.cursor-plugin/`, and to Codex via `.codex-plugin/` (explicit curated skills, store hooks and startup briefing; no native agent registration). Current per-host counts are derived in [PACKAGE_SUPPORT.md](documentation/guides/PACKAGE_SUPPORT.md). There is **no long-running server or web app** to start — the "application" is the plugin, whose runtime pieces are the shell hooks in `plugin-hooks/`. The development gate is the Python validator/test toolchain.

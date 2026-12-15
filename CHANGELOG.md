@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- [Configuration reference](CONFIGURATION.md) for installing agents and operators, covering host defaults, privacy, model costs, opt-outs, optional integrations and skill flags.
+
 ## [0.36.3] - 2026-12-14
 ### Added
 - Claude Code and Codex startup briefings can offer a newer stable clauDNA release once per host per day. The check is advisory. Set `CLAUDNA_UPDATE_CHECK=0` to disable it.
