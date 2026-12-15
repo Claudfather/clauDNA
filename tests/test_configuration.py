@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from check_configuration import check
 
 ENTRY_POINTS = ("README.md", "AGENTS.md", "CLAUDE.md", "SETUP_GUIDE.md")
-INTRO = "Read [CONFIGURATION.md](CONFIGURATION.md) before installing.\n"
+LINK = "[CONFIGURATION.md](CONFIGURATION.md)"
+INTRO = f"Read {LINK} before installing.\n"
 TEMPLATE = "project-template/.claude/settings.json"
 
 
@@ -26,7 +27,7 @@ def repo(tmp_path):
 | `permissions.allow` | Empty | Allows listed commands. |
 
 | Skill | Switches | Effect |
-|---|---|---|
+|:---|:---:|---:|
 | [demo](skills/demo/SKILL.md) | `--auto` | Runs unattended. |
 """)
     (tmp_path / TEMPLATE).parent.mkdir(parents=True)
@@ -51,7 +52,20 @@ def test_install_environment_assignment_needs_a_row(repo):
 @pytest.mark.parametrize("fence", ["```", "~~~"])
 def test_example_or_incomplete_row_does_not_replace_a_control(repo, fence):
     reference = repo / "CONFIGURATION.md"
-    reference.write_text(f"{fence}md\n| `CLAUDNA_SAMPLE` | Off | Example |\n{fence}\n| `CLAUDNA_SAMPLE` | Off | |\n")
+    table = reference.read_text()
+    reference.write_text(f"{fence}md\n{table}{fence}\n\n" + table.replace("Enables the sample.", ""))
+    assert check(repo) == ["plugin-hooks/sample.sh: add a CONFIGURATION.md row for CLAUDNA_SAMPLE"]
+
+
+@pytest.mark.parametrize("prefix", [
+    "| Setting | Default | Effect |\n",
+    "|---|---|---|\n",
+    "| Setting | Default | Effect |\n|---|---|\n",
+    "| Setting | Default | Effect |\n|---|---|---|\n\n",
+], ids=["missing-separator", "missing-header", "wrong-width", "detached"])
+def test_only_rows_in_a_three_column_table_count(repo, prefix):
+    reference = repo / "CONFIGURATION.md"
+    reference.write_text(prefix + reference.read_text().split("\n", 2)[2])
     assert any("CLAUDNA_SAMPLE" in error for error in check(repo))
 
 
@@ -88,9 +102,15 @@ def test_flag_documented_for_another_skill_does_not_count(repo):
 
 
 def test_skill_switches_can_span_rows(repo):
+    (repo / "skills/demo/SKILL.md").write_text('---\nname: demo\nargument-hint: "[--auto] [--more]"\n---\n')
     reference = repo / "CONFIGURATION.md"
-    reference.write_text(reference.read_text() + "| [demo](skills/demo/SKILL.md) | `--more` | More. |\n")
+    assert check(repo) == ["skills/demo/SKILL.md: add --more to the demo row in CONFIGURATION.md"]
+    rows = reference.read_text().splitlines(keepends=True)
+    rows.append("| [demo](skills/demo/SKILL.md) | `--more` | More. |\n")
+    reference.write_text("".join(rows))
     assert check(repo) == []
+    reference.write_text("".join(row for row in rows if "`--auto`" not in row))
+    assert check(repo) == ["skills/demo/SKILL.md: add --auto to the demo row in CONFIGURATION.md"]
 
 
 def test_skill_requires_environment_variable_needs_a_row(repo):
@@ -110,10 +130,30 @@ def test_nested_settings_need_their_own_entry(repo, source):
 
 @pytest.mark.parametrize("entry", ENTRY_POINTS)
 @pytest.mark.parametrize(
-    "text", ["Read CONFIGURATION.md before installing.", "Install first.\n" * 20 + INTRO,
-             "# Title\n## Installation\n" + INTRO, "<!-- " + INTRO + " -->"],
-    ids=["missing-link", "late-link", "after-intro", "hidden-link"],
+    "text", [
+        "Read CONFIGURATION.md before installing.",
+        "# Title\n## Installation\n" + INTRO,
+        "<!-- " + INTRO + " -->",
+        "\n" * 4 + "<!--\n" + INTRO + "\n\n-->\n",
+        f"Read `{LINK}` before installing.",
+        f"Read !{LINK} before installing.",
+        f"```md\n{INTRO}```\n",
+        "    " + INTRO,
+        f"Read \\{LINK} before installing.",
+        "\n" * 6 + f"Example ``\n{LINK}\n``",
+    ],
+    ids=["missing", "after-intro", "comment", "comment-lines-5-9", "inline-code", "image", "fenced",
+         "indented", "escaped", "multiline-code"],
 )
 def test_installer_link_must_appear_near_the_top(repo, entry, text):
     (repo / entry).write_text(text)
+    assert any(entry in error for error in check(repo))
+
+
+@pytest.mark.parametrize("entry", ENTRY_POINTS)
+def test_installer_link_cutoff_uses_physical_lines(repo, entry):
+    prefix = "<!--\ncomment\n-->\n~~~md\nexample\n~~~\n\n"
+    (repo / entry).write_text(prefix + "Read [`CONFIGURATION.md`](./CONFIGURATION.md).")
+    assert check(repo) == []
+    (repo / entry).write_text(prefix + "\n" + INTRO)
     assert any(entry in error for error in check(repo))

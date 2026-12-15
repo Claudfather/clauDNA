@@ -28,24 +28,58 @@ INTERNAL = {
 }
 NAME = re.compile(r"\bCLAUDNA_[A-Z0-9_]+\b")
 FLAG = re.compile(r"--[A-Za-z][\w-]*")
+MARKUP = re.compile(
+    r"<!--.*?(?:-->|\Z)"
+    r"|^ *(?P<backticks>`{3,}).*?(?:^ *(?P=backticks)`*[ \t]*$|\Z)"
+    r"|^ *(?P<tildes>~{3,}).*?(?:^ *(?P=tildes)~*[ \t]*$|\Z)"
+    r"|(?<!`)(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)",
+    re.M | re.S,
+)
+CONFIG_LINK = re.compile(r"(?<![!\\])\[(?!\s*\])[^\[\]]+\]\((?:\./)?CONFIGURATION\.md\)")
 
 
-def prose(text: str) -> str:
-    """Ignore commented text and examples inside Markdown fences."""
-    return re.sub(r"<!--.*?-->|^ *(`{3,}|~{3,}).*?(?:^ *\1 *$|\Z)", "", text, flags=re.M | re.S)
+def prose(text: str, *, keep_inline: bool = False) -> str:
+    """Mask examples and comments before slicing so physical line numbers survive."""
+    def mask(match):
+        if match["ticks"] and keep_inline:
+            return match[0]
+        # Inline code can label a visible link, but cannot contain one.
+        return ("code" if match["ticks"] else " ") + "\n" * match[0].count("\n")
+
+    return MARKUP.sub(mask, text)
+
+
+def has_intro_link(page: str) -> bool:
+    for line in prose(page).splitlines()[:8]:
+        if re.match(r"^ {0,3}##(?:\s|$)", line):
+            break
+        if not line.startswith(("    ", "\t")) and CONFIG_LINK.search(line):
+            return True
+    return False
+
+
+def table_rows(text: str):
+    """A three-cell header and divider start a contiguous run of pipe rows."""
+    header = in_table = False
+    for line in prose(text, keep_inline=True).splitlines():
+        if not line.startswith("|") or not line.endswith("|"):
+            header = in_table = False
+            continue
+        cells = [cell.strip() for cell in line[1:-1].split("|")]
+        complete = len(cells) == 3 and all(cells)
+        if not in_table:
+            divider = complete and all(re.fullmatch(r":?-+:?", cell) for cell in cells)
+            in_table = header and divider
+            header = complete and not divider
+        elif complete:
+            yield cells
 
 
 def inventory(text: str) -> tuple[set[str], dict[str, set[str]]]:
     """Only complete three-column rows count. Prose, examples and cross-references do not."""
     settings = set()
     flags = {}
-    for line in prose(text).splitlines():
-        if not line.startswith("|") or not line.endswith("|"):
-            continue
-        cells = [cell.strip() for cell in line[1:-1].split("|")]
-        if len(cells) != 3 or not all(cells):
-            continue
-        key, options, _ = cells
+    for key, options, _ in table_rows(text):
         settings.update(re.findall(r"`([\w.]+)`", key))
         for skill in re.findall(r"\]\(skills/([\w-]+)/SKILL\.md\)", key):
             flags.setdefault(skill, set()).update(re.findall(r"`(--[\w-]+)`", options))
@@ -84,8 +118,7 @@ def check(root: Path) -> list[str]:
 
     pages = {name: (root / name).read_text() for name in ENTRY_POINTS}
     for name, page in pages.items():
-        intro = prose("\n".join(page.splitlines()[:8])).partition("\n## ")[0]
-        if not re.search(r"\[[^\]]+\]\((?:\./)?CONFIGURATION\.md\)", intro):
+        if not has_intro_link(page):
             errors.append(f"{name}: link CONFIGURATION.md in the first eight lines before installation")
         for variable in re.findall(r"\b([A-Z][A-Z0-9_]+)=", page):
             if variable not in INTERNAL and variable != "RSA_PUBLIC_KEY":  # Snowflake SQL field
