@@ -26,9 +26,13 @@ For example, to keep local session metadata with prompt text capture and model s
 CLAUDNA_CAPTURE_PROMPTS=0 CLAUDNA_SESSION_SUMMARY=0 claude
 ```
 
-The same two variables apply to a Codex launcher. This choice covers the new session. A startup sweep can still summarize older abandoned sessions under their recorded choices. **Retention applies across the state directory.** The launcher that starts the sweep supplies the retention settings for all projects sharing that root.
+The same two variables apply to a Codex launcher. This choice covers the new session. A startup sweep can still summarize older abandoned sessions under their recorded choices.
+
+**Retention applies across the state directory.** The launcher that starts the sweep supplies the retention settings for all projects sharing that root. A sealed segment becomes final when the session closes or a newer segment opens.
 
 Use literal `0` or `1` for switches. Defaults below describe **new** sessions. Opening or resuming records prompt, summary and harvest choices. Omission on resume preserves recorded choices. To change one, explicitly set it at that opening. Earlier records remain.
+
+Resuming an interrupted session with `CLAUDNA_SESSION_SUMMARY=1` can send redacted text from its unfinished segment to Claude and incur a charge. To summarize only future work, keep summaries off for that session and enable them in a new one.
 
 | Environment variable | Default | Values and effect on Claude Code and Codex |
 |---|---|---|
@@ -43,8 +47,8 @@ Use literal `0` or `1` for switches. Defaults below describe **new** sessions. O
 | `CLAUDNA_SKILL_LOG` | On | `0` suppresses local skill records, including Codex procedure entries and Claude's compatibility feed. `1` permits recording subject to privacy and store settings. |
 | `CLAUDNA_STATE_DIR` | `~/.claudna` | Absolute private directory for the store, artifacts, scratch, markers and logs. Use it consistently across hosts and readers. Relative roots are rejected. Changing roots leaves earlier data in place. |
 | `CLAUDNA_UNCLOSED_AFTER_H` | 24 hours | Idle hours before a sweep may close an abandoned session whose recorded owner process has exited. Minimum 1 hour. |
-| `CLAUDNA_RETAIN_ACKED_DAYS` | 7 days | Nonnegative days after sealing before the sweep may retire a segment acknowledged by all registered consumers. |
-| `CLAUDNA_RETAIN_DAYS` | 30 days | Nonnegative age cap in days. May retire unacknowledged segments. `0` disables this cap while keeping acknowledgement-based retirement. |
+| `CLAUDNA_RETAIN_ACKED_DAYS` | 7 days | Nonnegative days after sealing before the sweep may retire a final segment acknowledged by all registered consumers. |
+| `CLAUDNA_RETAIN_DAYS` | 30 days | Nonnegative age cap in days since sealing. May retire unacknowledged final segments. `0` disables this cap while keeping acknowledgement-based retirement. |
 | `CLAUDNA_HANDOFF_LEGACY_COPY` | On | `0` prevents refreshing the existing project `.claude/session.md` on handoff. `1` permits eligible copies, even for a private session. Handoffs containing session-owned workflow evidence skip this copy. |
 
 **Harvest needs two things.** A session must opt in. Once summaries exist, a later eligible startup with `CLAUDNA_HARVEST=1` and Claudron available must start the automatic worker. It checks eligible sessions across the state root. Resuming with the variable unset preserves eligibility but cannot start the worker.
