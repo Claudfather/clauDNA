@@ -14,11 +14,16 @@ from skill_frontmatter import parse_frontmatter
 ENTRY_POINTS = ("README.md", "CLAUDE.md", "AGENTS.md", "SETUP_GUIDE.md")
 SOURCES = ("lib", "plugin-hooks", "scripts", "skills", "agents", "shell", "project-template",
            ".claude-plugin", ".codex-plugin", ".cursor-plugin", ".agents")
+# These build isolated environments or validate source. Their fixture assignments
+# and Python identifiers cannot establish that the installed plugin reads a switch.
+MAINTAINER_ONLY = {
+    "scripts/qualify_package.py", "scripts/release_candidate.py", "scripts/release.sh",
+    "scripts/routing_eval.py", "scripts/routing_eval_codex.py", "scripts/skill_checks.py",
+    "scripts/validate-promotion-package.py",
+}
 # Only exact non-settings belong here. The launcher owns the child marker.
 INTERNAL = {
     "CLAUDNA_SESSION_CHILD",
-    "CLAUDNA_ROOT_BEGIN", "CLAUDNA_ROOT_END",  # skill_checks.py delimiters
-    "CLAUDNA_REQUIRED",  # promotion package schema
     "CLAUDNA_DELEGATE_JSON", "CLAUDNA_DELEGATE_EVIDENCE",  # heredoc delimiters
 }
 NAME = re.compile(r"\bCLAUDNA_[A-Z0-9_]+\b")
@@ -66,6 +71,8 @@ def check(root: Path) -> list[str]:
     required = {MEMORY_DIRECTORY: root / "scripts/resolve_memory_dir.py"}
     for directory in SOURCES:
         for path in walk_gate_files(root / directory):
+            if path.relative_to(root).as_posix() in MAINTAINER_ONLY:
+                continue
             for name in NAME.findall(path.read_text()):
                 if name not in INTERNAL:
                     required.setdefault(name, path)

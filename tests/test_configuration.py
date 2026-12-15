@@ -58,11 +58,14 @@ def test_example_or_incomplete_row_does_not_replace_a_control(repo, fence):
 def test_removed_control_leaves_an_obsolete_row(repo):
     (repo / "plugin-hooks/sample.sh").unlink()
     (repo / "SETUP_GUIDE.md").write_text(INTRO + "`CLAUDNA_SAMPLE=1`\n")
+    (repo / "scripts").mkdir()
+    (repo / "scripts/qualify_package.py").write_text('env = {"CLAUDNA_SAMPLE": "1"}\n')
     assert any("CLAUDNA_SAMPLE" in error for error in check(repo))
 
 
 @pytest.mark.parametrize("source,content", [
     ("plugin-hooks/new.sh", 'echo "${CLAUDNA_EXTRA:-0}"'),
+    ("scripts/user_command.py", 'import os\nos.getenv("CLAUDNA_EXTRA")'),
     ("lib/claudna/new.py", 'import os\nos.getenv("CLAUDNA_EXTRA")'),
     ("skills/demo/usage.md", "Set `CLAUDNA_EXTRA` to enable this mode."),
 ])
