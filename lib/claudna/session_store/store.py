@@ -28,6 +28,7 @@ from .fsio import (DIR_MODE, append_jsonl, append_jsonl_many, atomic_write_json,
                    file_size, read_json)
 from .paths import SessionPaths, session_ids, session_paths, state_root, validate_root
 from .project import (
+    Log,
     SESSION_SCHEMA,
     RebuildReport,
     by_segment,
@@ -56,6 +57,10 @@ class DamagedConsumers(StoreError, ValueError):
     """The stored watermarks cannot be trusted. Readers and writers must stop."""
 
 
+def captured_lifecycle(log: Log) -> bool:
+    return log.projected_from["skipped"] == 0 and any(e["kind"] == "session.opened" for e in log.events)
+
+
 def capture_state(paths: SessionPaths) -> str:
     """Classify capture evidence without changing the physical ``exists`` predicate.
 
@@ -67,8 +72,7 @@ def capture_state(paths: SessionPaths) -> str:
     if not paths.dir.is_dir():
         return "absent"
     lifecycle = load_lifecycle(paths)
-    opened = any(event["kind"] == "session.opened" for event in lifecycle.events)
-    if opened and lifecycle.projected_from["skipped"] == 0:
+    if captured_lifecycle(lifecycle):
         return "captured"
     malformed = lifecycle.projected_from["skipped"] > 0
     remnants = paths.lifecycle.exists()
@@ -472,24 +476,37 @@ class SessionHandle:
                 return None
             return self._seal_open_locked(lifecycle)
 
-    def _append_once(self, kind: str, data: dict, key: tuple[str, ...]) -> dict:
+    def _append_once(self, kind: str, data: dict, key: tuple[str, ...], *, parent_agent_cli: str | None = None) -> dict:
         """Replay a delegation transition under the same lock as its durable append."""
         data = ev.cap_text(kind, data)
         ev.check_data(kind, data)
         if not self.exists():
             raise StoreError("delegation requires an existing parent session")
         with self._locked():
-            events = load_lifecycle(self.paths).events
+            log = load_lifecycle(self.paths)
+            events = log.events
+            if not captured_lifecycle(log):
+                raise StoreError("delegation requires intact captured parent history")
+            provider = session_facts(events).agent_cli
+            if parent_agent_cli is not None and provider != parent_agent_cli:
+                raise StoreError("delegation parent provider changed")
+            if kind == "delegation.updated" and provider == data["provider"]:
+                raise StoreError("parent and worker must have different providers")
             decision = kind == "delegation.updated" and data["phase"] in ("accepted", "rejected")
-            if decision:
+            if kind == "delegation.updated" and (decision or data["phase"] == "cleaned"):
+                # Recheck under the writer lock. A restore must not transfer
+                # cleanup or an assessment to a different observed worker.
                 job_events = [e for e in events if e["kind"] == kind
                               and e["data"]["job_id"] == data["job_id"]]
-                if not any(e["data"]["phase"] == "finished" for e in job_events):
-                    raise StoreError("job has no observed finish")
+                finishes = [e["data"] for e in job_events if e["data"]["phase"] == "finished"]
+                expected = {**data, "phase": "finished", "cleanup": "pending", "summary": ""}
+                if finishes != [expected]:
+                    raise StoreError("delegation requires one matching observed finish")
+            if decision:
                 for event in job_events:
                     prior = event["data"]
                     if prior["phase"] in ("accepted", "rejected"):
-                        if prior["phase"] != data["phase"] or prior["summary"] != data["summary"]:
+                        if prior != {**data, "cleanup": prior["cleanup"]}:
                             raise StoreError("conflicting delegation decision")
                         return event  # Cleanup is independent of a parent's decision.
             for event in events:
@@ -499,8 +516,8 @@ class SessionHandle:
                     return event
             return self._append_locked(kind, data, seg=None)
 
-    def link_child(self, child_sid: str, *, relation: str = "continuation",
-                   child_agent_cli: str | None = None, job_id: str | None = None) -> dict:
+    def link_child(self, child_sid: str, *, relation: str = "continuation", child_agent_cli: str | None = None,
+                   job_id: str | None = None, parent_agent_cli: str | None = None) -> dict:
         if relation == "continuation":
             return self.append("session.child_linked", {"child_sid": child_sid})
         if relation != "delegation" or child_agent_cli not in ev.AGENT_CLIS or not job_id or not child_sid:
@@ -510,7 +527,7 @@ class SessionHandle:
         validate_sid(child_sid)
         return self._append_once("session.child_linked", {
             "child_sid": child_sid, "relation": relation, "child_agent_cli": child_agent_cli, "job_id": job_id,
-        }, ("job_id", "relation"))
+        }, ("job_id", "relation"), parent_agent_cli=parent_agent_cli)
 
     def set_private(self, private: bool, *, by: str = "user") -> dict:
         return self.append("session.privacy_set", {"private": private, "by": by})

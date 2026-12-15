@@ -128,6 +128,8 @@ def show(store: SessionStore, sid: str) -> dict:
             job = delegations.setdefault(data["job_id"], {})
             if data["phase"] in ("accepted", "rejected"):
                 job.update(decision=data["phase"], evidence=data["summary"])
+            elif data["phase"] == "cleanup_pending" and job.get("phase") == "cleaned":
+                continue  # Older writers could report a refresh failure after durable cleanup.
             else:
                 job.update(data)
         elif event["kind"] == "session.child_linked" and data.get("relation") == "delegation":

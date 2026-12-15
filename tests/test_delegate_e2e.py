@@ -244,6 +244,41 @@ def test_preflight_reports_inaccessible_store(harness):
     assert not Path(harness["WORKER_STARTED"]).exists()
 
 
+def test_restored_terminal_payloads_do_not_disable_other_projects(harness, tmp_path):
+    """A captured parent has none of the delegated jobs from a restored directory."""
+    old = "00000000-0000-4000-8000-000000000002"
+    capture_parent(harness, sid=old)
+    capture_parent(harness)
+    root = Path(harness["HOME"]) / ".claudna"
+    parent = root / "sessions" / old
+    directory = parent / "delegation"
+    directory.mkdir()
+    for index, result in enumerate([
+        dict(phase="finished", outcome="completed", child_sid="old-child", exit_code=0, permission_denials=0),
+        dict(phase="finished", outcome="cancelled", child_sid=None, exit_code=-9, permission_denials=0),
+        dict(phase="recovered", outcome="incomplete", child_sid=None, exit_code=None,
+             recovery_evidence="Operator checked the owned worker termination receipt."),
+    ]):
+        job = f"00000000-0000-4000-8000-00000000001{index}"
+        state = dict(version=1, job_id=job, parent_sid=old, parent_provider="codex", provider="claude",
+                     cwd="/old", base="0" * 40, coordination_cleared=True, **result)
+        (directory / f"{job}.json").write_text(json.dumps(state))
+    before = {p: p.read_bytes() for p in parent.rglob("*") if p.is_file()}
+    for index in range(2):
+        rc, report = cli(harness, EVAL_SCRIPT, "--workspace", tmp_path / f"owned-{index}")
+        assert rc == 0 and report["passed"], report
+        assert report["worker"]["cleanup"] == "complete" and report["settlement"]["verified"]
+    rc, status = cli(harness, "delegate.py", "status", "--parent", SID)
+    assert rc == 0 and status["active"] is None
+    assert len({d["job_id"] for d in status["delegations"]}) == 2
+    assert before == {p: p.read_bytes() for p in parent.rglob("*") if p.is_file()}
+    rc, audit = cli(harness, "delegate.py", "reconcile", "--dry-run")
+    assert rc == 0 and audit["outcome"] == "idle"
+    assert sorted(d["category"] for d in audit["diagnostics"]) == [
+        "missing_finished", "missing_finished", "operator_recovered"]
+    assert "Operator checked" not in json.dumps(audit)
+
+
 def test_preflight_reports_non_directory_store(harness):
     root = Path(harness["HOME"]) / ".claudna"
     root.write_text("invalid root", encoding="utf-8")
