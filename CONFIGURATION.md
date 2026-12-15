@@ -12,7 +12,7 @@
 | [Codex](SETUP_GUIDE.md#codex-workflows-and-continuity) | The operator reviews hook trust separately. The declared hooks cover the session store and startup briefing. Summaries still use Claude. Claude's permission, formatting, notification, compaction prompt and telemetry hooks are absent. |
 | [Cursor](README.md#cursor) | Skills and agents only. Skip automatic hook settings. Check the [host catalog](documentation/guides/PACKAGE_SUPPORT.md#declared-support) before configuring a workflow. |
 
-**Privacy and cost** — with working store hooks, new Claude Code and Codex sessions save redacted prompt text locally. Automatic summaries send redacted user and assistant prose from the host transcript to Claude and may incur charges. **Disabling prompt capture alone still permits those calls.** Draft writes to a Claudron vault require opt-in.
+**Privacy and cost** — with working store hooks, new Claude Code and Codex sessions save redacted prompt text locally. Automatic summaries send redacted user and assistant prose from the host transcript to Claude and may incur charges. **Disabling prompt capture alone still permits those calls.** Automatic vault harvesting requires opt-in. The capture skill can write drafts independently.
 
 [Session data](#session-data-and-background-work) · [Startup and hooks](#startup-and-hooks) · [Installation and settings](#installation-and-settings) · [Integrations](#integrations) · [Skill flags](#skill-flags)
 
@@ -37,8 +37,8 @@ Use literal `0` or `1` for switches. Defaults below describe **new** sessions. O
 | `CLAUDNA_SESSION_SUMMARY` | On | `0` opts out of automatic segment summaries. `1` explicitly enables them even with harvest set to `0`. Private sessions suppress summaries. |
 | `CLAUDNA_SUMMARY_MODEL` | `haiku` | Model name passed to the Claude summary worker when it runs. Model choice can affect cost. |
 | `CLAUDNA_CLAUDE_BIN` | `claude` on PATH | Executable name or path for the summary worker. It uses a stored login or `ANTHROPIC_API_KEY` and skips settings sources such as `apiKeyHelper`. Check which account will be billed. |
-| `CLAUDNA_HARVEST` | Off | `1` permits draft harvest at startup for eligible Git sessions with summaries and Claudron. Enabling it on resume can include earlier summaries. Explicit `0` also turns off summaries unless explicitly enabled. Leaving it unset for a new session keeps summaries on. |
-| `CLAUDNA_HARVEST_INTERVAL_H` | 6 hours | Numeric hours between eligible harvest runs. An idle run shortens the next wait to at most one hour. Later session starts trigger checks. |
+| `CLAUDNA_HARVEST` | Off | `1` opts a Git session into draft harvesting, potentially including earlier summaries on resume. Explicit `0` also disables summaries unless explicitly enabled. Leaving it unset for a new session keeps summaries on. |
+| `CLAUDNA_HARVEST_INTERVAL_H` | 6 hours | Numeric hours between eligible harvest runs. An idle run shortens the next wait to at most one hour. |
 | `CLAUDNA_CLAUDRON_BIN` | `claudron` on PATH | Executable name or path for the store's Claudron calls. Skills invoking `claudron` directly still need it on PATH. |
 | `CLAUDNA_SKILL_LOG` | On | `0` suppresses local skill records, including Codex procedure entries and Claude's compatibility feed. `1` permits recording subject to privacy and store settings. |
 | `CLAUDNA_STATE_DIR` | `~/.claudna` | Absolute private directory for the store, artifacts, scratch, markers and logs. Use it consistently across hosts and readers. Relative roots are rejected. Changing roots leaves earlier data in place. |
@@ -47,7 +47,9 @@ Use literal `0` or `1` for switches. Defaults below describe **new** sessions. O
 | `CLAUDNA_RETAIN_DAYS` | 30 days | Nonnegative age cap in days. May retire unacknowledged segments. `0` disables this cap while keeping acknowledgement-based retirement. |
 | `CLAUDNA_HANDOFF_LEGACY_COPY` | On | `0` prevents refreshing the existing project `.claude/session.md` on handoff. `1` permits eligible copies, even for a private session. Handoffs containing session-owned workflow evidence skip this copy. |
 
-For one session, the [store CLI](lib/claudna/session_store/cli.py) command `private <session-id>` suppresses subsequent activity, skill telemetry, summarization and harvest while set. It leaves existing records and the handoff-copy choice intact. **Keep it set for sensitive sessions.** Clearing it with `--off` before a segment closes can include text entered while private in a later summary. See [retention, health and privacy](SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in) and [storage ownership](documentation/guides/STORAGE_OWNERSHIP.md).
+**Harvest needs two things.** A session must opt in. Once summaries exist, a later eligible startup with `CLAUDNA_HARVEST=1` and Claudron available must start the automatic worker. It checks eligible sessions across the state root. Resuming with the variable unset preserves eligibility but cannot start the worker.
+
+**Session privacy.** The [store CLI](lib/claudna/session_store/cli.py) command `private <session-id>` suppresses subsequent activity, skill telemetry, summarization and harvest while set. It leaves existing records and the handoff-copy choice intact. Keep it set for sensitive sessions. Clearing it with `--off` before a segment closes can include text entered while private in a later summary. See [retention, health and privacy](SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in) and [storage ownership](documentation/guides/STORAGE_OWNERSHIP.md).
 
 ## Startup and hooks
 
@@ -55,7 +57,7 @@ For one session, the [store CLI](lib/claudna/session_store/cli.py) command `priv
 |---|---|---|
 | `CLAUDNA_SESSION_BRIEFING` | On | Claude Code startup or clear and Codex startup. `0` skips the briefing, including its GitHub lookups. `1` allows it. Store capture and delegation reconciliation are independent. |
 | `CLAUDNA_UPDATE_CHECK` | On | Claude Code and Codex. `0` skips just the stable-release lookup. `1` permits the briefing to check GitHub via `gh` with a 24-hour cache. This never installs updates. |
-| `CLAUDNA_PRECOMPACT_REFLECT` | On | Claude Code. `0` disables clauDNA's capture prompt before compaction. `1` allows it when clauDNA owns that role. [Claudron's hook](SETUP_GUIDE.md#74-hook-stacking-with-claudrons-session-loop) has its own policy. |
+| `CLAUDNA_PRECOMPACT_REFLECT` | On | Claude Code. `0` disables clauDNA's pre-compaction prompt to run [capture](skills/capture/SKILL.md). `1` permits the prompt even with harvest off. [Claudron's hook](SETUP_GUIDE.md#74-hook-stacking-with-claudrons-session-loop) has its own policy. |
 | `CLAUDNA_TELEMETRY` | On with the store | Claude Code Skill events. `0` disables the local [compatibility feed](SETUP_GUIDE.md#8-telemetry). `1` explicitly requests it even with the store off. Privacy, child suppression and the skill log opt-out still win. No uploader. |
 | `CLAUDNA_TELEMETRY_PATH` | `telemetry/skill-events.jsonl` under the state root | Claude Code feed and report reader. Use an absolute file inside the effective root. Invalid overrides skip the write. Changing the path leaves older files in place. |
 
