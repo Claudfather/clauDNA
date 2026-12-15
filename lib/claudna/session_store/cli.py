@@ -438,6 +438,18 @@ def _read(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if len(argv) == 3 and argv[0] == "release-notice":
+        from claudna.release_notice import release_notice
+
+        try:
+            store = SessionStore()
+            owned_session(store, argv[2], argv[1])
+            notice = release_notice(store.root, argv[1])
+            if notice:
+                print(notice)
+        except (OSError, ValueError):
+            pass  # optional briefing, including when the cache is unwritable
+        return 0
     if argv == ["native-session-id"]:
         try:
             payload = json.loads(sys.stdin.buffer.read())

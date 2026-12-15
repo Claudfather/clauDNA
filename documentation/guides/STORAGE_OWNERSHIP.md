@@ -204,6 +204,11 @@ Permissions/reflection/attributable diagnostics and summary stderr live in the
 session's `hooks/`; global bootstrap/whole-store diagnostics retain fixed codes
 and counts. Health exposes aggregate counts without payload/private identity.
 
+The optional startup release check shares `R/release-check.json` across projects.
+It stores the last check time, stable tag or null, and per-host reminder times.
+Concurrent starts skip a busy `R/.release-check.lock`. Neither file contains
+project paths, session IDs or credentials.
+
 Delegation keeps one global lock and a version-1 `active.json` containing only
 `version`, `job_id`, `parent_sid`, `parent_provider`. It derives the durable 32 KiB
 payload path from those validated identities under the parent session, writes it

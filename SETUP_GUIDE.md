@@ -334,6 +334,8 @@ Every supported interactive session opens with a short context briefing injected
 - **Disable it** with `CLAUDNA_SESSION_BRIEFING=0` (same pattern as `CLAUDNA_PRECOMPACT_REFLECT`).
 - **Bots / CI / `claude -p`:** set `CLAUDNA_SESSION_BRIEFING=0` to suppress the briefing (§4.4). Startup still reconciles an existing known-terminal delegation slot independently of this setting.
 - PR and review-request lookups require `gh` and session-owned scratch. The hook wraps those reads with `timeout` when that command is available. Unavailable lookups omit the corresponding context.
+- Claude Code and Codex share a daily check for the latest stable [clauDNA release](https://github.com/Claudfather/clauDNA/releases/latest). It uses `gh` with a two-second timeout and caches the result, including failures, for 24 hours across projects. If the loaded version is older, the briefing asks the coordinator to offer an upgrade at most once per host in 24 hours. Delegated workers skip the check. Set `CLAUDNA_UPDATE_CHECK=0` to disable just this lookup.
+- The hook cannot see marketplace pins. The coordinator should skip offers for known pins and obtain explicit approval for updates or pin changes. The hook never installs anything or changes trust. After a Codex upgrade, [review SessionStart and verify Delegate in a fresh chat](documentation/guides/PACKAGE_SUPPORT.md#review-sessionstart-after-an-upgrade).
 - When the session store has harvested (§3.7), the briefing adds one `Memory:` line with the last run's result, so a harvest that stopped working gets noticed.
 
 ### 3.7 Session store (capture and summaries on by default, harvest opt-in)

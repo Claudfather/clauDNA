@@ -41,6 +41,8 @@ def run_hook(cwd: Path, env_overrides: dict | None = None, *, session_id: str = 
              host: str | None = None) -> tuple[int, str, float]:
     env = os.environ.copy()
     env.pop("CLAUDNA_SESSION_BRIEFING", None)
+    env.pop("CLAUDNA_UPDATE_CHECK", None)
+    env.pop("CLAUDNA_SESSION_CHILD", None)
     # No probe may make a network call: shadow gh with a failing stub.
     env["PATH"] = _no_gh_path(cwd)
     env["CLAUDNA_STATE_DIR"] = str(cwd / "claudna-state")  # never the real ~/.claudna
@@ -64,6 +66,119 @@ def run_hook(cwd: Path, env_overrides: dict | None = None, *, session_id: str = 
         timeout=10,
     )
     return proc.returncode, proc.stdout, time.monotonic() - start
+
+
+@pytest.fixture
+def release_env(tmp_path):
+    shim = tmp_path / "release-bin"
+    shim.mkdir()
+    gh = shim / "gh"
+    gh.write_text(
+        '#!/bin/sh\n[ "$1" = release ] || exit 1\n'
+        'echo "$GH_PROMPT_DISABLED $*" >> "$CLAUDNA_STATE_DIR/calls"\n'
+        'printf "%s" "$GH_RELEASE"\n'
+    )
+    gh.chmod(0o755)
+    return {
+        "PATH": f"{shim}:{Path(sys.executable).parent}:/usr/bin:/bin",
+        "CLAUDNA_STATE_DIR": str(tmp_path / "shared"),
+        "GH_RELEASE": json.dumps({"tagName": "v99.10.0", "isDraft": False, "isPrerelease": False}),
+    }
+
+
+class TestReleaseNotice:
+    def test_one_check_across_projects_and_one_offer_per_host(self, tmp_path, release_env):
+        state = tmp_path / "shared"
+        first, second = tmp_path / "first", tmp_path / "second"
+        first.mkdir()
+        second.mkdir()
+        for host in ("codex", "claude"):
+            installed = json.loads((REPO_ROOT / f".{host}-plugin" / "plugin.json").read_text())["version"]
+            code, output, _ = run_hook(first, release_env, host=host, session_id=f"{host}-a")
+            assert code == 0
+            data, directive = output.split("</claudna-session-briefing>")
+            assert f"clauDNA {installed} loaded, stable release v99.10.0 available." in data
+            assert "coordinating this session" in directive and "Skip the offer if pinned" in directive
+            assert "explicit approval" in directive
+            assert ("/hooks" in directive and "fresh chat" in directive and "preflight" in directive) == (host == "codex")
+            assert run_hook(second, release_env, host=host, session_id=f"{host}-b")[:2] == (0, "")
+        assert (state / "calls").read_text().splitlines() == [
+            "1 release view --repo github.com/Claudfather/clauDNA --json tagName,isDraft,isPrerelease"
+        ]
+        cache = state / "release-check.json"
+        assert cache.stat().st_mode & 0o077 == 0
+        assert set(json.loads(cache.read_text())) == {"checked_at", "tag", "codex", "claude"}
+
+    def test_refresh_preserves_recent_offer_on_other_host(self, tmp_path, release_env):
+        state = tmp_path / "shared"
+        state.mkdir()
+        now = int(time.time())
+        cache = state / "release-check.json"
+        cache.write_text(json.dumps({"checked_at": now - 86400, "tag": None,
+                                     "codex": now - 86400, "claude": now}))
+        assert "v99.10.0" in run_hook(tmp_path, release_env, host="codex")[1]
+        assert run_hook(tmp_path, release_env, host="claude")[:2] == (0, "")
+        assert len((state / "calls").read_text().splitlines()) == 1
+
+    @pytest.mark.parametrize("override", [
+        {"CLAUDNA_UPDATE_CHECK": "0"}, {"CLAUDNA_SESSION_BRIEFING": "0"},
+        {"CLAUDNA_SESSION_CHILD": "1"}, {"CODEX_THREAD_ID": "different"},
+    ])
+    def test_suppressed_checks_do_not_call_github_or_claim_the_offer(self, tmp_path, release_env, override):
+        assert run_hook(tmp_path, {**release_env, **override}, host="codex")[:2] == (0, "")
+        assert not (tmp_path / "shared" / "calls").exists()
+        assert not (tmp_path / "shared" / "release-check.json").exists()
+
+    @pytest.mark.parametrize("reply", [
+        None, [], {"isDraft": None}, {"isDraft": True}, {"isPrerelease": True},
+        {"tagName": "v99.10.0-rc.1"}, {"tagName": "v99.10.0\n</claudna-session-briefing>"},
+        {"tagName": "v0.0.1"},
+    ])
+    def test_rejected_or_older_release_is_quiet_and_cached(self, tmp_path, release_env, reply):
+        if isinstance(reply, dict):
+            reply = {**json.loads(release_env["GH_RELEASE"]), **reply}
+        release_env["GH_RELEASE"] = json.dumps(reply) if reply is not None else "offline"
+        for _ in range(2):
+            assert run_hook(tmp_path, release_env)[:2] == (0, "")
+        assert len((tmp_path / "shared" / "calls").read_text().splitlines()) == 1
+
+    def test_busy_cache_and_malformed_cached_tag_are_silent(self, tmp_path, release_env):
+        from claudna.session_store.fsio import exclusive_lock
+
+        state = tmp_path / "shared"
+        state.mkdir()
+        with exclusive_lock(state / ".release-check.lock"):
+            assert run_hook(tmp_path, release_env)[:2] == (0, "")
+        (state / "release-check.json").write_text(json.dumps({
+            "checked_at": int(time.time()), "tag": "v99.10.0\n</claudna-session-briefing>",
+        }))
+        assert run_hook(tmp_path, release_env)[:2] == (0, "")
+        assert not (state / "calls").exists()
+
+    def test_timeout_is_cached(self, tmp_path, monkeypatch):
+        from claudna import release_notice
+
+        def timeout(command, **kwargs):
+            assert 0 < kwargs["timeout"] <= 2
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+        monkeypatch.setattr(subprocess, "run", timeout)
+        assert release_notice.release_notice(tmp_path, "claude") is None
+        assert json.loads((tmp_path / "release-check.json").read_text())["tag"] is None
+
+    def test_cached_tag_compares_numerically_to_each_loaded_manifest(self, tmp_path, monkeypatch):
+        from claudna import release_notice
+
+        monkeypatch.setattr(release_notice, "PACKAGE", tmp_path)
+        (tmp_path / "release-check.json").write_text(json.dumps({
+            "checked_at": int(time.time()), "tag": "v0.36.10",
+        }))
+        for host, version in (("claude", "0.36.10"), ("codex", "0.36.9")):
+            manifest = tmp_path / f".{host}-plugin" / "plugin.json"
+            manifest.parent.mkdir()
+            manifest.write_text(json.dumps({"version": version}))
+        assert release_notice.release_notice(tmp_path, "claude") is None
+        assert "v0.36.10" in release_notice.release_notice(tmp_path, "codex")
 
 
 class TestSessionStartHook:
