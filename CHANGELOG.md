@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.36.3] - 2026-12-14
 ### Added
 - Claude Code and Codex startup briefings can offer a newer stable clauDNA release once per host per day. The check is advisory. Set `CLAUDNA_UPDATE_CHECK=0` to disable it.
 
