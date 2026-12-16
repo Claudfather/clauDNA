@@ -45,6 +45,7 @@ _DICT = (dict,)
 #: Native worker CLIs. A coordinator can own a session without being a worker.
 AGENT_CLIS = ("claude", "codex")
 SESSION_PROVIDERS = (*AGENT_CLIS, "grok-build")
+ARTIFACT_PROVIDERS = (*SESSION_PROVIDERS, "cursor")
 START_SOURCES = ("startup", "clear", "resume", "fork")
 DEFAULT_AGENT_CLI = "claude"
 

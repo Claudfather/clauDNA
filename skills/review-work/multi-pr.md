@@ -22,6 +22,8 @@ Resolve the actual current native owner and exact absolute `<scratch>` and `<art
 
 ## Step 3: Dispatch One Review Subagent per PR (Parallel)
 
+For Polish on a different provider use [private reviewers for Polish](SKILL.md#private-reviewers-for-polish). The coordinator handles the file and validation steps below for each read-only delegate. All review gates still apply.
+
 Soft cap: more than 5 PRs → confirm with the user or batch into waves of 5 — an unbounded fan-out multiplies review cost and scratch-dir churn without improving synthesis.
 
 Launch one `general-purpose` subagent per PR, all in parallel in a single message (Explore agents lack the Write tool — guide §1). Each subagent's prompt must include the actual SID/provider, exact absolute `<scratch>`/`<artifacts>` paths and assigned canonical report path, and tell it to:

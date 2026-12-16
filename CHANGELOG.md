@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/polish` runs Sonnet cleanup once per slice and repeats private Sol review and fixes through approval. Build owns one PR and its fixes. Only explicit `/ship merge` can land an approved PR.
 - Forge and Ironclad accept selected private revisions for rework and independent review.
 - Delegate can request native Claude `/simplify` on Sonnet for a pinned, committed diff. The result distinguishes completed reviewer tasks from ordinary worker success.
-- Delegate can use a verified local Grok Build Agents Window conversation to coordinate Claude Code or Codex in the source pilot. Preflight checks each eligible login independently and the existing job lock protects both routes. Shipped manifests and Cursor hooks are unchanged.
-- [Multi-host delegation plan](documentation/planning/2026-12-15-multi-host-delegation.md) and a native-host routing table for Delegate. An isolated Grok Build discovery probe can now inspect Delegate explicitly. Shipped host support is unchanged.
+- Delegate can use a verified local Grok Build Agents Window conversation to coordinate Claude Code or Codex in the source pilot. Preflight checks each eligible login independently and the existing job lock protects both routes. The pilot uses the same conversation for private workflow artifacts. Cursor remains hook-free.
+- [Multi-host delegation plan](documentation/planning/2026-12-15-multi-host-delegation.md) and a native-host routing table for Delegate. An isolated Grok Build discovery probe can now inspect Delegate explicitly. Marketplace availability is separate.
 - The support table and doctor now cover workflow resources, role prompts and hook implementations. Maintainers can check inert status fixtures against a selected package for Grok Build, Antigravity CLI, Gemini CLI and Muse Code.
 
 ### Changed

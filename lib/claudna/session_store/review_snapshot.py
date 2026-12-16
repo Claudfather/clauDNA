@@ -11,6 +11,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+from .events import ARTIFACT_PROVIDERS
+
 BYTE_LIMIT = 32 * 1024 * 1024
 SCAN_LIMIT = 256 * 1024 * 1024
 PATH_LIMIT = 50_000
@@ -224,7 +226,7 @@ def receipt_matches(data: bytes, expected: str, *, snapshot: str, plan: str, wai
     if (receipt.get("snapshot_sha256"), receipt.get("plan_sha256"), receipt.get("base")) != (snapshot, plan, base):
         raise ValueError("parent acceptance refers to different review inputs")
     if (receipt.get("verdict") != "accepted"
-            or receipt.get("host") not in ("claude", "codex", "cursor")
+            or receipt.get("host") not in ARTIFACT_PROVIDERS
             or not isinstance(receipt.get("spawn_id"), str) or not receipt["spawn_id"]
             or receipt["spawn_id"] != receipt.get("completed_wait_id")
             or receipt.get("reviewer_snapshot_sha256") != snapshot

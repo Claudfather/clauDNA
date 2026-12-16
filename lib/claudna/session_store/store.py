@@ -26,7 +26,7 @@ from typing import Iterator
 from . import events as ev
 from .fsio import (DIR_MODE, append_jsonl, append_jsonl_many, atomic_write_json, ensure_dir, exclusive_lock,
                    file_size, read_json)
-from .paths import SessionPaths, session_ids, session_paths, state_root, validate_root
+from .paths import SessionPaths, grok_session_id, session_ids, session_paths, state_root, validate_root
 from .project import (
     Log,
     SESSION_SCHEMA,
@@ -655,12 +655,14 @@ def owned_session(store: SessionStore, sid: str, host: str) -> SessionHandle:
     from .project import load_lifecycle, session_facts
 
     handle = store.session(sid)  # exact component validation, never normalization
-    if host not in ("claude", "codex", "cursor"):
+    if host not in ev.ARTIFACT_PROVIDERS:
         raise ValueError("unsupported artifact owner provider")
     if sid in ("SID", "SESSION_ID", "native-sid", "native-session-id"):
         raise ValueError("a verified native session ID is required")
+    if host == "grok-build" and grok_session_id() != sid:
+        raise ValueError("session does not match the native Grok Build conversation")
     variables = {"claude": ("CLAUDE_SESSION_ID",),
-                 "codex": ("CODEX_THREAD_ID", "CODEX_SESSION_ID"), "cursor": ()}[host]
+                 "codex": ("CODEX_THREAD_ID", "CODEX_SESSION_ID"), "cursor": (), "grok-build": ()}[host]
     if any(os.environ.get(key) and os.environ[key] != sid for key in variables):
         raise ValueError("conflicting native session identity")
     if handle.exists():

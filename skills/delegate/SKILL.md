@@ -23,7 +23,7 @@ Infer the lens from ordinary intent and announce it; the user need not write a d
 |---|---|
 | **Consult** | Read-only independent answer or critique. Return answer/verdict first, then source-backed reasons and actionable findings, alternatives/tradeoffs, and uncertainties or missing evidence. Check the opinion against the supplied sources and question. |
 | **Execute** | Bounded implementation in exact owned paths. Return changed paths, behavior, actual check results and remaining limitations. |
-| **Simplify** | Clean up an owned diff without changing behavior. For native Claude `/simplify` from Codex use the pinned Sonnet request below. For generic cleanup omit that field. Keep the procedure and its evidence explicit. |
+| **Simplify** | Clean up an owned diff without changing behavior. For native Claude `/simplify` from Codex or Grok Build use the pinned Sonnet request below. For generic cleanup omit that field. Keep the procedure and its evidence explicit. |
 
 Derive a compact five-part brief from the conversation and inspected source: **objective; source/base and owned scope; preservation constraints; expected output and evidence/check; time bound**. Fill known details yourself; clarify only a material ambiguity that blocks authorized work.
 
@@ -62,7 +62,7 @@ For example, Grok Build can send an unpinned consult to Claude when Codex has ex
 
 ## Native Claude simplification
 
-For an explicitly requested native pass, add `"native_simplify":{"base":"<full base commit>","head":"<full HEAD>"}` to Step 4. Use `provider: claude`, `model: sonnet`, `read_only: false` from Codex. Specify the exact changed paths and behavior to preserve. Omit slash commands from `task`. The launcher invokes the command and permits its four reviewers only on this route.
+For an explicitly requested native pass, add `"native_simplify":{"base":"<full base commit>","head":"<full HEAD>"}` to Step 4. Use `provider: claude`, `model: sonnet`, `read_only: false` from Codex or Grok Build. Specify the exact changed paths and behavior to preserve. Omit slash commands from `task`. The launcher invokes the command and permits its four reviewers only on this route.
 
 Require the matching `native_simplify` receipt with `reviewer_input: full_patch` in addition to Step 5. Verify the edits, inspect all changed paths and settle independently. A successful generic worker or a prose assertion gives no cleanup credit. Missing evidence leaves the requested operation unresolved. Preserve existing edits and reconcile the first job before any new attempt. See [native evidence](native-clis.md#simplification-capability).
 

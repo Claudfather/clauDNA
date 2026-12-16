@@ -13,7 +13,7 @@ argument-hint: "<goal | plan | --resume selected-run> [--auto] [--merge | --admi
 
 ## Procedure
 
-Confirm the objective, repositories, exclusions, acceptance checks, decision owners and authority for each action. Preserve previous instructions. `--auto` skips prompts and reports unresolved decisions. `--merge` authorizes ordinary landing within scope. `--admin` requires explicit scoped admin authority and retains Ship's gates. Neither implies deployment. On Cursor prepare a handoff for the native review gates. Check host and model availability before promising unattended completion.
+Confirm the objective, repositories, exclusions, acceptance checks, decision owners and authority for each action. Preserve previous instructions. `--auto` skips prompts and reports unresolved decisions. `--merge` authorizes ordinary landing within scope. `--admin` requires explicit scoped admin authority and retains Ship's gates. Neither implies deployment. Check [Polish’s required routes](../polish/SKILL.md#procedure) before promising unattended completion. In the local Grok Build Agents Window check both worker routes independently. Keep other chains moving and hand off only an unavailable operation with its evidence.
 
 ### Select the work
 

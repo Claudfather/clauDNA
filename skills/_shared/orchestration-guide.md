@@ -25,6 +25,8 @@ python3 -B "<claudna-root>/lib/claudna/session_store" paths \
   --session "<verified-native-sid>" --host "<provider>" --kind artifacts --create
 ```
 
+In the local Grok Build Agents Window use `--host grok-build` with the conversation verified by [Delegate preflight](../delegate/SKILL.md#procedure). The same identity owns artifacts before and after first dispatch. Never substitute a Cursor ID or enable hooks.
+
 Use the exact returned absolute paths as `<scratch>` and `<artifacts>`. Allocate scratch only when working files are needed and reuse the caller's allocation when nested. Resolve artifacts only when durable output is needed. The existing allocator makes unique private scratch beneath the native session; do not construct the allocation yourself.
 
 If identity is absent, conflicting, or unverified, or ordinary filesystem permission denies allocation, report persistence as partial/unavailable and stop that write; do not fall back to `mktemp`, an OS temporary directory, a fabricated SID, cwd-derived identity, arbitrary latest session, or operation ID. Continue authorized read-only analysis in chat where possible. Missing evidence does not establish that a host is unsupported. Cursor remains hook-free. Native identity/write acceptance is required before merge/release; static instructions and executable fixtures are separate evidence.

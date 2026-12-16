@@ -399,6 +399,27 @@ def test_grok_does_not_repair_or_replace_damaged_history(grok, tmp_path):
     assert not Path(grok["WORKER_STARTED"]).exists()
 
 
+def test_grok_artifact_owner_survives_first_dispatch(grok, tmp_path):
+    def allocate(sid=SID):
+        return process(grok, [sys.executable, "-B", "-S", str(ROOT / "lib/claudna/session_store"),
+                              "paths", "--host", "grok-build", "--session", sid, "--kind", "artifacts", "--create"])
+
+    directory = Path(grok["HOME"]) / ".claudna" / "sessions" / SID
+    assert allocate(SID[:-1] + "2").returncode != 0
+    assert not directory.parent.exists()
+    before = allocate()
+    assert before.returncode == 0, before.stderr
+    assert Path(before.stdout.strip()) == directory / "artifacts"
+    assert not (directory / "lifecycle.jsonl").exists()
+    payload = fixture_job(grok, tmp_path, "grok-build", "codex")
+    rc, job = cli(grok, "delegate.py", "run", "--request", "-", payload=payload)
+    assert rc == 0 and job["cleanup"] == "complete"
+    after = allocate()
+    assert after.returncode == 0 and after.stdout == before.stdout
+    grok.pop("CURSOR_AGENT_STORE_FILES_DIR")
+    assert allocate().returncode != 0
+
+
 def fixture_job(harness, tmp_path, parent, provider):
     workspace = tmp_path / "work"
     workspace.mkdir()
@@ -468,12 +489,17 @@ def test_grok_direct_run_respects_identity_and_pins(grok, tmp_path, override):
     assert not (Path(grok["HOME"]) / ".claudna/sessions").exists()
 
 
-@pytest.mark.parametrize("mode", ["success", "generic", "missing", "other_diff", "wrong_model", "exit",
+@pytest.mark.parametrize("mode", ["success", "grok_success", "generic", "missing", "other_diff", "wrong_model", "exit",
                                   "replayed", "denied", "foreign", "empty", "no_calls", "other_command",
                                   "unrelated_result", "other_agent", "whitespace", "no_result_sid", "missing_event_sid",
                                   "no_assignment", "wrong_assignment", "partial_patch"])
-def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_path, mode):
-    capture_parent(harness)
+def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_path, mode, request):
+    parent = "codex"
+    if mode == "grok_success":
+        request.getfixturevalue("grok")
+        parent, mode = "grok-build", "success"
+    else:
+        capture_parent(harness)
     work = tmp_path / "slice"
     work.mkdir()
 
@@ -542,6 +568,8 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
     binary = Path(harness["PATH"].split(os.pathsep)[0]) / "claude"
     binary.write_text(f"""#!{sys.executable}
 import sys
+if sys.argv[1:] == ["auth", "status"]:
+    sys.exit(0)
 prompt = sys.stdin.read()
 assert prompt.startswith('/simplify ') and 'No subagents' not in prompt
 assert '{base}...{head}' in prompt and 'owned.txt' in prompt
@@ -550,7 +578,7 @@ assert sys.argv[sys.argv.index('--permission-prompts') + 1] == 'none'
 print({chr(10).join(map(json.dumps, records))!r})
 sys.exit({int(mode == 'exit')})
 """)
-    payload = dict(parent_sid=SID, parent_provider="codex", provider="claude", cwd=str(work),
+    payload = dict(parent_sid=SID, parent_provider=parent, provider="claude", cwd=str(work),
                    owned_paths=["owned.txt"], task="Preserve output", workspace_owned=True, model="sonnet",
                    native_simplify={"base": base, "head": head})
     rc, report = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)

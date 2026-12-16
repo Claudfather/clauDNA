@@ -82,3 +82,12 @@ def test_retirement_preserves_a_discoverable_migration_path():
     assert "build-all" in (root / "scripts/removed-skills.txt").read_text().splitlines()
     assert "Replaces /build-all" in skill("deliver")
     assert "RUN_LOG.md" in skill("deliver") and "read-only reconciliation" in skill("deliver")
+
+
+def test_polish_routes_required_procedures_independently():
+    polish = skill("polish")
+    assert "Grok Build" in polish and "Grok Build" in skill("deliver")
+    assert "On Cursor prepare a handoff" not in skill("deliver")
+    assert "gpt-6.2-sol" in skill("review-work") and "read_only" in skill("review-work")
+    assert "Grok Build" in text("delegate/native-clis.md").split("## Simplification capability")[1]
+    assert "--host grok-build" in text("_shared/orchestration-guide.md")

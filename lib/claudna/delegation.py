@@ -19,7 +19,7 @@ from pathlib import Path
 from claudna.redact import redact_strings, redact_text
 from claudna.session_store.events import AGENT_CLIS, SESSION_PROVIDERS
 from claudna.session_store.fsio import atomic_write_json, ensure_dir, exclusive_lock, read_json
-from claudna.session_store.paths import CHILD_ENV, InvalidSessionId, validate_sid
+from claudna.session_store.paths import CHILD_ENV, GrokIdentityError, InvalidSessionId, grok_session_id, validate_sid
 from claudna.session_store.project import load_lifecycle, session_facts
 from claudna.session_store.store import SessionHandle, SessionStore, StoreError, captured_lifecycle, record_delegation
 
@@ -292,22 +292,10 @@ def _parent(store: SessionStore, sid: str, provider: str):
 
 def _grok_parent(store: SessionStore) -> SessionHandle:
     """Resolve the Agents Window conversation from the current shell, never from request JSON."""
-    sid = os.environ.get("CURSOR_CONVERSATION_ID")
-    if os.environ.get("CURSOR_AGENT") != "1" or not sid:
-        raise ParentUnavailable("use a Grok Build agent shell", "missing_native_identity", "unknown")
     try:
-        valid = str(uuid.UUID(sid)) == sid
-    except ValueError:
-        valid = False
-    if not valid:
-        raise InvalidSessionId("invalid Grok Build conversation ID")
-    other_ids = ("CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_SESSION_ID",
-                 "CLAUDE_CODE_SESSION_ID", "GROK_SESSION_ID")
-    if any(os.environ.get(k) for k in other_ids):
-        raise ParentUnavailable("conflicting host identity", "conflicting_native_identity", "unknown")
-    folder = Path(os.environ.get("CURSOR_AGENT_STORE_FILES_DIR", ""))
-    if not folder.is_absolute() or not folder.is_dir() or sid not in folder.resolve().parts:
-        raise ParentUnavailable("agent store does not match conversation", "unverified_agent_store", "unknown")
+        sid = grok_session_id()
+    except GrokIdentityError as exc:
+        raise ParentUnavailable(str(exc), exc.reason, "unknown") from exc
     parent = store.session(sid)
     if parent.paths.dir.is_symlink() or parent.paths.lock.is_symlink():
         raise DelegationError("unsafe parent session directory or lock")
