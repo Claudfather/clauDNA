@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Codex records the summary preference but skips automatic summaries before reading dialogue. Claude Code summaries and explicit delegation keep their existing behavior. Session health distinguishes an opt-out from an unavailable provider.
 
 ### Fixed
+- Discovery fixtures can import the package verification helpers under Python 3.9.
 - Claude Code hook commands quote the plugin root so paths containing spaces stay intact.
 - Private Codex segments stay out of exports on replay. Repeated seals preserve completed summaries for the same input range.
 
