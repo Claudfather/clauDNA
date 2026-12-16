@@ -1,7 +1,7 @@
 ---
 name: review-work
 user-invocable: true
-description: "Use when the user needs a one-off review of changes or PRs. For review with fixes use /claudna:polish. For a plan use /claudna:ironclad. Replaces /review-changes, /review-pr."
+description: "Use when reviewing uncommitted changes or pull requests once. For fixes use /claudna:polish. For plans use /claudna:ironclad. Replaces /review-changes, /review-pr."
 argument-hint: "[changes|pr|multi-pr] [PR-numbers-or-args] [--private]"
 requires:
   - cli: gh

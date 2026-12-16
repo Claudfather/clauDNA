@@ -671,7 +671,7 @@
       "requires_context": null
     },
     "review-work": {
-      "description": "Use when the user needs a one-off review of changes or PRs. For review with fixes use /claudna:polish. For a plan use /claudna:ironclad. Replaces /review-changes, /review-pr.",
+      "description": "Use when reviewing uncommitted changes or pull requests once. For fixes use /claudna:polish. For plans use /claudna:ironclad. Replaces /review-changes, /review-pr.",
       "hosts": [
         "claude-code",
         "codex",
@@ -841,7 +841,7 @@
     "skills/qa/SKILL.md": "7a2365e3f854db561311c2f7ef5e542e37b3669339784292fd9c7fb99c2f7771",
     "skills/railway/SKILL.md": "9385eacd65f4ae91cfa838aa5a60982a7acf21ce5042a5c4eaa5c7ed246494b9",
     "skills/recall/SKILL.md": "3b44ea8eff5d1d4636b8b6ef8a1a86604145260b75ecd0fdf3130827a3542275",
-    "skills/review-work/SKILL.md": "3a810e525b3193a44772e759774a56b6a7e8126c78202ae6c1f590b8072945cd",
+    "skills/review-work/SKILL.md": "ebaa25280e7cccd4241a0bff54e845c8f4c85d6f7eb156ed08e1397406486493",
     "skills/session/SKILL.md": "a6cb9198b18e6f04c8f3df81a47a78ff89dffad12b129f36c143ae8fe395c495",
     "skills/ship/SKILL.md": "ae225ff6651779fd9303b35bf22479a063042f7df9de6459e5cef2d66bd61888",
     "skills/skill-scaffold/SKILL.md": "8b1e355533f37d73903a912fd20b59807d72416490e2219ad9417620e3d1e6b0",
