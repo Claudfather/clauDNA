@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-16
 ### Added
 - `/deliver` schedules independent slices and resumes interrupted plans. It replaces `/build-all`. Pass the original plan and selected run log to `/deliver --resume` for existing work.
 - `/polish` runs Sonnet cleanup once per slice and repeats private Sol review and fixes through approval. Build owns one PR and its fixes. Only explicit `/ship merge` can land an approved PR.
