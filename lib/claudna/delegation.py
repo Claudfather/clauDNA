@@ -103,7 +103,8 @@ def worker_prompt(request: Request) -> str:
         return ("/simplify Review the committed changes in this clean checkout. Run this exact command alone first: "
                 f"git {' '.join(_diff_args(refs))}\n"
                 "Run the four native foreground reviewers (reuse, simplification, efficiency, altitude) "
-                "and wait for each. Include each lens in its task description. "
+                "and wait for each. Include each lens in its task description. In EACH Agent prompt paste the "
+                "complete verbatim git diff output on its own lines, preserving every space. "
                 f"Edit only {json.dumps(request.owned_paths)}. No {limits}\n{request.task}")
     return f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, {limits}\n{request.task}"
 
@@ -118,6 +119,7 @@ class SimplifyEvidence:
         diff = _git(request.cwd, *_diff_args(self.refs))
         if not diff:
             raise DelegationError("native simplification requires a nonempty diff")
+        self.patch = diff
         self.digest = hashlib.sha256(diff.encode()).hexdigest()
         self.model = None
         self.diff_call = None
@@ -152,6 +154,9 @@ class SimplifyEvidence:
                 if call.get("name") == "Agent":
                     if not self.saw_diff or ident in self.agents or len(self.agents) >= len(self.lenses):
                         raise ValueError("unexpected reviewer")
+                    prompt = args.get("prompt")
+                    if not isinstance(prompt, str) or f"\n{self.patch}\n" not in f"\n{prompt}\n":
+                        raise ValueError("reviewer assignment missing the complete pinned diff")
                     words = re.findall(r"[a-z]+", str(args.get("description", "")).lower())
                     lens, = [name for name in self.lenses if name in words]
                     self.agents[ident] = lens
@@ -185,7 +190,8 @@ class SimplifyEvidence:
 
     def receipt(self) -> dict | None:
         if self.served and self.saw_diff and set(self.finished) == set(self.lenses):
-            return {**self.refs, "model": self.model, "diff_sha256": self.digest, "reviewers": self.finished}
+            return {**self.refs, "model": self.model, "diff_sha256": self.digest,
+                    "reviewer_input": "full_patch", "reviewers": self.finished}
         return None
 
 

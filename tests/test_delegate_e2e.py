@@ -336,7 +336,8 @@ def test_claude_to_codex_launcher_and_settlement(harness, tmp_path):
 
 @pytest.mark.parametrize("mode", ["success", "generic", "missing", "other_diff", "wrong_model", "exit",
                                   "replayed", "denied", "foreign", "empty", "no_calls", "other_command",
-                                  "unrelated_result", "other_agent", "whitespace", "no_result_sid", "missing_event_sid"])
+                                  "unrelated_result", "other_agent", "whitespace", "no_result_sid", "missing_event_sid",
+                                  "no_assignment", "wrong_assignment", "partial_patch"])
 def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_path, mode):
     capture_parent(harness)
     work = tmp_path / "slice"
@@ -368,8 +369,16 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
     for lens in ["reuse", "simplification", "efficiency", "altitude"]:
         task = {"type": "system", "task_id": "task-" + lens, "tool_use_id": "tool-" + lens,
                 "description": lens.title() + " review"}
+        assignment = {"prompt": "Review this complete change.\n" + patch}
+        if lens == "reuse":
+            if mode == "no_assignment":
+                assignment.clear()
+            if mode == "wrong_assignment":
+                assignment["prompt"] = "Review git diff HEAD^"
+            if mode == "partial_patch":
+                assignment["prompt"] = patch[:-3]
         records.append(call("Agent", "other" if mode == "other_agent" else task["tool_use_id"],
-                            description=task["description"]))
+                            description=task["description"], **assignment))
         records.append(dict(task, subtype="task_started"))
         records.append(dict(task, subtype="task_notification", status="completed"))
     if mode == "missing":
@@ -416,6 +425,7 @@ sys.exit({int(mode == 'exit')})
         assert rc == 0 and report["outcome"] == "completed"
         assert report["native_simplify"]["head"] == head
         assert len(report["native_simplify"]["reviewers"]) == 4
+        assert report["native_simplify"]["reviewer_input"] == "full_patch"
         assert "diff --git" not in json.dumps(report)
     else:
         assert rc == 1 and report["outcome"] != "completed" and "native_simplify" not in report
