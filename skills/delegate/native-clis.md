@@ -18,6 +18,16 @@ These are capability tiers, not CLI model aliases or price claims. Use verified 
 
 Keep outcomes distinct: **unavailable/unknown model or quota** is a routing/access limitation; **native failure** is an incomplete execution; **a denied required task action** prevents acceptance without an independently verified permitted result. Honor a pinned unavailable model by reporting the blocker, not substituting. A completed opinion with a real evidence gap can receive one bounded clarification/correction when authorized; a disagreement or refusal is not grounds to shop models. Preserve existing authorization and native controls throughout.
 
+## One-time launch approval
+
+Check the coordinator's shell restrictions separately from worker login. A signed-in CLI may still need access to its own local state or provider connection. A timeout alone does not establish the cause.
+
+1. Prefer the usual sandbox. If it cannot support this launch, explain the specific need and use the user's explicit authorization for native per-command review. Evidence from a prior, settled run can justify requesting review **before** a fresh launch. Never submit a failing probe just to trigger a prompt.
+2. In Claude Code, use Bash's native one-command approval for execution outside its sandbox when needed. In the Grok Build Agents Window, request the necessary access through the terminal's native approval control. Use only controls the host exposes. Present the standalone [launch command and quoted request](SKILL.md#host-input-transport) for the selected worker, workspace and task. Never approve a wrapper, command chain, reusable grant or settings change. Keep preflight, verification, status, reconciliation and settlement in the normal sandbox.
+3. Preserve Codex's read-only or workspace-write policy and Claude's native tool and permission limits. The host decides whether to allow the command. If approval is unavailable, denied or unanswered, report the blocker. If submission is uncertain, retain the handle and reconcile the original job. Never relaunch it, change stores or switch workers. A separate task needs its own review.
+
+Report login, native approval when observed, worker completion, acceptance and cleanup separately. A successful command does not prove that a prompt appeared. Redact startup errors and distinguish an observed denial from a suspected cause.
+
 ## Grok Build Agents Window
 
 Use the local agent shell and a source package containing `scripts/delegate.py` and `lib/`. This pilot is separate from marketplace discovery. The helper checks the conversation ID against the agent's own files directory. Leave host variables untouched. An editor launcher, a TUI, a model label or an exported ID alone cannot establish this binding.

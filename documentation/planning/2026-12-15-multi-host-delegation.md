@@ -4,7 +4,7 @@ type: plan
 status: active
 owner: "clauDNA maintainers"
 created: 2026-12-15
-updated: 2026-12-15
+updated: 2026-12-16
 ---
 
 ## Summary
@@ -52,8 +52,8 @@ Only the affected Grok Build pairing waits for its own evidence. Existing Claude
 - [x] The routing table and the explicit Grok Build discovery probe have local coverage.
 - [x] The local Grok Build Agents Window verified the same conversation across multiple shell calls, launched both native CLIs, and recorded both unsuccessful exits, rejections and cleanup.
 - [x] In that same window, four offline worker cases passed, covering a read and a bounded edit for each protocol.
-- [ ] A native Grok Build session owns an observed Claude job through acceptance and cleanup.
-- [ ] A native Grok Build session owns an observed Codex job through acceptance and cleanup.
+- [x] A native Grok Build session owns an observed Claude job through acceptance and cleanup.
+- [x] A native Grok Build session owns an observed Codex job through acceptance and cleanup.
 - [x] Existing directions and interrupted-job recovery have deterministic coverage, including a lost reply that blocks switching workers.
 
 ## Local qualification, 2026-12-15
@@ -76,9 +76,23 @@ The coordinator checked the committed base, tracked, untracked and ignored paths
 
 For a new qualification, use a disposable checkout with a committed input, an intentionally failing normalization check and a clean tree. From the actual agent shell, use the [Delegate procedure](../../skills/delegate/SKILL.md#procedure) with one pinned provider. Ask for an exact read of an unpredictable single line. After acceptance, assign only the normalization function, run the check independently and verify the complete diff. Inspect `status --host grok-build` and `reconcile --dry-run` before leaving. An unavailable worker or sandbox denial leaves that direction open. Offline results cannot qualify a live route.
 
+## Local requalification, 2026-12-16
+
+Fresh checkouts used the same CLI versions and the [one-time launch procedure](../../skills/delegate/native-clis.md#one-time-launch-approval). Each coordinator requested native access for each standalone launch with its exact input. Verification, settlement and recovery checks ran under normal permissions. The hosts allowed execution. Whether either host displayed a prompt is unknown. No persistent permission or worker policy changed.
+
+| Coordinator | Worker | Read-only consult | Bounded edit |
+| --- | --- | --- | --- |
+| Claude Code | Codex | Exact random line, accepted | Only `normalize.py` changed, check passed, accepted |
+| Grok Build on This Mac | Claude Code | Exact random line, accepted | Only `normalize.py` changed, check passed, accepted |
+| Grok Build on This Mac | Codex | Exact random line, accepted | Only `normalize.py` changed, check passed, accepted |
+
+All six jobs exited zero with distinct child IDs, no reported denials and cleared coordination records. Grok Build used one conversation for both workers. Each edit started from a failing check. An empty ignored Claude directory predated the Claude coordinator's edit job. It contained no worker files. All three routes requested the worker's native default model. The served models were unknown.
+
+This qualifies the local source package on the named hosts. Codex → Claude Code passed on December 15 and was outside this rerun. The earlier failed jobs remain rejected. The successful Grok Build → Claude Code run leaves the cause of the earlier timeout unknown.
+
 ## What NOT To Do
 
-Do not switch accounts, enable extra permissions, send trial jobs to choose a provider, treat a model label as a session identity or change the delivery skills to compensate for a missing coordinator.
+Do not switch accounts, widen worker permissions, grant persistent exceptions, send trial jobs to choose a provider, treat a model label as a session identity or change the delivery skills to compensate for a missing coordinator.
 
 ## Context
 

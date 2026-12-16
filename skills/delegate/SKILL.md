@@ -43,7 +43,7 @@ For example, Grok Build can send an unpinned consult to Claude when Codex has ex
 
 ## Procedure
 
-1. Resolve the actual plugin root per `../_shared/claudna-root.md` and read `native-clis.md`. Honor the user's provider, model, native account and billing mode; reuse standing authorization. No automatic account/model substitution, API billing, permission widening or provider retry.
+1. Resolve the actual plugin root per `../_shared/claudna-root.md` and read `native-clis.md`. Honor the user's provider, model, native account and billing mode. Reuse standing authorization within its scope. Never switch accounts or models automatically, opt into API billing, widen worker permissions or retry a submitted job.
 2. Verify the current coordinator. For `status`, use `scripts/delegate.py status --parent <sid>` for a verified parent or `scripts/delegate.py status --host grok-build` in the Agents Window. Neither contacts a worker.
 
    - **Claude Code** — confirm the native `(agent_cli, session_id)` receipt with `/claudna:session show`.
@@ -61,6 +61,8 @@ For example, Grok Build can send an unpinned consult to Claude when Codex has ex
 7. Report worker outcome, parent decision and cleanup separately. Launcher bookkeeping is cleaned automatically, with retry on workflow entry/session start. An unresolved worker remains protected and blocks another launch until ownership is resolved. Build then continues its existing review/verify/ship once; delegate never opens a PR or repeats that pipeline.
 
 ## Host input transport
+
+**Before submission**, use the normal coordinator sandbox when it can run the worker. If the outer sandbox blocks native startup and the user authorized a [one-time launch approval](native-clis.md#one-time-launch-approval), request native review of the exact `run --request -` command and its JSON input. Keep the worker's own restrictions. Approval covers that invocation alone. Run checks and settlement separately under normal permissions.
 
 Use the host's exposed stdin or write-to-process control and retain the returned handle. For a shell without direct stdin, including Claude Code's Bash tool, use a **single-quoted here-document** containing the serialized request on **one physical JSON line**. Encode embedded newlines and control characters inside JSON strings. Quoting the delimiter disables shell expansion.
 
