@@ -11,7 +11,7 @@ requires:
 
 # Delegate
 
-Get an independent opinion or hand bounded work to the other provider's native CLI; retain judgment and acceptance in the parent. Either Claude or Codex can coordinate. Preserve native permissions and settings. Do not relax controls or retry until a model happens to comply.
+Delegate one bounded task to a native worker. The coordinator owns verification and acceptance. Preserve the user's permissions, account and billing choices.
 
 > **Codex:** Read `../_shared/codex-tools.md` first. Same-host subagents do not cross providers.
 
@@ -27,12 +27,30 @@ Infer the lens from ordinary intent and announce it; the user need not write a d
 
 Derive a compact five-part brief from the conversation and inspected source: **objective; source/base and owned scope; preservation constraints; expected output and evidence/check; time bound**. Fill known details yourself; clarify only a material ambiguity that blocks authorized work.
 
-For example: “Consult via Codex, native default, read-only cache design and its two call sites; return a recommendation with source evidence, tradeoffs and uncertainties.” Choose a capable available model using the routing guidance in `native-clis.md`; a tiny job can stay local when handoff adds no useful value.
+## Route by native host
+
+For `status`, go directly to Step 2. For a new task use the host running this skill, even when its chat model comes from another provider. A coordinator needs a verified way to own the job. It need not be available as a worker.
+
+| Native coordinator | Eligible worker | Model |
+| --- | --- | --- |
+| Claude Code | Codex | Requested Codex model or a suitable Codex default |
+| Codex | Claude Code | Requested Claude model or a suitable Claude default |
+| Grok Build | Claude Code or Codex, whichever is available | Honor the requested model on its provider. Otherwise choose for the task. |
+
+Before dispatch, apply the user's provider, model and required procedure to the eligible choices. Check only the relevant workers using [native availability](native-clis.md#route-independently-of-the-lens). If one qualifies, use it. If both qualify, choose the best fit for the brief and use verified cost as a tie-breaker. Launch one worker. If neither qualifies, report what is missing. Never switch providers after submission to resolve a failure or unknown exit.
+
+For example, Grok Build can send an unpinned consult to Claude when Codex has exhausted its quota. A request for a specific Codex model still requires that model.
 
 ## Procedure
 
 1. Resolve the actual plugin root per `../_shared/claudna-root.md` and read `native-clis.md`. Honor the user's provider, model, native account and billing mode; reuse standing authorization. No automatic account/model substitution, API billing, permission widening or provider retry.
-2. On Codex, run `python3 -B -S "<claudna-root>/scripts/delegate.py" preflight` in the current session's shell. Use the returned `parent_sid` and `parent_provider` only when the outcome is `ready`. On Claude Code, identify the actual current `(agent_cli, session_id)` from the host receipt and confirm with `/claudna:session show`. Never choose the latest session or infer identity from cwd. If the parent is unavailable, report the specific reason and that Delegate launched no worker. Name any separately authorized fallback and its observed outcome. For `status`, run `scripts/delegate.py status --parent <sid>` through the bundled entry point below; no provider call.
+2. Verify the current coordinator. For `status`, read `scripts/delegate.py status --parent <sid>` for the verified parent without selecting or contacting a worker.
+
+   - **Claude Code** — confirm the native `(agent_cli, session_id)` receipt with `/claudna:session show`.
+   - **Codex** — run `python3 -B -S "<claudna-root>/scripts/delegate.py" preflight` in the current session's shell. Use the returned `parent_sid` and `parent_provider` only on `ready`.
+   - **Grok Build** — use the host's verified parent identity and the loaded launcher's supported pairing. With both, proceed to Step 3 using that identity. Skip Codex-specific preflight and Claude-specific capture checks. An editor command or discovery fixture cannot establish launch support.
+
+   Never borrow another host's identity, choose the latest session or infer identity from cwd. If the coordinator cannot be verified, report the exact missing capability and that no worker launched. Preserve the brief for handoff.
 
    For Codex `parent_not_captured` with `capture_state: absent`, say “Delegate stopped before launching Claude because clauDNA has no session record for this Codex thread.” Check the native hook listing if available. If it marks the installed clauDNA `session-store.sh --host codex SessionStart` hook as modified or untrusted, add “Codex requires a fresh approval for clauDNA’s SessionStart store hook in `/hooks` before it can capture new sessions.”
 
@@ -44,7 +62,7 @@ For example: “Consult via Codex, native default, read-only cache design and it
 
 ## Host input transport
 
-On Codex, use the exposed process API's stdin input or write-to-process control and retain the returned handle. Claude Code's Bash tool has no stdin argument: use a **single-quoted here-document** containing the serialized request on **one physical JSON line**. Encode embedded newlines and other control characters inside JSON strings; never paste an unserialized prompt. The JSON object line begins with `{`, so it cannot equal the delimiter. Quoting the delimiter disables shell expansion, including dollar signs, backticks and command substitution.
+Use the host's exposed stdin or write-to-process control and retain the returned handle. For a shell without direct stdin, including Claude Code's Bash tool, use a **single-quoted here-document** containing the serialized request on **one physical JSON line**. Encode embedded newlines and control characters inside JSON strings. Quoting the delimiter disables shell expansion.
 
 ```bash
 python3 -B -S "<claudna-root>/scripts/delegate.py" run --request - <<'CLAUDNA_DELEGATE_JSON'

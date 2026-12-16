@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- [Multi-host delegation plan](documentation/planning/2026-12-15-multi-host-delegation.md) and a native-host routing table for Delegate. An isolated Grok Build discovery probe can now inspect Delegate explicitly. Shipped host support is unchanged.
 - The support table and doctor now cover workflow resources, role prompts and hook implementations. Maintainers can check inert status fixtures against a selected package for Grok Build, Antigravity CLI, Gemini CLI and Muse Code.
 
 ### Changed

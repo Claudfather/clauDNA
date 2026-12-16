@@ -42,6 +42,18 @@ def test_discovery_fixture(host, base):
     }
 
 
+def test_grok_can_inspect_delegate_without_changing_any_shipped_selection():
+    base = ".grok/plugins/claudna/"
+    files = probe.discovery_files(ROOT, "grok-build", skill="delegate")
+    expected = {"skills/delegate/SKILL.md", "skills/delegate/native-clis.md"}
+    assert {path.removeprefix(base) for path in files
+            if not path.startswith(base + "skills/_shared/")} == expected | {"plugin.json"}
+    for path in expected:
+        assert files[base + path] == (ROOT / path).read_bytes()
+    assert "hooks" not in json.loads(files[base + "plugin.json"])
+    assert base + "skills/delegate/SKILL.md" not in probe.discovery_files(ROOT, "grok-build")
+
+
 def test_single_workflow_with_companion_and_no_unrelated_skills():
     files = probe.discovery_files(ROOT, "muse-code", skill="claudron")
     assert ".agents/skills/claudron/SKILL.md" in files
@@ -51,7 +63,8 @@ def test_single_workflow_with_companion_and_no_unrelated_skills():
 
 @pytest.mark.parametrize(("host", "skill"), [
     ("muse-desktop", None), ("grok-bot", None), ("codex", None),
-    ("grok-build", "../delegate"), ("muse-code", "delegate"), ("antigravity-cli", "promotion-intake"),
+    ("grok-build", "../delegate"), ("grok-build", "promotion-intake"),
+    ("muse-code", "delegate"), ("antigravity-cli", "delegate"), ("antigravity-cli", "promotion-intake"),
 ])
 def test_unsupported_targets_and_exclusions_are_rejected(host, skill):
     with pytest.raises(ValueError):

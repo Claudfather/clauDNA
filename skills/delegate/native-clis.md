@@ -2,9 +2,11 @@
 
 ## Route independently of the lens
 
-Both Claude→Codex and Codex→Claude support consult, execute and generic simplify assignments. Choose the lens for the desired result, then choose an authorized destination and model for the work. Neither provider has a permanent coordinator or worker role.
+Use the [native host table](SKILL.md#route-by-native-host) for consult, execute and generic cleanup. Check the coordinator binding separately from the destination. A worker needs its own executable, native account access and the capabilities required by the brief. Use available local status, model and quota evidence. A desktop command, a skill listing or a binary on PATH alone cannot verify a pairing.
 
-Explicit provider, model, native account and billing choices take precedence. Within authorized unpinned choices, use currently available model names from the destination's exposed model selection/help or account information, then choose the least costly capable option supported by that evidence:
+Exclude known unavailable workers before dispatch. Unknown quota alone does not disqualify an otherwise eligible route. Use normal native authentication for the selected call. Never launch a trial job to choose a worker. Record the chosen provider, requested model, reason and actual result. An unavailable alternative cannot block a verified route. A model or procedure pin rules out any route that cannot satisfy it.
+
+Honor explicit provider, model, native account and billing choices. For unpinned work, use the destination's exposed model selection, help or account information to identify the best fit. Prefer the lower verified cost for equally capable options.
 
 | Task complexity | Capability to select |
 |---|---|

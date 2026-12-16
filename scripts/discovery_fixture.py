@@ -42,14 +42,16 @@ def split_long_entries(files: dict[str, bytes]) -> None:
 
 
 def discovery_files(root: Path, host: str, *, skill: str | None = None) -> dict[str, bytes]:
-    """Use the intersection of shipped scopes. No hooks, agents or host settings."""
+    """Default to shared workflows. Allow narrow, explicit host probes without activation."""
     if host not in ROOTS:
         raise ValueError("unsupported probe host")
     catalog = load(root)
     names = set.intersection(*(set(entry["skills"]) for entry in catalog["hosts"].values()))
     if skill is not None:
+        if host == "grok-build" and "delegate" in catalog["skills"]:
+            names.add("delegate")
         if skill not in names:
-            raise ValueError("skill outside common discovery scope")
+            raise ValueError("skill outside discovery scope")
         names = {skill}
     names.add("_shared")
     files = {path: bundled(root, path).read_bytes() for path in catalog["sources"]
