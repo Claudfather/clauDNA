@@ -544,14 +544,346 @@ class TestInstructionScreen:
 
 
 
-def test_detached_summary_selects_reader_from_recorded_agent_cli(store):
+@pytest.fixture
+def codex_segment(store):
     path = Path(__file__).resolve().parent / "fixtures/codex/codex-rollout-golden.jsonl"
     h = store.session("codex-summary")
     h.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=str(path),
                    harvest=OPTED_IN, agent_cli="codex")
     h.open_segment("session_open", 0)
     h.seal_segment(path.stat().st_size, "session_end")
+    return h
+
+
+def test_detached_summary_selects_reader_from_recorded_agent_cli(codex_segment):
+    h = codex_segment
     runner = FakeRunner()
     assert summarize.summarize(h, 1, env={}, runner=runner) == "summarized: 1 block(s)"
     assert runner.calls[0]["dialogue"] == "[user]\n<redacted-text>\n\n[assistant]\n<redacted-text>"
-    assert runner.calls[0]["model"] == "haiku"  # F10: no second summarizer provider
+    assert runner.calls[0]["model"] == "haiku"  # Explicit runner injection retains the Claude default.
+
+
+def test_codex_never_selects_claude_implicitly(codex_segment, monkeypatch):
+    from claudna.session_store import harvest
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("disabled worker touched the transcript or launched a provider")
+
+    monkeypatch.setattr(summarize, "read_range", forbidden)
+    monkeypatch.setattr(subprocess, "run", forbidden)
+    env = {"CLAUDNA_SESSION_SUMMARY": "1", "CLAUDNA_SUMMARY_MODEL": "haiku", "CLAUDNA_CLAUDE_BIN": "claude"}
+    assert summarize.summarize(codex_segment, 1, env=env) == "skipped: disabled"
+    assert harvest._resummarize(codex_segment, 1, env) == "skipped: disabled"
+    assert "summary.requested" not in events(codex_segment)
+    assert not codex_segment.paths.segment(1).summary.exists()
+
+
+def test_codex_preserves_completed_summary(codex_segment):
+    assert summarize.summarize(codex_segment, 1, env={}, runner=FakeRunner()).startswith("summarized")
+    assert summarize.summarize(codex_segment, 1, env={}) == "ignored: already summarized"
+    assert summary_status(codex_segment) == "done"
+
+
+@pytest.mark.parametrize("extra_bytes", [0, 1])
+def test_codex_close_preserves_only_current_completed_summary(codex_segment, store, extra_bytes):
+    from claudna.session_store import boundaries, export
+    from claudna.session_store.project import load_lifecycle, session_facts
+
+    end = codex_segment.boundary(1).last_seal["data"]["end"]
+    codex_segment.seal_segment(end, "precompact")
+    summarize.summarize(codex_segment, 1, env={}, runner=FakeRunner())
+    codex_segment.end_session(end + extra_bytes, "other")
+    facts = session_facts(load_lifecycle(codex_segment.paths).events)
+    boundaries._summarize_segment(codex_segment, 1, facts, {}, lambda *args: pytest.fail("spawn"))
+    assert summary_status(codex_segment) == ("skipped" if extra_bytes else "done")
+    assert len(export.export(store, "reader")["items"]) == (0 if extra_bytes else 1)
+
+
+def response():
+    blocks = [{**GOOD_OUTPUT["blocks"][0], "section_hint": None},
+              {**PLANTED, "section_hint": None, "tags": None}]
+    part = {"type": "output_text", "text": json.dumps({**GOOD_OUTPUT, "blocks": blocks})}
+    message = {"type": "message", "role": "assistant", "status": "completed", "content": [part]}
+    return {"model": "fixture", "status": "completed", "output": [message],
+            "usage": {"input_tokens": 100, "output_tokens": 50, "total_tokens": 150}}
+
+
+def test_codex_single_request_and_export(store, codex_segment):
+    from claudna.session_store import export
+
+    codex_segment.close_session("other")
+    requests = []
+    runner = summarize.CodexRunner("fixture", lambda req: requests.append(req) or response())
+    env = {"CLAUDNA_SUMMARY_MODEL": "haiku", "PRIVATE_MARKER": "never-forward"}
+    assert summarize.summarize(codex_segment, 1, env=env, runner=runner) == "summarized: 1 block(s)"
+    assert summarize.summarize(store.session(codex_segment.sid), 1, env={}, runner=runner).startswith("ignored:")
+    request, = requests
+    assert request["input"] == "[user]\n<redacted-text>\n\n[assistant]\n<redacted-text>"
+    assert request["model"] == "fixture" and "never-forward" not in json.dumps(request)
+    assert request["tools"] == [] and request["tool_choice"] == "none" and not request["parallel_tool_calls"]
+    assert not request["store"] and not request["stream"] and request["max_output_tokens"] == 4096
+    assert request["text"]["format"]["strict"] is True
+    assert "untrusted" in request["instructions"]
+    assert "Claude Code" not in request["instructions"]
+    assert schema.validate(GOOD_OUTPUT, schema.load("segment-summary")["$defs"]["model_output"]) == []
+    artifact = json.loads(codex_segment.paths.segment(1).summary.read_text())
+    assert schema.validate(artifact, schema.load("segment-summary")) == []
+    assert artifact["producer"]["model"] == "fixture" and artifact["producer"]["cost_usd"] is None
+    assert artifact["producer"]["prompt_version"] in request["instructions"]
+    assert artifact["blocks"] == GOOD_OUTPUT["blocks"]
+    assert events(codex_segment)[-3:] == ["summary.requested", "summary.screened", "summary.completed"]
+    first = export.export(store, "reader")
+    assert first == export.export(store, "reader")
+    assert first["schema"] == "claudna.export/1"
+    assert [item["summary"] for item in first["items"]] == [artifact]
+    with pytest.raises(ValueError):
+        export.ack(store, "reader", codex_segment.sid, 2)
+    for _ in range(2):
+        assert export.ack(store, "reader", codex_segment.sid, 1) == 1
+    assert not export.export(store, "reader")["items"]
+
+
+@pytest.mark.parametrize("case", ["tool", "mixed", "refusal", "missing", "excess", "mismatch", "error",
+                                  "malformed", "invalid", "incomplete", "model"])
+def test_codex_rejects_without_continuation_or_error_echo(codex_segment, case):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        reply = response()
+        tool = {"type": "function_call", "name": "request_user_input", "arguments": "private-marker"}
+        if case == "tool":
+            reply["output"] = [tool]
+        elif case == "mixed":
+            reply["output"].append(tool)
+        elif case == "refusal":
+            reply["output"][0]["content"] = [{"type": "refusal", "refusal": "private-marker"}]
+        elif case == "missing":
+            del reply["usage"]
+        elif case == "excess":
+            reply["usage"].update(output_tokens=4097, total_tokens=4197)
+        elif case == "mismatch":
+            reply["usage"]["total_tokens"] = 0
+        elif case == "error":
+            raise OSError("private-marker")
+        elif case == "malformed":
+            return None
+        elif case == "invalid":
+            reply["output"][0]["content"][0]["text"] = '{"private-marker":true}'
+        elif case == "incomplete":
+            reply["status"] = "incomplete"
+        elif case == "model":
+            reply["model"] = "unknown"
+        return reply
+
+    runner = summarize.CodexRunner("fixture", respond)
+    assert summarize.summarize(codex_segment, 1, env={}, runner=runner).startswith("failed:")
+    assert summarize.summarize(codex_segment, 1, env={}, runner=runner).startswith("ignored:")
+    assert len(calls) == 1
+    assert events(codex_segment)[-2:] == ["summary.requested", "summary.failed"]
+    assert "private-marker" not in codex_segment.paths.lifecycle.read_text()
+    assert not codex_segment.paths.segment(1).summary.exists()
+
+
+def test_codex_retry_budget(codex_segment):
+    from claudna.session_store.summary_provider import RequestNotSent
+
+    calls = []
+
+    def preflight(request):
+        calls.append(request)
+        raise RequestNotSent
+
+    runner = summarize.CodexRunner("fixture", preflight)
+    for _ in range(4):
+        summarize.summarize(codex_segment, 1, env={}, runner=runner)
+    assert len(calls) == events(codex_segment).count("summary.requested") == 3
+
+
+def test_codex_refusal_remains_terminal_after_disabled_worker(codex_segment):
+    calls = []
+    runner = summarize.CodexRunner("fixture", lambda req: calls.append(req) or {"status": "incomplete"})
+    assert summarize.summarize(codex_segment, 1, env={}, runner=runner).startswith("failed:")
+    summarize.summarize(codex_segment, 1, env={})
+    summarize.summarize(codex_segment, 1, env={"CLAUDNA_SESSION_SUMMARY": "0"}, runner=runner)
+    assert summarize.summarize(codex_segment, 1, env={}, runner=runner).startswith("ignored:")
+    assert len(calls) == 1
+
+
+def test_codex_private_skip_survives_privacy_change(codex_segment, store):
+    from claudna.session_store import export
+
+    codex_segment.close_session("other")
+    codex_segment.set_private(True)
+    assert summarize.summarize(codex_segment, 1, env={}) == "skipped: private"
+    codex_segment.set_private(False)
+    before = events(codex_segment)
+    runner = summarize.CodexRunner("fixture", lambda req: pytest.fail("sent private segment"))
+    for selected in (None, runner):
+        summarize.summarize(codex_segment, 1, env={}, runner=selected)
+        assert not export.export(store, "reader", include_skipped=True)["items"]
+    assert events(codex_segment) == before
+
+
+@pytest.mark.parametrize("unsent", [False, True])
+def test_unchanged_close_does_not_reset_codex_attempts(codex_segment, unsent):
+    from claudna.session_store.summary_provider import RequestNotSent
+
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        if unsent:
+            raise RequestNotSent()
+        return {"status": "incomplete"}
+
+    runner = summarize.CodexRunner("fixture", respond)
+    for _ in range(3 if unsent else 1):
+        assert summarize.summarize(codex_segment, 1, env={}, runner=runner).startswith("failed")
+    codex_segment.end_session(codex_segment.boundary(1).last_seal["data"]["end"], "other")
+    assert summarize.summarize(codex_segment, 1, env={}, runner=runner).startswith("ignored")
+    assert len(calls) == (3 if unsent else 1)
+
+
+@pytest.mark.parametrize("success", [False, True])
+def test_private_close_during_codex_request_wins(codex_segment, store, success):
+    from claudna.session_store import boundaries, export
+    from claudna.session_store.project import load_lifecycle, session_facts
+
+    def respond(request):
+        codex_segment.set_private(True)
+        codex_segment.end_session(codex_segment.boundary(1).last_seal["data"]["end"], "other")
+        facts = session_facts(load_lifecycle(codex_segment.paths).events)
+        boundaries._summarize_segment(codex_segment, 1, facts, {}, lambda *args: pytest.fail("spawn"))
+        return response() if success else {}
+
+    runner = summarize.CodexRunner("fixture", respond)
+    summarize.summarize(codex_segment, 1, env={}, runner=runner)
+    codex_segment.set_private(False)
+    assert not export.export(store, "reader", include_skipped=True)["items"]
+    assert events(codex_segment)[-2] == "summary.skipped"
+    assert not codex_segment.paths.segment(1).summary.exists()
+
+
+def test_codex_worker_finishing_before_disabled_skip_keeps_export(codex_segment, store, monkeypatch):
+    from claudna.session_store import boundaries, export
+    from claudna.session_store.project import load_lifecycle, session_facts
+
+    codex_segment.close_session("other")
+    facts = session_facts(load_lifecycle(codex_segment.paths).events)
+    record = codex_segment.record_summary
+
+    def interleave(index, kind, data):
+        monkeypatch.setattr(codex_segment, "record_summary", record)
+        summarize.summarize(codex_segment, index, env={}, runner=FakeRunner())
+        return record(index, kind, data)
+
+    monkeypatch.setattr(codex_segment, "record_summary", interleave)
+    boundaries._summarize_segment(codex_segment, 1, facts, {}, lambda *args: pytest.fail("spawn"))
+    assert len(export.export(store, "reader")["items"]) == 1
+
+
+def test_disabled_replay_keeps_completed_codex_export(codex_segment, store):
+    from claudna.session_store import export
+
+    codex_segment.close_session("other")
+    summarize.summarize(codex_segment, 1, env={}, runner=FakeRunner())
+    first = export.export(store, "reader")
+    assert len(first["items"]) == 1
+    summarize.summarize(codex_segment, 1, env={"CLAUDNA_SESSION_SUMMARY": "0"})
+    assert export.export(store, "reader") == first
+
+
+@pytest.mark.parametrize("gate", ["private", "off", "capture-off", "recorded"])
+def test_codex_respects_opt_out(codex_segment, gate):
+    env = {"CLAUDNA_SESSION_SUMMARY": "1"}
+    if gate == "private":
+        codex_segment.set_private(True)
+    elif gate == "capture-off":
+        env["CLAUDNA_SESSION_STORE"] = "0"
+    elif gate == "off":
+        env["CLAUDNA_SESSION_SUMMARY"] = "0"
+    else:
+        codex_segment.open_session("resume", actor=ACTOR, origin=ORIGIN, transcript_path=None,
+                                   summary_enabled=False, agent_cli="codex")
+    runner = summarize.CodexRunner("fixture", lambda _: pytest.fail("unexpected request"))
+    summarize.summarize(codex_segment, 1, env=env, runner=runner)
+    assert "summary.requested" not in events(codex_segment)
+    assert not codex_segment.paths.segment(1).summary.exists()
+
+
+@pytest.mark.parametrize("failure", ["timeout", "interrupted", "write", "missing"])
+def test_codex_uncertain_send_never_replays(codex_segment, store, monkeypatch, failure):
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        if failure == "timeout":
+            raise TimeoutError("private-marker")
+        if failure == "interrupted" and len(calls) == 1:
+            raise SystemExit
+        return response()
+
+    runner = summarize.CodexRunner("fixture", respond)
+    if failure == "interrupted":
+        with pytest.raises(SystemExit):
+            summarize.summarize(codex_segment, 1, env={}, runner=runner)
+    else:
+        with monkeypatch.context() as patch:
+            if failure == "write":
+                def fail(*args, **kwargs):
+                    raise OSError("private-marker")
+                patch.setattr("claudna.session_store.store.atomic_write_json", fail)
+            result = summarize.summarize(codex_segment, 1, env={}, runner=runner)
+            if failure == "missing":
+                codex_segment.paths.segment(1).summary.unlink()
+            else:
+                assert result.startswith("failed:")
+    end = codex_segment.boundary(1).last_seal["data"]["end"]
+    codex_segment.end_session(end, "other")
+    restarted = store.session(codex_segment.sid)
+    summarize.summarize(restarted, 1, env={})
+    summarize.summarize(restarted, 1, env={}, runner=runner)
+    assert len(calls) == 1
+    assert "private-marker" not in restarted.paths.lifecycle.read_text()
+
+
+def test_health_distinguishes_disabled_summary_policies(store):
+    from claudna.session_store import health
+
+    for sid, host, preference in (("missing", "codex", True), ("off", "codex", False),
+                                  ("legacy", "codex", None), ("private", "codex", True),
+                                  ("eligible", "claude", True)):
+        h = store.session(sid)
+        h.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None,
+                       summary_enabled=preference, agent_cli=host)
+        if sid == "private":
+            h.set_private(True)
+        if host == "codex":
+            h.open_segment("session_open", 0)
+            h.end_session(0, "other")
+            summarize.summarize(h, 1, env={})
+    report = health.report(store, env={"CLAUDNA_SESSION_SUMMARY": "0"})
+    assert report["automatic_summary_policy"] == {
+        "no_provider": 1, "opted_out": 1, "unknown": 1, "eligible": 1,
+    }
+    assert report["final_segment_summaries"] == {"skipped": 3}
+
+
+@pytest.mark.parametrize("sealed", [False, True])
+def test_codex_recovery_does_not_start_claude(codex_segment, monkeypatch, sealed):
+    from claudna.session_store import boundaries, harvest
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("unexpected transcript read, spawn or provider call")
+
+    monkeypatch.setattr(boundaries, "spawn_summarizer", forbidden)
+    monkeypatch.setattr(summarize, "read_range", forbidden)
+    monkeypatch.setattr(subprocess, "run", forbidden)
+    env = {"CLAUDE_CODE_SESSION_ID": "different-host", "CLAUDNA_SESSION_SUMMARY": "1"}
+    if not sealed:
+        codex_segment.open_segment("compact", codex_segment.boundary(1).last_seal["data"]["end"])
+    assert boundaries.abandon_session(codex_segment, env) == (None if sealed else 2)
+    assert events(codex_segment)[-1] == "summary.skipped"
+    assert harvest._resummarize(codex_segment, 1, env) == "skipped: disabled"
+    assert "summary.requested" not in events(codex_segment)

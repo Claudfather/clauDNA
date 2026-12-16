@@ -254,10 +254,11 @@ Role prompts need actual same-host spawn/wait controls. See
 
 ## Privacy, retained data and support
 
-New Claude Code and Codex sessions default to bounded, redacted prompt capture
-and summaries; draft harvesting stays off unless `CLAUDNA_HARVEST=1`.
-Summaries use the existing Claude runner and send
-redacted transcript prose to that model provider; they are not entirely offline.
+New Claude Code and Codex sessions default to bounded, redacted prompt capture.
+Draft harvesting stays off unless `CLAUDNA_HARVEST=1`.
+Claude Code summaries send redacted transcript prose to Claude by default.
+Codex summaries are disabled even when the session records a preference for
+summaries. No automatic Codex provider is available.
 Artifacts stay local and clauDNA adds no analytics uploader. Set choices before
 opening a session; recorded opt-outs survive resumes. The full behavior and
 retention contract is [SETUP_GUIDE §3.7](../../SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in).

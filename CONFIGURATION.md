@@ -9,10 +9,12 @@
 | Host | What enabling the plugin means |
 |---|---|
 | [Claude Code](README.md#claude-code) | Registers [hooks](SETUP_GUIDE.md#34-plugin-provided-hooks-no-action-required) including session capture, summaries, startup, local skill telemetry, compaction prompts, Bash permission checks, formatting on edits and macOS notifications. Review those effects even for bots. |
-| [Codex](SETUP_GUIDE.md#codex-workflows-and-continuity) | The operator reviews hook trust separately. The declared hooks cover the session store and startup briefing. Summaries still use Claude. Claude's permission, formatting, notification, compaction prompt and telemetry hooks are absent. |
+| [Codex](SETUP_GUIDE.md#codex-workflows-and-continuity) | The operator reviews hook trust separately. The declared hooks cover the session store and startup briefing. Automatic summaries are disabled even when Claude is installed. Explicit delegation is separate. Claude's permission, formatting, notification, compaction prompt and telemetry hooks are absent. |
 | [Cursor](README.md#cursor) | Skills and agents only. Skip automatic hook settings. Check the [host catalog](documentation/guides/PACKAGE_SUPPORT.md#declared-support) before configuring a workflow. |
 
-**Privacy and cost** — with working store hooks, new Claude Code and Codex sessions save redacted prompt text locally. Automatic summaries send redacted user and assistant prose from the host transcript to Claude and may incur charges. **Disabling prompt capture alone still permits those calls.** Automatic vault harvesting requires opt-in. The capture skill can write drafts independently.
+**Privacy and cost** — with working store hooks, new Claude Code and Codex sessions save redacted prompt text locally. On Claude Code, automatic summaries send redacted user and assistant prose from the host transcript to Claude and may incur charges. **Disabling prompt capture alone still permits those calls.** Automatic vault harvesting requires opt-in. The capture skill can write drafts independently.
+
+**Upgrading a shared session store.** Older workers can still send Codex transcripts to Claude, even after a newer worker records a disabled skip. Keep automatic summaries off in every launcher during a mixed-version rollout. Check that old detached jobs have exited and that each worker runs the intended version before relying on its provider policy. Updating files alone does not replace running processes.
 
 [Session data](#session-data-and-background-work) · [Startup and hooks](#startup-and-hooks) · [Installation and settings](#installation-and-settings) · [Integrations](#integrations) · [Skill flags](#skill-flags)
 
@@ -32,16 +34,16 @@ The same two variables apply to a Codex launcher. This choice covers the new ses
 
 Use literal `0` or `1` for switches. Defaults below describe **new** sessions. Opening or resuming records prompt, summary and harvest choices. Omission on resume preserves recorded choices. To change one, explicitly set it at that opening. Earlier records remain.
 
-Resuming an interrupted session with `CLAUDNA_SESSION_SUMMARY=1` can send redacted text from its unfinished segment to Claude and incur a charge. To summarize only future work, keep summaries off for that session and enable them in a new one.
+Resuming an interrupted Claude Code session with `CLAUDNA_SESSION_SUMMARY=1` can send redacted text from its unfinished segment to Claude and incur a charge. To summarize only future work, keep summaries off for that session and enable them in a new one.
 
 | Environment variable | Default | Values and effect on Claude Code and Codex |
 |---|---|---|
 | `CLAUDNA_SESSION_STORE` | On | `0` skips store hooks and default telemetry. `1` permits capture. Delegate needs a recorded parent. Manual artifact writes and the startup briefing have separate controls. See the explicit telemetry exception below. |
 | `CLAUDNA_CAPTURE_PROMPTS` | On | `0` omits prompt text while preserving length and identifiers. `1` permits up to 500 redacted characters per prompt. |
-| `CLAUDNA_SESSION_SUMMARY` | On | `0` opts out of automatic segment summaries. `1` explicitly enables them even with harvest set to `0`. Private sessions suppress summaries. |
+| `CLAUDNA_SESSION_SUMMARY` | Preference on | `0` opts out of automatic segment summaries. `1` requests them even with harvest set to `0`. Only Claude Code has an automatic runner. Codex records the preference and skips summaries. Private sessions suppress summaries. |
 | `CLAUDNA_SUMMARY_MODEL` | `haiku` | Model name passed to the Claude summary worker when it runs. Model choice can affect cost. |
 | `CLAUDNA_CLAUDE_BIN` | `claude` on PATH | Executable name or path for the summary worker. Check which account will be billed. See [authentication](#installation-and-settings). |
-| `CLAUDNA_HARVEST` | Off | `1` opts a Git session into draft harvesting, potentially including earlier summaries on resume. Explicit `0` also disables summaries unless explicitly enabled. Leaving it unset for a new session keeps summaries on. |
+| `CLAUDNA_HARVEST` | Off | `1` opts a Git session into draft harvesting, potentially including earlier summaries on resume. Explicit `0` also disables summaries unless explicitly enabled. Leaving it unset for a new session keeps the summary preference on. |
 | `CLAUDNA_HARVEST_INTERVAL_H` | 6 hours | Numeric hours between eligible harvest runs. An idle run shortens the next wait to at most one hour. |
 | `CLAUDNA_CLAUDRON_BIN` | `claudron` on PATH | Executable name or path for the store's Claudron calls. Skills invoking `claudron` directly still need it on PATH. |
 | `CLAUDNA_SKILL_LOG` | On | `0` suppresses local skill records, including Codex procedure entries and Claude's compatibility feed. `1` permits recording subject to privacy and store settings. |
@@ -81,7 +83,7 @@ These are operator choices. For Claude Code, review [settings scopes and precede
 | `statusLine.type`, `statusLine.command` | Claude Code [user settings](SETUP_GUIDE.md#32-statusline-optional) | Optional. Set the type to `command` and point the command at the selected status line script. Recheck versioned paths after updates. |
 | `sandbox.enabled`, `sandbox.autoAllowBashIfSandboxed`, `sandbox.allowUnsandboxedCommands`, `sandbox.excludedCommands` | Claude Code [sandbox settings](SETUP_GUIDE.md#33-sandbox-recommended) | Host policy applies by default. Review each boolean and the excluded command list separately. Permission and sandbox changes affect which commands can run. |
 | `FORCE_AUTOUPDATE_PLUGINS` | Claude Code [updates](SETUP_GUIDE.md#43-updates) | Leave unset for ordinary setup. Even with `1`, verify the installed version and update this third-party plugin explicitly when needed. |
-| `ANTHROPIC_API_KEY` | Claude Code and Claude summary workers, including on Codex | No key required to install. Workers can use an existing login or a key supplied at runtime. They skip settings sources such as `apiKeyHelper`, so the billing account may differ. |
+| `ANTHROPIC_API_KEY` | Claude Code and its summary workers | No key required to install. Workers can use an existing login or a key supplied at runtime. They skip settings sources such as `apiKeyHelper`, so the billing account may differ. |
 | Hook trust | Codex [hook review](SETUP_GUIDE.md#codex-workflows-and-continuity) | Operator decision. Check the loaded commands in `/hooks` and verify in a fresh session. Recheck after updates. |
 | Shell and project templates | [Optional setup resources](SETUP_GUIDE.md#optional-setup-resources) | Manual opt-in. Review [zsh aliases](shell/zshrc-additions.sh) before sourcing. Use [init-project](skills/init-project/SKILL.md) only for a selected project. |
 | `STORAGE_OWNER_ARGS` | [Maintainer Make targets](SETUP_GUIDE.md#storage-ownership-and-qualification) only | Leave unset in an installation. Outside native workflows, `--standalone` explicitly selects standalone operation storage. |

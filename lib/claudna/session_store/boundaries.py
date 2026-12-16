@@ -41,7 +41,8 @@ from . import host_claude, host_codex
 from .host_claude import actor_from_env as actor_from_env, claude_pid_of as claude_pid_of, inherited as inherited
 from .paths import CHILD_ENV, InvalidSessionId, SessionPaths, validate_sid
 from .fsio import FILE_MODE, atomic_write_json, cap_log, ensure_dir, file_size, read_json
-from .project import SessionFacts, load_lifecycle, session_facts, summary_gate
+from .project import (SessionFacts, automatic_summary_available, load_lifecycle,
+                      session_facts, summary_gate)
 from .store import NotAppendable, SessionHandle, SessionStore
 
 HOSTS = {"claude": host_claude.HOST, "codex": host_codex.HOST}
@@ -231,8 +232,10 @@ def _summarize_segment(handle: SessionHandle, index: int, facts: SessionFacts, e
     harvest's retry finds it instead of a segment stuck at ``none``.
     """
     reason = summary_gate(facts, env)
+    if not facts.private and not automatic_summary_available(facts):
+        reason = "disabled"
     if reason:
-        handle.append("summary.skipped", {"reason": reason}, seg=index)
+        handle.record_summary(index, "summary.skipped", {"reason": reason})
         return
     try:
         spawn(handle, index, env)

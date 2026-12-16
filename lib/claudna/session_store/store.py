@@ -36,9 +36,11 @@ from .project import (
     load_lifecycle,
     load_activity,
     next_segment_index,
+    private_segment,
     read_projection,
     rebuild,
     refresh,
+    segment_states,
     segment_transcript_paths,
     session_facts,
     transcript_path_of,
@@ -204,6 +206,35 @@ class SessionHandle:
                         raise NotAppendable(f"session {self.sid} has no segment for {kind}")
                     seg = current
             return self._append_locked(kind, data, seg=seg, current=current)
+
+    def record_summary(self, index: int, kind: str, data: dict, *, artifact: dict | None = None,
+                       screened: dict | None = None) -> bool:
+        """Recheck privacy at the write boundary, including after a slow model call.
+
+        The worker owns the segment lock. SessionEnd and privacy changes use
+        the session lock, so keep it through artifact and event publication.
+        """
+        with self._locked():
+            lifecycle = load_lifecycle(self.paths).events
+            if private_segment(by_segment(lifecycle)[index]):
+                return False
+            facts = session_facts(lifecycle)
+            if facts.private or (kind == "summary.skipped" and data["reason"] == "private"):
+                self._append_locked("summary.skipped", {"reason": "private"}, seg=index)
+                return False
+            # A worker can finish between SessionEnd's re-seal and a disabled
+            # skip. Keep a valid result for that exact range, under this lock.
+            if (kind == "summary.skipped" and facts.agent_cli == "codex"
+                    and self.boundary(index, lifecycle).summary["status"] == "done"
+                    and any(s.index == index and s.summary == "done"
+                            for s in segment_states(self.paths, lifecycle))):
+                return False
+            if artifact is not None:
+                atomic_write_json(self.paths.segment(index).summary, artifact)
+            if screened:
+                self._append_locked("summary.screened", screened, seg=index)
+            self._append_locked(kind, data, seg=index)
+            return True
 
     def record_skill_start(self, data: dict) -> str:
         """Best-effort Codex procedure entry; never create a session or wait for its lock.

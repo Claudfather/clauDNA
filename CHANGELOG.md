@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Codex records the summary preference but skips automatic summaries before reading dialogue. Claude Code summaries and explicit delegation keep their existing behavior. Session health distinguishes an opt-out from an unavailable provider.
+
+### Fixed
+- Private Codex segments stay out of exports on replay. Repeated seals preserve completed summaries for the same input range.
+
 ## [0.36.4] - 2026-12-15
 ### Added
 - [Configuration reference](CONFIGURATION.md) for installing agents and operators, covering host defaults, privacy, model costs, opt-outs, optional integrations and skill flags.

@@ -109,6 +109,7 @@ SESSION_STORE_LAYERS = {
     "ops": 3,
     "store": 5,
     "rollup": 5,
+    "summary_provider": 5,
     "continuity": 6,
     "review_snapshot": 6,
     "activity": 1,

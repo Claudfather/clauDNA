@@ -14,7 +14,8 @@ spawned detached by the hook that sealed the segment. One run:
    before anything is read, since the transcript is append-only. One runner
    per segment: a second one finds the segment's lock taken and leaves, and
    the holder re-reads the seal after each pass, so a re-seal is not lost.
-3. **One model call.** ``claude -p`` with its own fresh ``--session-id``, no
+3. **One model call.** Only Claude sessions automatically use
+   ``claude -p`` with its own fresh ``--session-id``, no
    tools, no MCP servers, no settings (``--setting-sources ""``, so neither
    clauDNA's nor any other plugin's hooks fire in the child), the instructions
    in the system prompt, the transcript on stdin as untrusted data, and the
@@ -43,10 +44,12 @@ from claudna.redact import redact_strings, redact_text
 from claudna.screen import screen_summary
 
 from . import rollup, schema
-from .fsio import atomic_write_json, read_json
+from .fsio import read_json
 from .paths import CHILD_ENV
-from .project import load_lifecycle, segment_transcript_paths, session_facts, summary_gate
+from .project import (automatic_summary_available, by_segment, codex_attempts_exhausted, load_lifecycle,
+                      private_segment, segment_transcript_paths, session_facts, summary_gate)
 from .store import SessionHandle
+from .summary_provider import CodexRunner, SummarizerError
 from .transcript import Turn, read_range, render
 
 SCHEMA_ID = "claudna.segment-summary/1"
@@ -60,14 +63,6 @@ TIMEOUT_S = 180
 INPUT_LIMIT = 120_000
 #: Passes one worker makes when the segment is re-sealed under it (see :func:`summarize`).
 MAX_PASSES = 3
-
-
-class SummarizerError(RuntimeError):
-    """The model call failed or returned something that isn't a valid summary."""
-
-    def __init__(self, message: str, *, retryable: bool):
-        super().__init__(message)
-        self.retryable = retryable
 
 
 def run_claude(system_prompt: str, dialogue: str, output_schema: dict, model: str,
@@ -111,7 +106,7 @@ def _open_request(handle: SessionHandle, index: int) -> str | None:
 
 
 def summarize(handle: SessionHandle, index: int, *, env: Mapping[str, str] = os.environ,
-              runner: Callable[..., tuple[dict, float | None]] = run_claude) -> str:
+              runner: Callable[..., tuple[dict, float | None]] | None = None) -> str:
     """Summarize sealed segment ``index``; return what happened (see the module doc)."""
     with handle.segment_lock(index) as lock:
         if lock == "missing":
@@ -128,9 +123,12 @@ def summarize(handle: SessionHandle, index: int, *, env: Mapping[str, str] = os.
             except Exception as exc:  # noqa: BLE001 — any worker failure is recorded, so harvest can retry it
                 # Under the request it ends, if one is open: a separate id would count as another attempt and
                 # give up after 2 real tries instead of MAX_ATTEMPTS (#387 review).
-                handle.append("summary.failed", {"job_id": _open_request(handle, index) or "worker-error",
-                                                 "error": f"{type(exc).__name__}: {exc}", "retryable": True}, seg=index)
-                return f"failed: {type(exc).__name__}: {exc}"
+                codex = isinstance(runner, CodexRunner)
+                error = "summary worker failure" if codex else f"{type(exc).__name__}: {exc}"
+                handle.record_summary(index, "summary.failed", {
+                    "job_id": _open_request(handle, index) or "worker-error",
+                    "error": error, "retryable": not codex})
+                return f"failed: {error}"
             if end is None or handle.boundary(index).last_seal["data"]["end"] == end:
                 break
         return outcome
@@ -150,19 +148,19 @@ def _whole(fingerprints) -> str:
     return ",".join(kept) + (f",+{rest}" if rest else "")
 
 
-def _log_screened(handle: SessionHandle, index: int, job_id: str, screened: list[dict]) -> None:
+def _screened_data(job_id: str, screened: list[dict]) -> dict:
     """Record what the screen took out: counts, pattern ids, fingerprints; never the text."""
-    handle.append("summary.screened", {
+    return {
         "job_id": job_id,
         "blocks_dropped": sum(f["kind"] == "block" for f in screened),
         "strings_withheld": sum(f["kind"] == "string" for f in screened),
         "patterns": ",".join(sorted({p for f in screened for p in f["patterns"]})),
         "fingerprints": _whole(f["fingerprint"] for f in screened),
-    }, seg=index)
+    }
 
 
 def _summarize_once(handle: SessionHandle, index: int, *, env: Mapping[str, str],
-                    runner: Callable[..., tuple[dict, float | None]]) -> tuple[str, int | None]:
+                    runner: Callable[..., tuple[dict, float | None]] | None) -> tuple[str, int | None]:
     """One pass, under the segment's lock: ``(outcome, the seal end it worked from)``."""
     seg = handle.paths.segment(index)
     lifecycle = load_lifecycle(handle.paths).events
@@ -170,18 +168,38 @@ def _summarize_once(handle: SessionHandle, index: int, *, env: Mapping[str, str]
     if not boundary.sealed:
         return f"ignored: segment {index} is not sealed", None
     facts = session_facts(lifecycle)
+    codex = isinstance(runner, CodexRunner)
+    codex_session = facts.agent_cli == "codex"
+    if codex or codex_session:
+        if env.get("CLAUDNA_SESSION_STORE") == "0":
+            return "ignored: capture disabled", None
+        bucket = by_segment(lifecycle)[index]
+        # A later session preference cannot make a previously private range public.
+        if private_segment(bucket):
+            return "ignored: private segment", None
     reason = summary_gate(facts, env)
-    if reason:
+    if reason and (facts.private or not codex_session):
         return _skip(handle, index, reason), None
     path = segment_transcript_paths(lifecycle)[index]
     start, end = boundary.start or 0, boundary.last_seal["data"]["end"]
     wanted = {"transcript_path": path, "range": {"start": start, "end": end}}
     previous = read_json(seg.dir / "summary.json")
     if boundary.summary["status"] == "done" and isinstance(previous, dict) and \
-            previous.get("producer", {}).get("prompt_version") == PROMPT_VERSION and \
+            (codex_session or previous.get("producer", {}).get("prompt_version") in
+             (PROMPT_VERSION, PROMPT_VERSION + "-codex")) and \
             {k: previous.get("input", {}).get(k) for k in wanted} == wanted and \
             not schema.validate(previous, schema.load("segment-summary")):  # an invalid one is rebuilt (harvest S3)
         return "ignored: already summarized", end  # the transcript is append-only: same range, same input
+    if reason:
+        return _skip(handle, index, reason), None
+    if codex and codex_attempts_exhausted(bucket, end):
+        return "ignored: no further summary attempts", end
+    # Direct workers and harvest can run under a different host. Preserve a
+    # completed artifact above, then decide before reading any transcript.
+    if runner is None:
+        if not automatic_summary_available(facts):
+            return _skip(handle, index, "disabled"), end
+        runner = run_claude
     if not path:
         return _skip(handle, index, "no_transcript"), end
     try:
@@ -197,42 +215,53 @@ def _summarize_once(handle: SessionHandle, index: int, *, env: Mapping[str, str]
     # A lone surrogate (invalid UTF-8 in the transcript) is replaced, not fatal.
     dialogue = render([Turn(t.role, redact_text(t.text)) for t in turns], limit=INPUT_LIMIT)
     dialogue = dialogue.encode("utf-8", "replace").decode("utf-8")
-    sha = hashlib.sha256(f"{PROMPT_VERSION}\n{dialogue}".encode()).hexdigest()
+    version = PROMPT_VERSION + "-codex" if codex else PROMPT_VERSION
+    sha = hashlib.sha256(f"{version}\n{dialogue}".encode()).hexdigest()
     job_id = str(uuid.uuid4())
-    handle.append("summary.requested", {"job_id": job_id}, seg=index)
-    model = env.get(MODEL_ENV) or DEFAULT_MODEL
+    if not handle.record_summary(index, "summary.requested", {"job_id": job_id}):
+        return "skipped: private", None
+    model = runner.model if codex else env.get(MODEL_ENV) or DEFAULT_MODEL
     full = schema.load("segment-summary")
     began = time.monotonic()
     try:
-        output, cost = runner(PROMPT_FILE.read_text(), dialogue, full["$defs"]["model_output"], model, env)
+        prompt = PROMPT_FILE.read_text()
+        if codex:
+            prompt = prompt.replace(PROMPT_VERSION, version).replace("a Claude Code session", "a coding session")
+            prompt = prompt.replace("on stdin", "as input")
+        output, cost = runner(prompt, dialogue, full["$defs"]["model_output"], model, env)
         duration_ms = int((time.monotonic() - began) * 1000)
         # The model's part is checked on its own first, then redacted (it can echo
         # a secret the input redaction missed), and provenance is merged last so
         # no key the model returns can stand in for it.
         problems = schema.validate(output, full["$defs"]["model_output"])
         if problems:
+            if codex:
+                raise SummarizerError("invalid summary", retryable=False)
             raise SummarizerError("invalid summary: " + "; ".join(problems[:3]), retryable=True)
         output, screened = screen_summary(output)  # instructions out before anything reads it (claudna.screen)
         artifact = {
             **redact_strings(output),
             "schema": SCHEMA_ID, "sid": handle.sid, "index": index,
             "input": {**wanted, "sha256": sha, "turns": len(turns)},
-            "producer": {"model": model, "prompt_version": PROMPT_VERSION, "duration_ms": duration_ms,
+            "producer": {"model": model, "prompt_version": version, "duration_ms": duration_ms,
                          "cost_usd": cost},
         }
         problems = schema.validate(artifact, full)
         if problems:
+            if codex:
+                raise SummarizerError("invalid summary", retryable=False)
             raise SummarizerError("invalid summary: " + "; ".join(problems[:3]), retryable=True)
     except SummarizerError as exc:
-        handle.append("summary.failed", {"job_id": job_id, "error": str(exc), "retryable": exc.retryable},
-                      seg=index)
+        if not handle.record_summary(index, "summary.failed",
+                                     {"job_id": job_id, "error": str(exc), "retryable": exc.retryable}):
+            return "skipped: private", None
         return f"failed: {exc}", end
-    atomic_write_json(seg.dir / "summary.json", artifact)
-    if screened:
-        _log_screened(handle, index, job_id, screened)
     logged = time.time()  # a rollup written after this counts the summary: discard() keeps it
-    handle.append("summary.completed", {"job_id": job_id, "artifact": f"{seg.dir.name}/summary.json",
-                                        "input_sha256": sha, "duration_ms": duration_ms}, seg=index)
+    completion = {"job_id": job_id, "artifact": f"{seg.dir.name}/summary.json",
+                  "input_sha256": sha, "duration_ms": duration_ms}
+    if not handle.record_summary(index, "summary.completed", completion, artifact=artifact,
+                                 screened=_screened_data(job_id, screened) if screened else None):
+        return "skipped: private", None
     try:
         rollup.refresh(handle.paths)  # §6.7: the session rollup follows every completed segment
     except Exception:  # noqa: BLE001 — the summary is done; a failed rollup must not log summary.failed after it
@@ -242,5 +271,5 @@ def _summarize_once(handle: SessionHandle, index: int, *, env: Mapping[str, str]
 
 
 def _skip(handle: SessionHandle, index: int, reason: str) -> str:
-    handle.append("summary.skipped", {"reason": reason}, seg=index)
+    handle.record_summary(index, "summary.skipped", {"reason": reason})
     return f"skipped: {reason}"
