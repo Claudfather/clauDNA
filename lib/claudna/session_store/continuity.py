@@ -301,7 +301,15 @@ def _lifecycle(handle: SessionHandle) -> tuple[str, object | None, object | None
     lifecycle = load_lifecycle(handle.paths)
     if lifecycle.projected_from["skipped"]:
         return "corrupt", None, None
-    return state, session_facts(lifecycle.events), latest_origin(lifecycle.events)
+    facts = session_facts(lifecycle.events)
+    if facts.agent_cli == "grok-build" and not facts.private:
+        # Delegate records job ownership only. Its launch cwd grants no artifact
+        # access. Keep the same explicit sharing context as before the first job.
+        context = _read_context(handle)
+        if context and context["provider"] != facts.agent_cli:
+            return "corrupt", None, None
+        return "artifact-only", None, None
+    return state, facts, latest_origin(lifecycle.events)
 
 
 def _scope_in_context(context: dict | None, scope: dict) -> bool:

@@ -63,6 +63,36 @@ def test_handoff_timestamp_fraction_normalization_keeps_calendar_and_utc_validat
         continuity._validate_handoff(handoff(updated=timestamp))
 
 
+@pytest.mark.parametrize("privacy", [None, "private", "public"])
+def test_grok_binding_keeps_explicit_artifact_privacy(store, tmp_path, monkeypatch, privacy):
+    sid = "00000000-0000-4000-8000-000000000025"
+    folder = tmp_path / sid / "files"
+    folder.mkdir(parents=True)
+    for name in ("CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "GROK_SESSION_ID"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CURSOR_AGENT", "1")
+    monkeypatch.setenv("CURSOR_CONVERSATION_ID", sid)
+    monkeypatch.setenv("CURSOR_AGENT_STORE_FILES_DIR", str(folder))
+    scope = f"workspace:{tmp_path}"
+    owner = store.session(sid)
+    path = owner.paths.artifacts / "report.md"
+    path.parent.mkdir(parents=True)
+    path.write_text("private fixture")
+    if privacy:
+        write_context(store, current_sid=sid, host="grok-build", scope=scope, privacy=privacy)
+
+    def available():
+        result = continuity.selected_artifact(store, current_sid="reader", host="codex", scope=scope,
+                                              from_session=sid, path=path)
+        return result.status == "found"
+
+    assert available() == (privacy == "public")
+    owner.bind_grok_coordinator(str(tmp_path))
+    assert available() == (privacy == "public")
+    write_context(store, current_sid=sid, host="grok-build", scope=scope, privacy="private")
+    assert not available()
+
+
 def source_file(tmp_path: Path, content: str = "legacy handoff\n") -> tuple[Path, str]:
     source = tmp_path / "legacy" / "handoff.md"
     source.parent.mkdir(parents=True, exist_ok=True)

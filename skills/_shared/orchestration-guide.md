@@ -25,7 +25,7 @@ python3 -B "<claudna-root>/lib/claudna/session_store" paths \
   --session "<verified-native-sid>" --host "<provider>" --kind artifacts --create
 ```
 
-In the local Grok Build Agents Window use `--host grok-build` with the conversation verified by [Delegate preflight](../delegate/SKILL.md#procedure). The same identity owns artifacts before and after first dispatch. Never substitute a Cursor ID or enable hooks.
+In the local Grok Build Agents Window use `--host grok-build` with the current shell’s `CURSOR_CONVERSATION_ID`. The allocator verifies the agent shell and matching files directory independently of worker availability. The same conversation can save a hold before dispatch, while the slot is busy or after settlement. A launch never grants sharing access. Keep private selections private. Never substitute a Cursor ID or enable hooks.
 
 Use the exact returned absolute paths as `<scratch>` and `<artifacts>`. Allocate scratch only when working files are needed and reuse the caller's allocation when nested. Resolve artifacts only when durable output is needed. The existing allocator makes unique private scratch beneath the native session; do not construct the allocation yourself.
 
