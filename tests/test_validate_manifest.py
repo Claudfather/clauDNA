@@ -459,7 +459,13 @@ def test_release_bumps_all_three_manifests_together(tmp_path, qualification_pass
         (root / "scripts/fixture_check.py").write_text("raise SystemExit('fixture source check failed')\n")
     catalog_path = "lib/claudna/package_support/catalog.json"
     guide_path = "documentation/guides/PACKAGE_SUPPORT.md"
-    for relative in ("scripts/release.sh", "scripts/generate_package_support.py",
+    for directory in ("skills", "plugin-hooks", "agents", "lib/claudna"):
+        shutil.copytree(REPO_ROOT / directory, root / directory, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    helpers = [path for path in json.loads((REPO_ROOT / catalog_path).read_text())["sources"]
+               if path.startswith("scripts/")]
+    for relative in ("scripts/release.sh", "scripts/generate_package_support.py", *helpers,
+                     "lib/claudna/package_support/catalog.py",
                      "lib/claudna/package_support/host-policy.json", catalog_path, guide_path,
                      "plugin-hooks/hooks.json"):
         destination = root / relative

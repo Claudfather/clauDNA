@@ -18,6 +18,7 @@ POLICY = "lib/claudna/package_support/host-policy.json"
 HOSTS = {"claude-code", "cursor", "codex"}
 CLI = re.compile(r"([A-Za-z0-9_][A-Za-z0-9_.+-]*)(?:>=(\d+(?:\.\d+){0,2}))?")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
+ROOT_HELPER = re.compile(r"(?:<claudna-root>|\$\{CLAUDE_PLUGIN_ROOT\})/(scripts/[\w.-]+\.py)")
 POLICY_FIELDS = {"manifest", "marketplace", "agents", "hook_capability", "runtime_platforms",
                  "runtime_prerequisites", "evidence_limits"}
 
@@ -92,6 +93,42 @@ def _skill_names(root: Path) -> set[str]:
     return names
 
 
+def resource_paths(root: Path, names: set[str]) -> set[str]:
+    """Inventory companion files, shared instructions, role prompts and hook code.
+
+    Walk only the distribution directories. Refuse links before descent and
+    ignore local caches, editor files and contributor instructions.
+    """
+    # SessionStart also invokes this shim for delegation reconciliation.
+    resources = {"scripts/delegate.py"}
+
+    def visit(directory: Path):
+        for path in directory.iterdir():
+            if path == root / "lib/claudna/package_support":
+                continue  # the doctor and this catalog are not hook dependencies
+            if path.name.startswith(".") or path.name in {"__pycache__", "CLAUDE.md", "AGENTS.md"}:
+                continue
+            require(not path.is_symlink(), "bundled_symlink")
+            if path.is_dir():
+                visit(path)
+            elif path.suffix in {".md", ".sh", ".py", ".json"}:
+                require(path.is_file(), "bundled_missing")
+                resources.add(path.relative_to(root).as_posix())
+                # Only package-root references identify installed helpers.
+                # Unqualified scripts/ paths can belong to the user's project.
+                if path.suffix == ".md" and path.is_relative_to(root / "skills"):
+                    resources.update(ROOT_HELPER.findall(path.read_text(encoding="utf-8")))
+
+    for relative in ("agents", "plugin-hooks", "lib/claudna", "skills/_shared", *(f"skills/{name}" for name in names)):
+        visit(bundled(root, relative, directory=True))
+    return resources
+
+
+def companion_count(sources: dict, name: str) -> int:
+    prefix = f"skills/{name}/"
+    return sum(path.startswith(prefix) and path != prefix + "SKILL.md" for path in sources)
+
+
 def _selected(root: Path, manifest: dict, host: str, names: set[str]) -> set[str]:
     if host == "claude-code" and "skills" not in manifest:
         return names
@@ -152,7 +189,7 @@ def load(root: Path) -> dict:
             and isinstance(policy["hosts"], dict) and set(policy["hosts"]) == HOSTS)
     names = _skill_names(root)
     require(set(skills) == names, "skill_membership")
-    expected_sources = {POLICY}
+    expected_sources = {POLICY} | resource_paths(root, names)
     for name, entry in skills.items():
         require(isinstance(entry, dict) and set(entry) == {
             "path", "description", "hosts", "requires_context", "requires"})

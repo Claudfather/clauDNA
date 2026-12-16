@@ -59,6 +59,30 @@ def test_frontmatter_drift_check_does_not_write(package, capsys):
     assert support.generate(package, check=True) == []
 
 
+def test_companions_and_roles_are_in_the_projection(package):
+    catalog = support.build_catalog(package)
+    assert {"skills/claudron/lookup.md", "skills/github-activity-report/crawl.sh",
+            "agents/spec-reviewer.md", "skills/_shared/codex-tools.md",
+            "plugin-hooks/lib/state-dir.sh", "lib/claudna/session_store/cli.py",
+            "lib/claudna/delegation.py", "scripts/delegate.py"} <= catalog["sources"].keys()
+    added = package / "skills/claudron/companion.md"
+    added.write_text("new workflow resource")
+    assert set(support.generate(package, check=True)) == {support.CATALOG, support.GUIDE}
+    added.unlink()
+    added.symlink_to(package / "skills/claudron/lookup.md")
+    with pytest.raises(ValueError, match="symlink"):
+        support.build_catalog(package)
+
+
+def test_all_workflow_root_helpers_are_hashed():
+    from test_claudna_root_resolution import _bundled_scripts
+
+    catalog = support.build_catalog(ROOT)
+    paths = {f"scripts/{name}" for name in _bundled_scripts()}
+    assert "scripts/crawl_page.py" in paths
+    assert paths <= catalog["sources"].keys()
+
+
 def test_manifest_selection_change_rejected_without_writing(package, capsys):
     change_json(package / ".codex-plugin/plugin.json", lambda data: data["skills"].pop())
     before = (package / support.CATALOG).read_bytes()

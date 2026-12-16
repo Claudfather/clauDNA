@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Mapping
 
-from .catalog import CLI, HOSTS, InvalidPackage, load
+from .catalog import CLI, HOSTS, InvalidPackage, companion_count, load
 
 ROOT = Path(__file__).resolve().parents[3]
 LIMITS = [
@@ -77,6 +77,13 @@ def diagnose(*, root: Path = ROOT, host: str, skill: str | None = None,
         result.update(status="invalid", exit_code=2)
         return result
     result["skill"] = skill
+    sources = catalog["sources"]
+    companions = sum(companion_count(sources, name) for name in ([skill] if skill else settings["skills"]))
+    roles = sum(path.startswith("agents/") and path.endswith(".md") for path in sources)
+    shared = companion_count(sources, "_shared")
+    checks.append(row("package.resources", "pass",
+                      f"{companions} companion file{'s' if companions != 1 else ''} for the selection. "
+                      f"Package includes {shared} shared files and {roles} role prompts. {settings['agents']}."))
     checks.append(row("runtime.python", "pass" if sys.version_info >= (3, 9) else "fail",
                       f"Doctor interpreter {'.'.join(map(str, sys.version_info[:3]))}; Python 3.9+ required."))
     platform = {"darwin": "macOS", "linux": "Linux"}.get(sys.platform)
