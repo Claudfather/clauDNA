@@ -125,10 +125,12 @@ Commit all three steps together, so no commit leaves a broken link or a live sta
 
 That commit reaches the default branch through a pull request, never a direct push, since the default branch may be protected:
 
-- **Finished work rides its final PR.** Commit the archive on the branch of the PR that completes the session's last phase, or that completes a standalone plan doc, so the work and its archive land together when that PR merges.
+- **Standalone finished work rides its final PR.** Commit the archive on the branch of the PR that completes the session's last phase, or that completes a standalone plan doc, so the work and its archive land together when that PR merges.
 - **Anything else gets its own branch and PR:** an abandoned or replaced session, or a finished one whose final PR merged without the archive.
 
-`/claudna:build` archives in Step 7, on its final PR's branch, and `/claudna:audit repo-health` archives abandoned sessions. `/claudna:session` handoff mode flags sessions and standalone plan docs due for archiving and archived docs whose `status:` is still live (§8).
+**Composed runs** wait for integrated verification of the full plan. Deliver tracks one separate reviewed archive PR with the move, status and links together. Resume that PR by identity and confirm its landing through /claudna:ship. Frozen inputs remain unchanged. Canonical artifacts stay terminal in place.
+
+For standalone work `/claudna:build` archives in Step 7, on its final PR's branch, and `/claudna:audit repo-health` archives abandoned sessions. `/claudna:session` handoff mode flags sessions and standalone plan docs due for archiving and archived docs whose `status:` is still live (§8).
 
 ## 7. Non-Planning Directories
 

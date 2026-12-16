@@ -25,6 +25,8 @@ python3 -B "<claudna-root>/lib/claudna/session_store" paths \
   --session "<verified-native-sid>" --host "<provider>" --kind artifacts --create
 ```
 
+In the local Grok Build Agents Window use `--host grok-build` with the current shell’s `CURSOR_CONVERSATION_ID`. The allocator verifies the agent shell and matching files directory independently of worker availability. The same conversation can save a hold before dispatch, while the slot is busy or after settlement. A launch never grants sharing access. Keep private selections private. Never substitute a Cursor ID or enable hooks.
+
 Use the exact returned absolute paths as `<scratch>` and `<artifacts>`. Allocate scratch only when working files are needed and reuse the caller's allocation when nested. Resolve artifacts only when durable output is needed. The existing allocator makes unique private scratch beneath the native session; do not construct the allocation yourself.
 
 If identity is absent, conflicting, or unverified, or ordinary filesystem permission denies allocation, report persistence as partial/unavailable and stop that write; do not fall back to `mktemp`, an OS temporary directory, a fabricated SID, cwd-derived identity, arbitrary latest session, or operation ID. Continue authorized read-only analysis in chat where possible. Missing evidence does not establish that a host is unsupported. Cursor remains hook-free. Native identity/write acceptance is required before merge/release; static instructions and executable fixtures are separate evidence.
@@ -360,22 +362,15 @@ When `--auto` is set (see orchestration guide Section 10):
 
 ### For implementation skills (Tier 3)
 
-The rules above describe planning skills that produce documents or explicitly selected issue editions. Implementation skills (Tier 3 per §13: `/claudna:build`, and any future skill that produces PRs from existing plans) follow a parallel `--auto` contract with these differences:
+For `--auto`, keep each implementation stage's result and authority separate. Require an explicit assignment and skip pickers.
 
-- **A completed run produces a PR, not an issue.** Does NOT imply `--output github`. The successful terminal artifact is an open PR on the work item's source branch; non-completed exits follow the skill's outcome contract (for example, build's failed verification preserves work without a PR).
-- **Never merges.** The merge gate is unconditionally skipped in `--auto`. A human ratifies the PR.
-- **Requires a target work item.** `--auto` MUST be invoked with `--source github <#>` or an explicit plan path. Picker / browse modes are disallowed.
-- **Trusts a *collaborator-authored* plan the caller has vetted.** Interactive challenge rounds are replaced by either (a) trust (the upstream planning skill ran adversarial-review at creation time per §5.3 of the design) or (b) machine synthesis via `/claudna:weigh-development-paths --auto` per design §5.5.2. The skill does not stop to ask the user. **This trust presumption holds only when the work item's author is trusted** (`authorAssociation` OWNER/MEMBER/COLLABORATOR — [`./trusted-input.md`](./trusted-input.md)); a work item authored by an untrusted account carries no vetting to presume, so `--auto` refuses it (exit `blocked`) rather than implementing outsider text unattended.
+- Build returns a verified open PR or a verified update. Polish returns reviewed slice evidence. Ship merge returns confirmed integration or a pending result. Deliver accounts for the full run and preserves unmerged work.
+- **Only /claudna:ship merge can land a PR.** Build and Polish never merge. Deliver may request Ship for scoped user-authorized landings. Admin use requires separate express authority and preserves all evidence and candidate checks. `--auto` only controls interaction. A queued or uncertain request permits readback, never blind resubmission.
+- Build requires a single plan path, numbered GitHub issue, selected assignment or verified fold handoff. Require [trusted inputs](./trusted-input.md) for every original and respect approved scope. Trust alone cannot ratify decisions. Use synthesis only for explicitly delegated open choices.
 - **"Feels wrong" exits with `outcome: blocked`** with a populated `blocker_description` field, instead of stopping for user discussion.
 - **Emits the structured result shape (§10.C below)** at the end of the run.
 
-Skills MUST add to their Arguments section:
-
-```
-- `--auto`: Fully non-interactive mode. Required target work item via `--source github <#>` or explicit plan path. Never merges. See orchestration guide §10 (Tier-3 sub-section).
-```
-
-And add an "Autonomous Mode (--auto)" section at the end of their procedure mirroring planning-skill structure but documenting the Tier-3 specifics.
+Document each stage's required inputs, non-interactive behavior and stop conditions in its skill.
 
 ### Structured Result Shape
 
@@ -441,7 +436,10 @@ Every `--auto` run emits a single fenced JSON block as its final output (the las
 | `/claudna:product-vision` | ⚠️ Limited | Vision without user input produces generic ideas. Use only with tight scope. |
 | `/claudna:audit design` | ❌ No | Requires screenshots, deployed URL, visual judgment |
 | `/claudna:session` (handoff/resume/checkpoint modes) | ✅ Yes | Already implemented |
-| `/claudna:build` | ✅ Yes | **Tier 3.** Phase 3 of the autonomous-mode rollout. Consumes plans/issues, produces PRs, never merges. |
+| `/claudna:build` | ✅ Yes | One verified PR or fold. |
+| `/claudna:deliver` | ✅ Yes | Schedule eligible slices within authority. |
+| `/claudna:polish` | ✅ Yes | Require native cleanup and independent approval. |
+| `/claudna:ship merge` | ✅ Yes | Require separate landing authority and a current candidate. |
 | `/claudna:weigh-development-paths` | ✅ Yes | **Composable.** Phase 1 adds `--auto` for chained use from `/build --auto`. Returns refined plan. |
 | `/claudna:adversarial-review` | ✅ Yes | **Composable.** `--dispatch` mode is non-interactive when invoked from another skill. Returns structured critique findings. |
 
@@ -498,7 +496,7 @@ When multiple skills could apply to a task, invoke them in tier order. Process s
 |------|----------|--------|---------|
 | 1 | **Process** | investigate-app, verify-completion | Establish approach, verify assumptions, gather evidence, debug |
 | 2 | **Planning** | kindle, product-enhance, product-vision, audit (lens engine — lenses per `audit-lens-contract.md`) | Analyze what to build, identify gaps, produce design docs |
-| 3 | **Implementation** | build, review-work (mode engine — changes/pr/multi-pr), ship (mode engine — commit/pr) | Execute plans, review code, commit and ship PRs |
+| 3 | **Implementation** | deliver, build, polish, review-work (changes/pr/multi-pr), ship (commit/pr/merge) | Execute plans, review code, commit and ship PRs |
 | 4 | **Deployment & Ops** | modal, railway, vercel, neon, dbt (infra engines — verb modes per `infra-cli-contract.md`) | Deploy, monitor, query infrastructure |
 
 **Utility skills** (session, capture, recall, claudron, find-skills, worktree, using-claudna) are not tiered -- they are invoked on demand for session management, not as part of a build workflow. (The former docs-review and repo-health utilities are now `docs` and `repo-health` lenses of the tiered `audit` engine.)
@@ -565,5 +563,6 @@ No skill in the canonical set names a bundled agent today — every dispatch use
 | `/claudna:adversarial-review` (`--dispatch`) | one critic subagent per review angle (Phase 5) | run each angle inline as a separate pass, aggregate per Phase 3, and emit the same `lens-result-contract.md` document |
 | `/claudna:audit` (fan-out lenses) | research subagents per scan area | scan the areas one at a time, writing each area's findings to the scratch dir in the shape `subagent-prompts.md` specifies; the lens's aggregation step is unchanged |
 | `/claudna:worktree` | one general-purpose agent per worktree | one worktree at a time, from the main session — which means the orchestrator does the work Step 3b reserves for subagents, so expect a permission prompt per command against the sibling directory. Never more than one worktree in flight, and if the prompts are not acceptable, say so and work serially on branches in place instead of pretending the isolation held |
-| `/claudna:build-all` | per-phase in-session subagent decomposition | run the phase's tasks inline in the declared order; the per-phase gates (test, simplify, verify, scope check) are unchanged and are what the sprint actually depends on |
+| `/claudna:deliver` | ready slices | build one eligible slice at a time and report capacity limits |
+| `/claudna:polish` | independent reviewers | report the missing independent verdict and hold. Inline assessment is advisory only |
 | `/claudna:forge` (`--reforge`) | invoked by `/claudna:ironclad --loops` as a `--dispatch` subagent | run `--reforge` inline between cycles as an ordinary skill invocation; it reads the live Issue and writes the body, so nothing in it needs a fresh context |

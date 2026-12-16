@@ -37,7 +37,7 @@ def test_current_projection_and_host_boundaries():
     assert support.generate(ROOT, check=True) == []
     catalog = support.build_catalog(ROOT)
     assert {name: host["skill_count"] for name, host in catalog["hosts"].items()} == {
-        "claude-code": 40, "cursor": 35, "codex": 37,
+        "claude-code": 41, "cursor": 36, "codex": 38,
     }
     assert catalog["hosts"]["cursor"]["hooks"]["handler_count"] == 0
     assert catalog["hosts"]["codex"]["hooks"]["handler_count"] == 6
@@ -57,6 +57,30 @@ def test_frontmatter_drift_check_does_not_write(package, capsys):
     assert before == {relative: (package / relative).read_bytes() for relative in before}
     assert support.generate(package)
     assert support.generate(package, check=True) == []
+
+
+def test_companions_and_roles_are_in_the_projection(package):
+    catalog = support.build_catalog(package)
+    assert {"skills/claudron/lookup.md", "skills/github-activity-report/crawl.sh",
+            "agents/spec-reviewer.md", "skills/_shared/codex-tools.md",
+            "plugin-hooks/lib/state-dir.sh", "lib/claudna/session_store/cli.py",
+            "lib/claudna/delegation.py", "scripts/delegate.py"} <= catalog["sources"].keys()
+    added = package / "skills/claudron/companion.md"
+    added.write_text("new workflow resource")
+    assert set(support.generate(package, check=True)) == {support.CATALOG, support.GUIDE}
+    added.unlink()
+    added.symlink_to(package / "skills/claudron/lookup.md")
+    with pytest.raises(ValueError, match="symlink"):
+        support.build_catalog(package)
+
+
+def test_all_workflow_root_helpers_are_hashed():
+    from test_claudna_root_resolution import _bundled_scripts
+
+    catalog = support.build_catalog(ROOT)
+    paths = {f"scripts/{name}" for name in _bundled_scripts()}
+    assert "scripts/crawl_page.py" in paths
+    assert paths <= catalog["sources"].keys()
 
 
 def test_manifest_selection_change_rejected_without_writing(package, capsys):

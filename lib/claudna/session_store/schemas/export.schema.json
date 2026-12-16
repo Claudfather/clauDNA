@@ -34,7 +34,7 @@
             "parent_sid": {"type": ["string", "null"]},
             "actor": {"type": ["object", "null"]},
             "origin": {"type": ["object", "null"]},
-            "agent_cli": {"enum": ["claude", "codex"]}
+            "agent_cli": {"enum": ["claude", "codex", "grok-build"]}
           }
         },
         "summary": {"type": ["object", "null"]},

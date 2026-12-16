@@ -88,3 +88,17 @@ Keep unresolved effects queued for read-only reconciliation by their recorded
 identity. A handoff, review, or matched digest grants no action authority and
 never triggers re-dispatch. When readback cannot establish the outcome, retain
 `unknown` and surface the pending decision to its owner.
+
+## Resuming delivery
+
+One coordinator writes shared progress. Check the expected current revision before replacing the v2 pointer through the existing atomic writer. Preserve the prior readable record until the next is durable. On conflicting progress stop and reconcile.
+
+Before dispatch or any external effect record operation ID, attempt, slice, source, owner, repository, branch or PR, expected revisions, known external identity, accepted checks and outstanding decisions with owners. Give workers only the authorized steps. Require a return for any effect outside that intent. Record the observed result separately. After interruption match by unique job, branch, PR or queue identity and check live state. Preserve ambiguity as unknown. Resume only at the first unmet authorized step.
+
+For a planned switch stop dispatch, account for workers, record one named successor in the final selection and stop coordinating. The successor verifies that selection, current authority, outstanding work and evidence that the source stopped. After a crash require a stopped source and explicit selection of the resuming owner. On replay consult current progress. A previous owner that handed off stays read-only. If ownership or exit is uncertain, allow inspection and readback only. A digest proves selected bytes, never exclusive control.
+
+## Private worker inputs
+
+For an authorized transfer to a worker, the owning parent validates each original selection and its provenance first. Supply the exact scoped bytes, source identity, approvals, allowed actions, exclusions and independently retained digests as explicit task inputs. Include the full assigned evidence for a fold. Where required use an explicitly approved sanitized selection with its own digest and trace to the originals. Do not transmit private content to another provider without authority.
+
+The recipient verifies the transferred bytes against the supplied expectations under its actual identity. A path or a borrowed workspace grants no additional read access. Never assume the parent's identity or follow inaccessible private paths. If transfer is unavailable, keep the work with its authorized owner or hold. The owner rechecks the originals before accepting any result.

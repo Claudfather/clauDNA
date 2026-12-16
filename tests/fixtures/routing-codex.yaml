@@ -17,9 +17,9 @@
       "expect": "build"
     },
     {
-      "id": "coverage-build-all",
+      "id": "coverage-deliver",
       "utterance": "Execute these ordered phase plans as one epic.",
-      "expect": "build-all"
+      "expect": "deliver"
     },
     {
       "id": "coverage-capture",
@@ -112,6 +112,11 @@
       "expect": "neon"
     },
     {
+      "id": "coverage-polish",
+      "utterance": "Get this PR independently reviewed, fix the findings and repeat until approved.",
+      "expect": "polish"
+    },
+    {
       "id": "coverage-product-enhance",
       "utterance": "Find product improvements through an architecture-aware gap analysis.",
       "expect": "product-enhance"
@@ -194,9 +199,19 @@
       "expect": "build"
     },
     {
-      "id": "pair-build-all",
+      "id": "pair-deliver",
       "utterance": "Execute all ordered phase plans in this epic, preserving their dependencies.",
-      "expect": "build-all"
+      "expect": "deliver"
+    },
+    {
+      "id": "pair-review",
+      "utterance": "Review this PR once and report the findings without editing.",
+      "expect": "review-work"
+    },
+    {
+      "id": "pair-polish",
+      "utterance": "Review this PR and fix the findings until independent reviewers approve.",
+      "expect": "polish"
     },
     {
       "id": "pair-capture",

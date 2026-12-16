@@ -83,8 +83,10 @@ clauDNA-migrate
 #
 # Heisted from an upstream skills repo's evolution of this clauDNA-originated skill —
 # /implement-plan renamed /build (challenge round collapses to one adaptive flow,
-# no more named 3A/3B split; the multi-phase-epic runner /build-all is new alongside it).
+# no more named 3A/3B split).
 implement-plan
+# Deliver schedules ready slices and delegates every landing to Ship.
+build-all
 #
 # /commit-push-pr and /quick-commit consolidate into /ship (commit mode + PR mode),
 # tracking an upstream skills repo's multi-mode ship host — PR mode gains base-branch rebase,

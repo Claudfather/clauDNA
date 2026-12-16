@@ -1,6 +1,6 @@
 {
   "name": "claudna",
-  "version": "0.36.4",
+  "version": "0.37.0",
   "description": "Curated engineering skills and session-store/startup hooks for Codex; specialist roles are read-and-dispatch prompts.",
   "author": {
     "name": "Chris Rogers",
@@ -26,11 +26,11 @@
     "./skills/adversarial-review",
     "./skills/audit",
     "./skills/build",
-    "./skills/build-all",
     "./skills/capture",
     "./skills/claudron",
     "./skills/dbt",
     "./skills/delegate",
+    "./skills/deliver",
     "./skills/development-retro",
     "./skills/extract-system-spec",
     "./skills/file-github-issue",
@@ -45,6 +45,7 @@
     "./skills/kindle",
     "./skills/modal",
     "./skills/neon",
+    "./skills/polish",
     "./skills/product-enhance",
     "./skills/product-vision",
     "./skills/publish",

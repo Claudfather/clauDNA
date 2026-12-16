@@ -154,9 +154,12 @@ def test_the_archive_lands_through_a_pull_request() -> None:
     assert "through a pull request, never a direct push" in six
     assert "`/claudna:build` archives in Step 7" in six
     build = (SKILLS / "build" / "SKILL.md").read_text(encoding="utf-8")
-    # Step 7 archives on the PR branch; Step 8 runs after the switch to main, so it never moves docs itself.
+    # Standalone archive rides the PR. Composed work gets one reviewed archive after integration.
     assert "git mv" in step(build, 7)
     eight = step(build, 8)
     assert "git mv" not in eight
-    assert "its own branch and PR" in eight
-    assert "merge the archive PR" in eight
+    assert "merge the archive PR" not in eight
+    assert "/claudna:polish" in eight
+    assert "one separate reviewed archive PR" in six and "/claudna:ship" in six
+    handoff = (SKILLS / "session" / "handoff.md").read_text(encoding="utf-8")
+    assert "existing archive PR identity" in handoff and "integrated verification" in handoff

@@ -457,6 +457,35 @@ def _write_active_payload(store, state, pointer=None):
     return active, payload
 
 
+def test_grok_lost_reply_keeps_both_routes_blocked_until_original_exit(store, job, monkeypatch, tmp_path):
+    sid = "00000000-0000-4000-8000-000000000002"
+    files = tmp_path / sid / "files"
+    files.mkdir(parents=True)
+    for key in ("CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "GROK_SESSION_ID"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("CURSOR_AGENT", "1")
+    monkeypatch.setenv("CURSOR_CONVERSATION_ID", sid)
+    monkeypatch.setenv("CURSOR_AGENT_STORE_FILES_DIR", str(files))
+    monkeypatch.setattr(d, "_worker_problem", lambda provider: None)
+    monkeypatch.setattr(d, "native_command", lambda request: ["fixture"])
+    req = replace(job[0], parent_sid=sid, parent_provider="grok-build")
+
+    def lost(*args):
+        raise OSError("lost connection")
+
+    monkeypatch.setattr(d, "_observe", lost)
+    first = d.run_job(req, store)
+    assert first.cleanup == "needs_attention"
+    assert store.session(sid).paths.delegation_record(first.job_id).exists()
+    monkeypatch.setattr(d, "_worker_problem", lambda *_: pytest.fail("do not even poll the other worker"))
+    monkeypatch.setattr(d, "_observe", lambda *_: pytest.fail("no second launch"))
+    check = d.preflight(store, "grok-build", "claude")
+    assert check["reason"] == "unresolved_worker" and check["coordination"]["job_id"] == first.job_id
+    denied = d.run_job(replace(req, provider="claude"), store)
+    assert not denied.job_id and denied.coordination["job_id"] == first.job_id
+    assert len(readers.show(store, sid)["delegations"]) == 1
+
+
 def test_payload_written_before_pointer_and_orphan_blocks_relaunch(store, job, monkeypatch):
     req, _ = job
     monkeypatch.setattr(d, "native_command", lambda request: [sys.executable, "-c", "pass"])
@@ -1202,3 +1231,42 @@ def test_known_terminal_legacy_provider_mismatch_is_preserved(store, job):
 
     assert d.reconcile(store)["outcome"] == "needs_attention"
     assert active.read_bytes() == before
+
+
+def test_generic_cleanup_never_enables_native_procedure(job, monkeypatch):
+    req = replace(job[0], parent_provider="codex", provider="claude", task="/simplify", model="sonnet")
+    monkeypatch.setattr(d.shutil, "which", lambda name: "/native/" + name)
+    assert "stream-json" not in d.native_command(req)
+    assert d.worker_prompt(req).startswith("Bounded task.")
+    assert "No subagents" in d.worker_prompt(req)
+
+
+@pytest.mark.parametrize("bad", ["empty", "stale", "mismatch", "provider", "model", "read_only", "paths", "space"])
+def test_native_simplification_rejects_before_launch(job, store, blocked_request, bad):
+    request, work = job
+    store.session("owner").open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None,
+                                        agent_cli="codex")
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=work, text=True).strip()
+
+    base = git("rev-parse", "HEAD")
+    if bad == "space":
+        (work / " code.txt").write_text("after")
+        git("add", " code.txt")
+    else:
+        (work / "code.txt").write_text("after")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-am", "change")
+    head = git("rev-parse", "HEAD")
+    req = replace(request, parent_sid="owner", parent_provider="codex", provider="claude",
+                  model="sonnet", native_simplify={"base": base, "head": head})
+    changes = {
+        "empty": {"native_simplify": {"base": head, "head": head}},
+        "stale": {"native_simplify": {"base": base, "head": base}},
+        "mismatch": {"native_simplify": {"base": "HEAD~1", "head": head}},
+        "provider": {"provider": "codex", "parent_provider": "claude", "parent_sid": "parent"},
+        "model": {"model": "other"},
+        "read_only": {"read_only": True},
+        "paths": {"owned_paths": ["missing.txt"]},
+        "space": {},
+    }
+    assert "native" in blocked_request(replace(req, **changes[bad])).lower()

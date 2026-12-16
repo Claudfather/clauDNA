@@ -125,6 +125,18 @@ def test_shared_lifecycle_recorded_runtime_owner_and_compact(isolated, host):
     assert session_facts(load_lifecycle(store.session(SID).paths).events).agent_cli == host
 
 
+def test_codex_compaction_and_close_do_not_spawn_unqualified_summary(isolated, monkeypatch):
+    store, path = isolated
+    env = {"CLAUDNA_STATE_DIR": str(store.root), "CLAUDNA_SESSION_SUMMARY": "1"}
+    monkeypatch.setattr(boundaries, "spawn_summarizer", lambda *args: pytest.fail("unexpected worker"))
+    for prefix in ("sessionstart-startup", "precompact-manual", "sessionstart-compact", "sessionend-other"):
+        payload = {**captured(prefix), "transcript_path": str(path), "cwd": str(path.parent)}
+        run_hook(payload["hook_event_name"], json.dumps(payload), env, host="codex")
+    lifecycle = load_lifecycle(store.session(SID).paths).events
+    assert [(e["seg"], e["data"]["reason"]) for e in lifecycle if e["kind"] == "summary.skipped"] == [
+        (1, "disabled"), (2, "disabled")]
+
+
 def test_captured_native_envelopes_drive_codex_store(isolated):
     store, path = isolated
     env = {"CLAUDNA_STATE_DIR": str(store.root), "CLAUDNA_SESSION_SUMMARY": "0"}

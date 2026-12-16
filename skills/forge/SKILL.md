@@ -2,7 +2,7 @@
 name: forge
 user-invocable: true
 description: "Use when planning a workstream that spans multiple PRs, involves decision forks, or needs structured phasing before implementation — a technical spec, design document, initiative roadmap, or pre-implementation proposal. Not for single-PR changes with an obvious path; plain plan mode covers those."
-argument-hint: "[topic-or-issue-url] [--output artifacts|github|docs|session] [--auto]"
+argument-hint: "[topic-or-issue-url | --reforge selection] [--output artifacts|github|docs|session] [--auto]"
 ---
 
 # Forge
@@ -26,6 +26,12 @@ Parse `$ARGUMENTS` at invocation:
 - `--output session`: Present the plan in chat only, with no files.
 
 Default (no flag): Interactive mode, artifacts output.
+
+## Private reforge
+
+For `--reforge <private selection>` take this route **instead of** the Issue procedure. Use the [source guide](../_shared/source-guide.md#delivery-inputs) to validate the exact original family, approved scope, decision evidence and matching private panel report. Preserve the originals. Resolve findings against the selected revision and record dispositions, changed requirements and open decisions with owners. Never alter a locked choice without a verified reopen.
+
+Use the ordinary structural pre-flight and /claudna:publish --to artifacts for a new, unused revision under the authorized native owner. Keep the complete master and phases together. Return exact selections and digests, the change set and preserved evidence to /claudna:ironclad for fresh review. A changed input, collision or unresolved ownership stops the write. Do not read GitHub for private decisions, post comments, edit the issue or export private material without separate authorization.
 
 ## When to Use
 

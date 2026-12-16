@@ -12,7 +12,7 @@ Follow these steps exactly in order.
 
 ### Step 1: Identify the PR
 
-Accept PR number, URL, or no argument (run `gh pr list` and ask user to pick). Fetch with `gh pr view <number> --json title,body,author,baseRefName,headRefName,isCrossRepository,additions,deletions,reviews,comments` (`authorAssociation` is not a `gh ... --json` field on this gh version — read it with the provenance gate). List the changed files with `gh api --paginate repos/<owner>/<repo>/pulls/<number>/files --jq '.[].filename'`: `gh pr view <number> --json files` stops at 100 files, exits 0 and prints no warning; the paginated read lists at most 3,000 files of one PR. Present overview (author, branch, files, status, existing reviews). Check provenance with `python3 -B <claudna-root>/scripts/check_provenance.py <owner> <repo> pr <number>` (exit 0 = trusted; resolve `<claudna-root>` per [`../_shared/claudna-root.md`](../_shared/claudna-root.md)); note its verdict and `isCrossRepository` — they gate local verification in Step 4.
+In `--private` mode require the explicit pinned selection in SKILL.md and fail closed on drift. Otherwise accept PR number, URL, or no argument (run `gh pr list` and ask user to pick). Fetch with `gh pr view <number> --json title,body,author,baseRefName,headRefName,baseRefOid,headRefOid,isCrossRepository,additions,deletions,reviews,comments` (`authorAssociation` is not a `gh ... --json` field on this gh version — read it with the provenance gate). List the changed files with `gh api --paginate repos/<owner>/<repo>/pulls/<number>/files --jq '.[].filename'`: `gh pr view <number> --json files` stops at 100 files, exits 0 and prints no warning; the paginated read lists at most 3,000 files of one PR. Present overview (author, branch, files, status, existing reviews). Check provenance with `python3 -B <claudna-root>/scripts/check_provenance.py <owner> <repo> pr <number>` (exit 0 = trusted; resolve `<claudna-root>` per [`../_shared/claudna-root.md`](../_shared/claudna-root.md)); note its verdict and `isCrossRepository` — they gate local verification in Step 4.
 
 ### Step 2: Read the Diff
 
@@ -20,7 +20,7 @@ Fetch with `gh pr diff <number>`. Read thoroughly -- for each changed file, read
 
 ### Step 3: Understand Intent
 
-Before critiquing, understand what the PR is trying to do. Read the PR body, referenced plan docs, linked issues, and commit messages. Summarize: **"This PR does X because Y."** Ask user to confirm if unsure.
+Before critiquing, understand what the PR is trying to do. Read the PR body, referenced plan docs, linked issues, and commit messages. Summarize: **"This PR does X because Y."** For `--private` rely on the pinned spec and return a private hold if intent is unclear. Otherwise ask the user if unsure.
 
 ### Step 4: Review
 
@@ -37,6 +37,8 @@ Do NOT post approval or positive comments until every checklist item in Step 4 h
 Present findings organized by severity (Blockers, Suggestions, Nits, Questions) with file:line references and concrete fixes. Include a one-sentence assessment and verdict (Approve / Request Changes / Comment Only). Follow the rules in `severity-categories.md`.
 
 ### Step 6: Post Review
+
+For `--private` return the verified report to the caller and stop before any prompt or posting.
 
 Ask user: **"Want me to post this review to the PR?"** Options: post as-is, edit first, or keep local. Write the review text to `<review-file>`, a file in `<scratch>` (`../_shared/orchestration-guide.md` §1), with the Write tool, then run `gh pr review <number>` with `--approve`, `--request-changes`, or `--comment`, and `--body-file <review-file>`. Post each file-level comment with `gh api repos/<owner>/<repo>/pulls/<number>/comments --input <comment-file>`, where `<comment-file>` is the comment as JSON (`body`, `commit_id`, `path`, `line`) written to `<scratch>` with the Write tool. Confirm when posted.
 

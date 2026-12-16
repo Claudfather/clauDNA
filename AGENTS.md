@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Read [CONFIGURATION.md](CONFIGURATION.md) before installing or configuring clauDNA. Explain the host defaults and optional features such as vault harvesting. By default, active hooks on Claude Code and Codex save redacted prompt text locally and send redacted conversation text to Claude for summaries that can incur charges. Cursor has no hooks. Honor existing preferences and apply only changes the user approves.
+Read [CONFIGURATION.md](CONFIGURATION.md) before installing or configuring clauDNA. Explain the host defaults and optional features such as vault harvesting. By default, active hooks on Claude Code and Codex save redacted prompt text locally. Claude Code also sends redacted conversation text to Claude for summaries that can incur charges. Automatic Codex summaries are disabled. Cursor has no hooks. Honor existing preferences and apply only changes the user approves.
 
 ## Cursor Cloud specific instructions
 

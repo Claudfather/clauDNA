@@ -42,9 +42,11 @@ _BOOL = (bool,)
 _OPT_BOOL = (bool, type(None))
 _DICT = (dict,)
 
-#: The agent CLIs a session can be opened by (``session.opened.agent_cli``). With ``session_id`` it is the
-#: join key the plane, Claudlobby and Claudron share (Claudlobby#2145 F2); a log that names none is ``claude``.
+#: Native worker CLIs. A coordinator can own a session without being a worker.
 AGENT_CLIS = ("claude", "codex")
+SESSION_PROVIDERS = (*AGENT_CLIS, "grok-build")
+ARTIFACT_PROVIDERS = (*SESSION_PROVIDERS, "cursor")
+START_SOURCES = ("startup", "clear", "resume", "fork")
 DEFAULT_AGENT_CLI = "claude"
 
 
@@ -104,7 +106,7 @@ REGISTRY: dict[str, KindSpec] = {
         # a key nested there would make a 0.23-0.26 reader skip the event.
         optional={"claude_pid": _OPT_INT, "harvest": _DICT, "agent_cli": _STR,
                   "summary_enabled": _BOOL, "capture_prompts": _BOOL},
-        choices={"source": ("startup", "clear", "resume", "fork"), "agent_cli": AGENT_CLIS},
+        choices={"source": (*START_SOURCES, "delegate"), "agent_cli": SESSION_PROVIDERS},
         constraints={"actor": _SESSION_DEFS["actor_or_null"], "origin": _SESSION_DEFS["origin_or_null"],
                      "claude_pid": {"type": ["integer", "null"], "minimum": 1},
                      "harvest": {"type": "object", "required": ["enabled", "vault"], "additionalProperties": False,
@@ -259,6 +261,8 @@ def data_errors(kind: str, data: object, *, strict: bool = False) -> list[str]:
     if not isinstance(data, dict):
         return ["data must be an object"]
     errors: list[str] = []
+    if kind == "session.opened" and (data.get("source") == "delegate") != (data.get("agent_cli") == "grok-build"):
+        errors.append("only a Grok Build coordinator opens from Delegate")
     for key, types in spec.fields.items():
         if key not in data:
             errors.append(f"data.{key} is required")

@@ -2,7 +2,7 @@
 
 clauDNA gives software teams a common way to plan, review, ship, and resume work with their coding agents. It packages curated skills, role definitions, and host-specific hooks for **Claude Code**, **Codex**, and **Cursor**.
 
-**Before installing or configuring clauDNA**, read [CONFIGURATION.md](CONFIGURATION.md) for opt-outs and optional features such as vault harvesting. By default, active hooks on Claude Code and Codex save redacted prompt text locally and send redacted conversation text to Claude for summaries that can incur charges. Cursor has no hooks.
+**Before installing or configuring clauDNA**, read [CONFIGURATION.md](CONFIGURATION.md) for opt-outs and optional features such as vault harvesting. By default, active hooks on Claude Code and Codex save redacted prompt text locally. Claude Code also sends redacted conversation text to Claude for summaries that can incur charges. Automatic Codex summaries are disabled. Cursor has no hooks.
 
 The [generated support table](documentation/guides/PACKAGE_SUPPORT.md) lists each host's workflows, prerequisites, install paths, and verification limits. Use the [local package doctor](documentation/guides/PACKAGE_SUPPORT.md#local-package-doctor) to check the loaded package.
 
@@ -60,6 +60,8 @@ Optional, in any order:
 
 For bots, CI runners, and Docker images, drop a `settings.json` with `enabledPlugins` + `extraKnownMarketplaces`, then set `CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1` and run `claude -p`. Full recipe in [SETUP_GUIDE §4](./SETUP_GUIDE.md#4-headless--ci--docker-provisioning).
 
+For a whole plan, use `/deliver` even if the spec is one file. Add `--merge` for ordinary landings or explicitly authorize `--admin` within scope. With an older run, supply the original plan and its RUN_LOG.md to `/deliver --resume`. Keep the originals while reconciling work already done. Native cleanup needs Claude Code on Sonnet and independent review needs Sol 6.2. The local Grok Build Agents Window source pilot can request both procedures via Delegate. Hand off a missing operation with its evidence. Missing capabilities or a target that cannot enforce the reviewed candidate leave the relevant PR open.
+
 ## What ships with the plugin
 
 | Directory | Count | Contents |
@@ -87,8 +89,9 @@ On a host without Claude Code's namespaced commands (Cursor, or an agent that re
 | Skill | Description |
 |-------|-------------|
 | `/session` | Session-continuity engine — `resume` / `handoff` / `checkpoint` / `name` modes (replaces the three `session-*`/`name-session` skills) |
-| `/build` | Execute a design doc or GitHub Issue — browse, pick, challenge, build, test, PR |
-| `/build-all` | Drive an epic's worth of ordered phase docs as one governed multi-PR run |
+| `/build` | Implement one approved slice, verify its PR and return it to Polish |
+| `/deliver` | Schedule and resume a goal or detailed plan, parallelize independent slices and request authorized landings as they become safe |
+| `/polish` | Run Sonnet cleanup once, then repeat private Sol review and fixes through approval |
 | `/worktree` | Manage git worktrees for parallel Claude sessions |
 | `/delegate` | Bounded task between Claude Code and Codex in an owned workspace; existing parent/child history and automatic bookkeeping cleanup |
 | `/sync-branches` | Fetch and merge origin/main into every branch and worktree across sibling repos |
@@ -129,7 +132,7 @@ On a host without Claude Code's namespaced commands (Cursor, or an agent that re
 
 | Skill | Description |
 |-------|-------------|
-| `/ship` | Commit, push, and open a PR (`ship commit` for a local-only checkpoint) |
+| `/ship` | Commit, open a PR or explicitly merge an approved PR |
 
 ### Data & Infrastructure
 
@@ -179,12 +182,11 @@ Planning (when starting new work)
 
 Building (the core loop)
 ───────────────────────────────────────────────────
-  /claudna:build                 → Point at a phase doc
-                                   ├── Challenge round (first principles review)
-                                   ├── Build & test
-                                   ├── PR with deliverable audit
-                                   └── Run /compact, then /claudna:build for the next phase
-  /claudna:build-all             → Run multiple approved phases in order
+  /claudna:deliver <spec> --auto → Work through eligible slices and leave reviewed PRs open
+  /claudna:deliver --resume <run> → Reconcile the selected record and continue
+  /claudna:build <slice>          → Implement and verify one assignment
+  /claudna:polish <PR>            → Clean up once, then review and fix until approved
+  /claudna:ship merge <PR>        → Check authorization, approval and the landing candidate
 
 Reviewing
 ───────────────────────────────────────────────────
@@ -221,7 +223,7 @@ Claude Code manages its plugin cache and update lifecycle. Use the [host lifecyc
 
 - User settings stay under the operator's control. The Claude-only legacy cleanup workflow can update or remove the old `statusLine` entry after an explicit operator choice.
 - Resume can import the exact authorized legacy personal handoff into the current native session and preserves the original. The project compatibility copy refreshes an existing eligible file and leaves session-owned workflow evidence in the session store.
-- Skill observations stay local. Default-on summaries use the Claude provider on Claude Code and Codex. See the [capture and summary controls](SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in).
+- Skill observations stay local. Claude Code summaries use Claude by default. Codex summaries are disabled. See the [capture and summary controls](SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in).
 
 ## Project Template
 

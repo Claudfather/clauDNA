@@ -84,56 +84,72 @@ stale while another process changes package or store files.
 
 <!-- BEGIN GENERATED PACKAGE SUPPORT -->
 
-Source package version: **0.36.4**. Generated declarations; native certification is **unknown**.
+Source package version: **0.37.0**. Generated declarations; native certification is **unknown**.
 
 | Host | Selected skills | Agent policy | Declared hook handlers | Baseline checks |
 |---|---:|---|---|---|
-| claude-code | 40 | Native agent definitions | 13 — Claude lifecycle, permission, formatting and notification hooks | `python3>=3.9`, `bash`, `jq`, `git`, `gh`, `node`, `npx` |
-| codex | 37 | Read-and-dispatch prompts only; no native agent registration | 6 — Session store and startup briefing only; operator hook trust required | `python3>=3.9`, `bash`, `git` |
-| cursor | 35 | Native agent definitions | 0 — No hooks | Workflow-specific only |
+| claude-code | 41 | Native agent definitions | 13 — Claude lifecycle, permission, formatting and notification hooks | `python3>=3.9`, `bash`, `jq`, `git`, `gh`, `node`, `npx` |
+| codex | 38 | Read-and-dispatch prompts only; no native agent registration | 6 — Session store and startup briefing only; operator hook trust required | `python3>=3.9`, `bash`, `git` |
+| cursor | 36 | Native agent definitions | 0 — No hooks | Workflow-specific only |
 
-| Skill | Claude Code | Cursor | Codex | Context restriction |
-|---|:---:|:---:|:---:|---|
-| [adversarial-review](../../skills/adversarial-review/SKILL.md) | Selected | Selected | Selected | None declared |
-| [audit](../../skills/audit/SKILL.md) | Selected | Selected | Selected | None declared |
-| [build](../../skills/build/SKILL.md) | Selected | Selected | Selected | None declared |
-| [build-all](../../skills/build-all/SKILL.md) | Selected | Selected | Selected | None declared |
-| [capture](../../skills/capture/SKILL.md) | Selected | Selected | Selected | None declared |
-| [claudron](../../skills/claudron/SKILL.md) | Selected | Selected | Selected | None declared |
-| [cleanup-legacy-install](../../skills/cleanup-legacy-install/SKILL.md) | Selected | Excluded | Excluded | None declared |
-| [dbt](../../skills/dbt/SKILL.md) | Selected | Selected | Selected | None declared |
-| [delegate](../../skills/delegate/SKILL.md) | Selected | Excluded | Selected | None declared |
-| [development-retro](../../skills/development-retro/SKILL.md) | Selected | Selected | Selected | None declared |
-| [extract-system-spec](../../skills/extract-system-spec/SKILL.md) | Selected | Selected | Selected | None declared |
-| [file-github-issue](../../skills/file-github-issue/SKILL.md) | Selected | Selected | Selected | None declared |
-| [find-skills](../../skills/find-skills/SKILL.md) | Selected | Selected | Selected | None declared |
-| [forge](../../skills/forge/SKILL.md) | Selected | Selected | Selected | None declared |
-| [github-activity-report](../../skills/github-activity-report/SKILL.md) | Selected | Selected | Selected | None declared |
-| [heist](../../skills/heist/SKILL.md) | Selected | Selected | Selected | None declared |
-| [index](../../skills/index/SKILL.md) | Selected | Selected | Selected | None declared |
-| [init-project](../../skills/init-project/SKILL.md) | Selected | Selected | Selected | None declared |
-| [investigate-app](../../skills/investigate-app/SKILL.md) | Selected | Selected | Selected | None declared |
-| [ironclad](../../skills/ironclad/SKILL.md) | Selected | Selected | Selected | None declared |
-| [kindle](../../skills/kindle/SKILL.md) | Selected | Selected | Selected | None declared |
-| [modal](../../skills/modal/SKILL.md) | Selected | Selected | Selected | None declared |
-| [neon](../../skills/neon/SKILL.md) | Selected | Selected | Selected | None declared |
-| [product-enhance](../../skills/product-enhance/SKILL.md) | Selected | Selected | Selected | None declared |
-| [product-vision](../../skills/product-vision/SKILL.md) | Selected | Selected | Selected | None declared |
-| [promotion-intake](../../skills/promotion-intake/SKILL.md) | Selected | Excluded | Excluded | repo-clone |
-| [publish](../../skills/publish/SKILL.md) | Selected | Selected | Selected | None declared |
-| [qa](../../skills/qa/SKILL.md) | Selected | Selected | Selected | None declared |
-| [railway](../../skills/railway/SKILL.md) | Selected | Selected | Selected | None declared |
-| [recall](../../skills/recall/SKILL.md) | Selected | Selected | Selected | None declared |
-| [review-work](../../skills/review-work/SKILL.md) | Selected | Selected | Selected | None declared |
-| [session](../../skills/session/SKILL.md) | Selected | Selected | Selected | None declared |
-| [ship](../../skills/ship/SKILL.md) | Selected | Selected | Selected | None declared |
-| [skill-scaffold](../../skills/skill-scaffold/SKILL.md) | Selected | Excluded | Excluded | repo-clone |
-| [sync-branches](../../skills/sync-branches/SKILL.md) | Selected | Selected | Selected | None declared |
-| [using-claudna](../../skills/using-claudna/SKILL.md) | Selected | Excluded | Selected | None declared |
-| [vercel](../../skills/vercel/SKILL.md) | Selected | Selected | Selected | None declared |
-| [verify-completion](../../skills/verify-completion/SKILL.md) | Selected | Selected | Selected | None declared |
-| [weigh-development-paths](../../skills/weigh-development-paths/SKILL.md) | Selected | Selected | Selected | None declared |
-| [worktree](../../skills/worktree/SKILL.md) | Selected | Selected | Selected | None declared |
+| Skill | Claude Code | Cursor | Codex | Companion files | Context restriction |
+|---|:---:|:---:|:---:|---:|---|
+| [adversarial-review](../../skills/adversarial-review/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [audit](../../skills/audit/SKILL.md) | Selected | Selected | Selected | 37 | None declared |
+| [build](../../skills/build/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
+| [capture](../../skills/capture/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [claudron](../../skills/claudron/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
+| [cleanup-legacy-install](../../skills/cleanup-legacy-install/SKILL.md) | Selected | Excluded | Excluded | 0 | None declared |
+| [dbt](../../skills/dbt/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [delegate](../../skills/delegate/SKILL.md) | Selected | Excluded | Selected | 1 | None declared |
+| [deliver](../../skills/deliver/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [development-retro](../../skills/development-retro/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [extract-system-spec](../../skills/extract-system-spec/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
+| [file-github-issue](../../skills/file-github-issue/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
+| [find-skills](../../skills/find-skills/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [forge](../../skills/forge/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [github-activity-report](../../skills/github-activity-report/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
+| [heist](../../skills/heist/SKILL.md) | Selected | Selected | Selected | 2 | None declared |
+| [index](../../skills/index/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [init-project](../../skills/init-project/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
+| [investigate-app](../../skills/investigate-app/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
+| [ironclad](../../skills/ironclad/SKILL.md) | Selected | Selected | Selected | 6 | None declared |
+| [kindle](../../skills/kindle/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [modal](../../skills/modal/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
+| [neon](../../skills/neon/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
+| [polish](../../skills/polish/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [product-enhance](../../skills/product-enhance/SKILL.md) | Selected | Selected | Selected | 2 | None declared |
+| [product-vision](../../skills/product-vision/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [promotion-intake](../../skills/promotion-intake/SKILL.md) | Selected | Excluded | Excluded | 0 | repo-clone |
+| [publish](../../skills/publish/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [qa](../../skills/qa/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
+| [railway](../../skills/railway/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
+| [recall](../../skills/recall/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [review-work](../../skills/review-work/SKILL.md) | Selected | Selected | Selected | 6 | None declared |
+| [session](../../skills/session/SKILL.md) | Selected | Selected | Selected | 6 | None declared |
+| [ship](../../skills/ship/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [skill-scaffold](../../skills/skill-scaffold/SKILL.md) | Selected | Excluded | Excluded | 0 | repo-clone |
+| [sync-branches](../../skills/sync-branches/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [using-claudna](../../skills/using-claudna/SKILL.md) | Selected | Excluded | Selected | 0 | None declared |
+| [vercel](../../skills/vercel/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
+| [verify-completion](../../skills/verify-completion/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [weigh-development-paths](../../skills/weigh-development-paths/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [worktree](../../skills/worktree/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
+
+Companion counts exclude each workflow’s SKILL.md. The package also includes 21 shared files and 9 role prompts. The host’s agent policy determines how a role can run.
+
+[checkout-editor](../../agents/checkout-editor.md), [code-reviewer](../../agents/code-reviewer.md), [dbt-engineer](../../agents/dbt-engineer.md), [modal-ops](../../agents/modal-ops.md), [neon-analyst](../../agents/neon-analyst.md), [railway-ops](../../agents/railway-ops.md), [snowflake-analyst](../../agents/snowflake-analyst.md), [spec-reviewer](../../agents/spec-reviewer.md), [vercel-ops](../../agents/vercel-ops.md)
+
+| Hook event | Claude Code | Cursor | Codex |
+|---|---:|---:|---:|
+| Notification | 1 | 0 | 0 |
+| PostToolUse | 3 | 0 | 1 |
+| PostToolUseFailure | 2 | 0 | 0 |
+| PreCompact | 2 | 0 | 1 |
+| PreToolUse | 1 | 0 | 0 |
+| SessionEnd | 1 | 0 | 1 |
+| SessionStart | 2 | 0 | 2 |
+| UserPromptSubmit | 1 | 0 | 1 |
 
 Baseline checks have different consequences; they are not a universal execution gate. Per-tool reasons and skill-specific prerequisites are in the [generated catalog](../../lib/claudna/package_support/catalog.json).
 
@@ -254,10 +270,11 @@ Role prompts need actual same-host spawn/wait controls. See
 
 ## Privacy, retained data and support
 
-New Claude Code and Codex sessions default to bounded, redacted prompt capture
-and summaries; draft harvesting stays off unless `CLAUDNA_HARVEST=1`.
-Summaries use the existing Claude runner and send
-redacted transcript prose to that model provider; they are not entirely offline.
+New Claude Code and Codex sessions default to bounded, redacted prompt capture.
+Draft harvesting stays off unless `CLAUDNA_HARVEST=1`.
+Claude Code summaries send redacted transcript prose to Claude by default.
+Codex summaries are disabled even when the session records a preference for
+summaries. No automatic Codex provider is available.
 Artifacts stay local and clauDNA adds no analytics uploader. Set choices before
 opening a session; recorded opt-outs survive resumes. The full behavior and
 retention contract is [SETUP_GUIDE §3.7](../../SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in).

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-16
+### Added
+- `/deliver` schedules independent slices and resumes interrupted plans. It replaces `/build-all`. Pass the original plan and selected run log to `/deliver --resume` for existing work.
+- `/polish` runs Sonnet cleanup once per slice and repeats private Sol review and fixes through approval. Build owns one PR and its fixes. Only explicit `/ship merge` can land an approved PR.
+- Forge and Ironclad accept selected private revisions for rework and independent review.
+- Delegate can request native Claude `/simplify` on Sonnet for a pinned, committed diff. The result distinguishes completed reviewer tasks from ordinary worker success.
+- Delegate can use a verified local Grok Build Agents Window conversation to coordinate Claude Code or Codex in the source pilot. Preflight checks each eligible login independently and the existing job lock protects both routes. The pilot uses the same conversation for private workflow artifacts. Cursor remains hook-free.
+- [Multi-host delegation plan](documentation/planning/2026-12-15-multi-host-delegation.md) and a native-host routing table for Delegate. An isolated Grok Build discovery probe can now inspect Delegate explicitly. Marketplace availability is separate.
+- The support table and doctor now cover workflow resources, role prompts and hook implementations. Maintainers can check inert status fixtures against a selected package for Grok Build, Antigravity CLI, Gemini CLI and Muse Code.
+
+### Changed
+- Delegate now scopes one-time host approval to a single authorized worker launch. Verification and settlement stay in the coordinator's normal sandbox. Grok Build keeps the same artifact privacy and scope before and after its first dispatch.
+- Codex records the summary preference but skips automatic summaries before reading dialogue. Claude Code summaries and explicit delegation keep their existing behavior. Session health distinguishes an opt-out from an unavailable provider.
+
+### Fixed
+- Discovery fixtures can import the package verification helpers under Python 3.9.
+- Claude Code hook commands quote the plugin root so paths containing spaces stay intact.
+- Private Codex segments stay out of exports on replay. Repeated seals preserve completed summaries for the same input range.
+
 ## [0.36.4] - 2026-12-15
 ### Added
 - [Configuration reference](CONFIGURATION.md) for installing agents and operators, covering host defaults, privacy, model costs, opt-outs, optional integrations and skill flags.

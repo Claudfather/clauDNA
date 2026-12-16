@@ -487,7 +487,7 @@ def main(argv: list[str] | None = None) -> int:
     for verb in ("paths", "scratch"):
         allocation = sub.add_parser(verb, help="explicit native-session artifact paths", parents=[rooted])
         allocation.add_argument("--session", required=True)
-        allocation.add_argument("--host", required=True, choices=("claude", "codex", "cursor"))
+        allocation.add_argument("--host", required=True, choices=ev.ARTIFACT_PROVIDERS)
         if verb == "paths":
             allocation.add_argument("--kind", required=True,
                                     choices=("scratch", "artifacts", "handoff", "hooks", "delegation"))
@@ -502,7 +502,7 @@ def main(argv: list[str] | None = None) -> int:
     handoff = sub.add_parser("handoff-write", help="atomically persist the current owner's v2 handoff",
                              parents=[rooted])
     handoff.add_argument("--session", required=True)
-    handoff.add_argument("--host", required=True, choices=("claude", "codex", "cursor"))
+    handoff.add_argument("--host", required=True, choices=ev.ARTIFACT_PROVIDERS)
     handoff.add_argument("--background", action="store_true", help="honor disabled capture for background checkpoints")
     handoff.add_argument("--no-publish", action="store_true",
                          help="leave the scope's pointer where it is (a checkpoint); by default the write publishes it")
@@ -512,7 +512,7 @@ def main(argv: list[str] | None = None) -> int:
     for action in ("resolve", "artifact-path", "artifact-read", "publish", "context", "import"):
         entry = actions.add_parser(action, parents=[rooted])
         entry.add_argument("--session", required=True)
-        entry.add_argument("--host", required=True, choices=("claude", "codex", "cursor"))
+        entry.add_argument("--host", required=True, choices=ev.ARTIFACT_PROVIDERS)
         entry.add_argument("--scope", required=True)
         if action == "artifact-read":
             entry.set_defaults(json=False)
@@ -725,6 +725,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"Pipeline: {found['status']} (retained evidence only)")
             print(f"Sessions by host: {found['sessions_by_host']}")
+            print(f"Automatic summary policy: {found['automatic_summary_policy']}")
             print(f"Final summaries: {found['final_segment_summaries']}")
             print(f"Harvest: {found['harvest']}")
             print(f"Draft reviews: {found['draft_reviews']}")

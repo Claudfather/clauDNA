@@ -41,6 +41,11 @@ import time
 from pathlib import Path
 
 provider = Path(sys.argv[0]).name
+if sys.argv[1:] == (["auth", "status"] if provider == "claude" else ["login", "status"]):
+    with Path(os.environ["STATUS_CALLS"]).open("a") as calls:
+        print(provider, file=calls)
+    print("private login details")
+    sys.exit(int(provider in os.environ.get("SIGNED_OUT", "").split()))
 assert os.environ["CLAUDNA_SESSION_CHILD"] == "1"
 assert "Bounded task. Own only: probe.txt." in sys.stdin.read()
 if expected_config := os.environ.get("EXPECTED_GIT_CONFIG"):
@@ -309,8 +314,113 @@ def test_preflight_distinguishes_existing_non_parent_state(harness, capture_stat
     assert {path: path.read_bytes() for path in session_dir.rglob("*") if path.is_file()} == previous
 
 
-def test_claude_to_codex_launcher_and_settlement(harness, tmp_path):
-    capture_parent(harness, "claude")
+@pytest.fixture
+def grok(harness, tmp_path):
+    files = tmp_path / "agent-store" / SID / "files"
+    files.mkdir(parents=True)
+    harness.pop("CODEX_THREAD_ID")
+    harness.pop("CODEX_SESSION_ID")
+    harness.update(CURSOR_AGENT="1", CURSOR_CONVERSATION_ID=SID, CURSOR_AGENT_STORE_FILES_DIR=str(files),
+                   STATUS_CALLS=str(tmp_path / "login-checks"))
+    return harness
+
+
+@pytest.mark.parametrize(("missing", "signed_out", "pin", "available"), [
+    ("", "", "", ["claude", "codex"]),
+    ("", "", "codex", ["codex"]),
+    ("", "", "claude", ["claude"]),
+    ("codex", "", "", ["claude"]),
+    ("claude", "", "", ["codex"]),
+    ("", "codex", "", ["claude"]),
+    ("", "claude", "", ["codex"]),
+    ("", "codex", "codex", []),
+    ("claude", "", "claude", []),
+    ("claude", "codex", "", []),
+])
+def test_grok_routes_before_launch(grok, tmp_path, missing, signed_out, pin, available):
+    if missing:
+        (tmp_path / "bin" / missing).unlink()
+    grok["SIGNED_OUT"] = signed_out
+    args = ["--provider", pin] if pin else []
+    rc, info = cli(grok, "delegate.py", "preflight", "--host", "grok-build", *args)
+    assert rc == int(not available)
+    assert info["available"] == available
+    if available:
+        assert info["outcome"] == "ready" and (info["parent_provider"], info["parent_sid"]) == ("grok-build", SID)
+    else:
+        assert info["reason"] == "no_available_worker" and info["unavailable"]
+    calls = Path(grok["STATUS_CALLS"])
+    assert (calls.read_text().splitlines() if calls.exists() else []) == [
+        p for p in ("claude", "codex") if p != missing and (not pin or p == pin)]
+    assert "private login" not in str(info)
+    assert not (Path(grok["HOME"]) / ".claudna").exists()
+    assert not Path(grok["WORKER_STARTED"]).exists()
+
+
+@pytest.mark.parametrize("changes", [
+    {"CURSOR_AGENT": ""}, {"CURSOR_CONVERSATION_ID": ""}, {"CURSOR_CONVERSATION_ID": "../escape"},
+    {"CURSOR_CONVERSATION_ID": "00000000-0000-4000-8000-000000000002"},
+    {"CURSOR_AGENT_STORE_FILES_DIR": ""}, {"CODEX_THREAD_ID": SID},
+    {"CLAUDNA_SESSION_STORE": "0"}, {"CLAUDNA_SESSION_CHILD": "1"},
+])
+def test_grok_requires_native_evidence_before_worker_checks(grok, changes):
+    grok.update(changes)
+    rc, info = cli(grok, "delegate.py", "preflight", "--host", "grok-build")
+    assert rc == 1 and info["outcome"] == "blocked" and info["reason"] != "preflight_error"
+    assert not Path(grok["STATUS_CALLS"]).exists()
+    assert not (Path(grok["HOME"]) / ".claudna").exists()
+
+
+def test_grok_cannot_claim_another_provider(grok):
+    capture_parent(grok, "claude")
+    rc, info = cli(grok, "delegate.py", "preflight", "--host", "grok-build")
+    assert rc == 1 and info["reason"] == "parent_provider_mismatch"
+    assert not Path(grok["STATUS_CALLS"]).exists()
+    rc, info = cli(grok, "delegate.py", "run", "--request", "-", payload=fixture_job(
+        grok, Path(grok["HOME"]), "claude", "codex"))
+    assert rc == 1 and info["outcome"] == "blocked" and not Path(grok["WORKER_STARTED"]).exists()
+
+
+def test_grok_status_needs_no_worker_or_capture(grok):
+    rc, info = cli(grok, "delegate.py", "status", "--host", "grok-build")
+    assert rc == 0 and info == {"delegations": [], "active": None}
+    assert not Path(grok["STATUS_CALLS"]).exists()
+    assert not (Path(grok["HOME"]) / ".claudna").exists()
+
+
+def test_grok_does_not_repair_or_replace_damaged_history(grok, tmp_path):
+    directory = Path(grok["HOME"]) / ".claudna" / "sessions" / SID
+    directory.mkdir(parents=True)
+    log = directory / "lifecycle.jsonl"
+    log.write_text("interrupted")
+    payload = fixture_job(grok, tmp_path, "grok-build", "codex")
+    rc, blocked = cli(grok, "delegate.py", "run", "--request", "-", payload=payload)
+    assert rc == 1 and blocked["outcome"] == "blocked" and log.read_text() == "interrupted"
+    assert not Path(grok["WORKER_STARTED"]).exists()
+
+
+def test_grok_artifact_owner_survives_first_dispatch(grok, tmp_path):
+    def allocate(sid=SID):
+        return process(grok, [sys.executable, "-B", "-S", str(ROOT / "lib/claudna/session_store"),
+                              "paths", "--host", "grok-build", "--session", sid, "--kind", "artifacts", "--create"])
+
+    directory = Path(grok["HOME"]) / ".claudna" / "sessions" / SID
+    assert allocate(SID[:-1] + "2").returncode != 0
+    assert not directory.parent.exists()
+    before = allocate()
+    assert before.returncode == 0, before.stderr
+    assert Path(before.stdout.strip()) == directory / "artifacts"
+    assert not (directory / "lifecycle.jsonl").exists()
+    payload = fixture_job(grok, tmp_path, "grok-build", "codex")
+    rc, job = cli(grok, "delegate.py", "run", "--request", "-", payload=payload)
+    assert rc == 0 and job["cleanup"] == "complete"
+    after = allocate()
+    assert after.returncode == 0 and after.stdout == before.stdout
+    grok.pop("CURSOR_AGENT_STORE_FILES_DIR")
+    assert allocate().returncode != 0
+
+
+def fixture_job(harness, tmp_path, parent, provider):
     workspace = tmp_path / "work"
     workspace.mkdir()
     result = process(harness, ["git", "-C", str(workspace), "init", "-q"])
@@ -318,11 +428,22 @@ def test_claude_to_codex_launcher_and_settlement(harness, tmp_path):
     result = process(harness, ["git", "-C", str(workspace), "-c", "user.name=Test",
                               "-c", "user.email=test@example.invalid", "commit", "-qm", "baseline", "--allow-empty"])
     assert result.returncode == 0, result.stderr
-    rc, job = cli(harness, "delegate.py", "run", "--request", "-", payload={
-        "parent_sid": SID, "parent_provider": "claude", "provider": "codex", "cwd": str(workspace),
+    (workspace / "probe.txt").write_text("local fixture\n")
+    return {
+        "parent_sid": SID, "parent_provider": parent, "provider": provider, "cwd": str(workspace),
         "owned_paths": ["probe.txt"], "task": "Fixture consultation", "deadline_seconds": 5,
         "workspace_owned": True, "read_only": True,
-    })
+    }
+
+
+@pytest.mark.parametrize(("parent", "provider"), [("claude", "codex"), ("grok-build", "codex"), ("grok-build", "claude")])
+def test_launcher_and_settlement(harness, tmp_path, parent, provider, request):
+    if parent == "claude":
+        capture_parent(harness, parent)
+    else:
+        request.getfixturevalue("grok")
+    payload = fixture_job(harness, tmp_path, parent, provider)
+    rc, job = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
     assert rc == 0 and job["child_sid"] and job["cleanup"] == "complete", job
     rc, _ = cli(harness, "delegate.py", "settle", "--request", "-", payload={
         "parent_sid": SID, "job_id": job["job_id"], "decision": "accepted", "evidence": "Fixture completion observed",
@@ -332,3 +453,152 @@ def test_claude_to_codex_launcher_and_settlement(harness, tmp_path):
     assert rc == 0 and status["active"] is None
     saved, = status["delegations"]
     assert (saved["child_sid"], saved["decision"], saved["cleanup"]) == (job["child_sid"], "accepted", "complete")
+    if parent == "grok-build":
+        directory = Path(harness["HOME"]) / ".claudna" / "sessions" / SID
+        snapshot = json.loads((directory / "session.json").read_text())
+        assert snapshot["agent_cli"] == parent and snapshot["opened_by"] == "delegate"
+        assert snapshot["transcript_path"] is None and not list(directory.glob("seg-*"))
+        assert saved["provider"] == provider
+        # Older launchers reject every Grok payload in their *.json scan, even after cleanup.
+        assert not list((directory / "delegation").glob("*.json"))
+        receipt = directory / "delegation" / (job["job_id"] + ".receipt")
+        assert json.loads(receipt.read_text())["coordination_cleared"] is True
+        rc, check = cli(harness, "delegate.py", "reconcile", "--dry-run")
+        assert rc == 0 and check["outcome"] == "idle" and not check.get("diagnostics")
+        # An interruption after pointer removal must leave the original payload recoverable.
+        pending = receipt.rename(receipt.with_suffix(".json"))
+        assert cli(harness, "delegate.py", "reconcile", "--dry-run")[1]["outcome"] == "idle"
+        assert pending.exists()
+        assert cli(harness, "delegate.py", "reconcile")[1]["outcome"] == "idle"
+        assert receipt.exists() and not pending.exists()
+        Path(harness["WORKER_STARTED"]).unlink()
+        harness.pop("CURSOR_CONVERSATION_ID")
+        rc, blocked = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
+        assert rc == 1 and blocked["outcome"] == "blocked" and not Path(harness["WORKER_STARTED"]).exists()
+        receipt.write_text("{}")
+        assert cli(harness, "delegate.py", "reconcile", "--dry-run")[1]["category"] == "invalid_payload"
+
+
+@pytest.mark.parametrize("override", [{"provider": "grok-build"}, {"parent_sid": "other"}, {}])
+def test_grok_direct_run_respects_identity_and_pins(grok, tmp_path, override):
+    payload = fixture_job(grok, tmp_path, "grok-build", "codex")
+    grok["SIGNED_OUT"] = "codex"
+    rc, blocked = cli(grok, "delegate.py", "run", "--request", "-", payload={**payload, **override})
+    assert rc == 1 and blocked["outcome"] == "blocked"
+    assert not Path(grok["WORKER_STARTED"]).exists()
+    assert not (Path(grok["HOME"]) / ".claudna/sessions").exists()
+
+
+@pytest.mark.parametrize("mode", ["success", "grok_success", "generic", "missing", "other_diff", "wrong_model", "exit",
+                                  "replayed", "denied", "foreign", "empty", "no_calls", "other_command",
+                                  "unrelated_result", "other_agent", "whitespace", "no_result_sid", "missing_event_sid",
+                                  "no_assignment", "wrong_assignment", "partial_patch", "start_first",
+                                  "duplicate_start", "wrong_start", "extra_start", "late_assignment"])
+def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_path, mode, request):
+    parent = "codex"
+    if mode == "grok_success":
+        request.getfixturevalue("grok")
+        parent, mode = "grok-build", "success"
+    else:
+        capture_parent(harness)
+    work = tmp_path / "slice"
+    work.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=work, env=harness, text=True).strip()
+
+    git("init", "-q")
+    refs = []
+    for value in ["first", "second"]:
+        (work / "owned.txt").write_text(value + "\n")
+        git("add", "owned.txt")
+        git("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", value)
+        refs.append(git("rev-parse", "HEAD"))
+    base, head = refs
+    patch = git("diff", f"{base}...{head}")
+    def call(name, ident, **fields):
+        tool = {"type": "tool_use", "name": name, "id": ident, "input": fields}
+        return {"type": "assistant", "message": {"model": "claude-sonnet-5-5", "content": [tool]}}
+
+    command = f"git diff --no-ext-diff --no-textconv --no-color {base}...{head}"
+    records = [{"type": "system", "subtype": "init", "model": "claude-sonnet-5-5",
+                "slash_commands": ["simplify"], "skills": ["simplify"]},
+               call("Bash", "diff", command="git status" if mode == "other_command" else command),
+               {"type": "user", "tool_use_result": {"stdout": patch + (" " if mode == "whitespace" else "")},
+                "message": {"content": [{"type": "tool_result",
+                                         "tool_use_id": "other" if mode == "unrelated_result" else "diff"}]}}]
+    for lens in ["reuse", "simplification", "efficiency", "altitude"]:
+        task = {"type": "system", "task_id": "task-" + lens, "tool_use_id": "tool-" + lens,
+                "description": lens.title() + " review"}
+        assignment = {"prompt": "Review this complete change.\n" + patch}
+        if lens == "reuse":
+            if mode == "no_assignment":
+                assignment.clear()
+            if mode == "wrong_assignment":
+                assignment["prompt"] = "Review git diff HEAD^"
+            if mode == "partial_patch":
+                assignment["prompt"] = patch[:-3]
+        records.append(call("Agent", "other" if mode == "other_agent" else task["tool_use_id"],
+                            description=task["description"], **assignment))
+        records.append(dict(task, subtype="task_started"))
+        records.append(dict(task, subtype="task_notification", status="completed"))
+    if mode == "start_first":
+        records[3], records[4] = records[4], records[3]
+    if mode == "duplicate_start":
+        records.insert(5, records[4])
+    if mode == "wrong_start":
+        records[4]["tool_use_id"] = "other"
+    if mode == "extra_start":
+        records.append(dict(records[4], task_id="extra", tool_use_id="other"))
+    if mode == "late_assignment":
+        records.insert(5, records.pop(3))
+    if mode == "missing":
+        records.pop()
+    if mode == "replayed":
+        records[-1] = records[-4]
+    if mode == "no_calls":
+        for event in records:
+            if event["type"] == "assistant":
+                event["message"]["content"] = []
+    if mode == "wrong_model":
+        records[1]["message"]["model"] = "another-model"
+    if mode in ("other_diff", "empty"):
+        records[2]["tool_use_result"]["stdout"] = patch + "extra" if mode == "other_diff" else ""
+    if mode == "generic":
+        records.clear()
+    records.append({"type": "result", "subtype": "success", "is_error": False, "result": "All done",
+                    "permission_denials": [{"tool": "Edit"}] if mode == "denied" else []})
+    for item in records:
+        item["session_id"] = "native-test"
+    if mode == "no_result_sid":
+        del records[-1]["session_id"]
+    if mode == "missing_event_sid":
+        del records[-2]["session_id"]
+    if mode == "foreign":
+        records[-2]["session_id"] = "different"
+    binary = Path(harness["PATH"].split(os.pathsep)[0]) / "claude"
+    binary.write_text(f"""#!{sys.executable}
+import sys
+if sys.argv[1:] == ["auth", "status"]:
+    sys.exit(0)
+prompt = sys.stdin.read()
+assert prompt.startswith('/simplify ') and 'No subagents' not in prompt
+assert '{base}...{head}' in prompt and 'owned.txt' in prompt
+assert 'stream-json' in sys.argv and '--verbose' in sys.argv and 'sonnet' in sys.argv
+assert sys.argv[sys.argv.index('--permission-prompts') + 1] == 'none'
+print({chr(10).join(map(json.dumps, records))!r})
+sys.exit({int(mode == 'exit')})
+""")
+    payload = dict(parent_sid=SID, parent_provider=parent, provider="claude", cwd=str(work),
+                   owned_paths=["owned.txt"], task="Preserve output", workspace_owned=True, model="sonnet",
+                   native_simplify={"base": base, "head": head})
+    rc, report = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
+    assert report["cleanup"] == "complete"
+    if mode in ("success", "start_first"):
+        assert rc == 0 and report["outcome"] == "completed"
+        assert report["native_simplify"]["head"] == head
+        assert len(report["native_simplify"]["reviewers"]) == 4
+        assert report["native_simplify"]["reviewer_input"] == "full_patch"
+        assert "diff --git" not in json.dumps(report)
+    else:
+        assert rc == 1 and report["outcome"] != "completed" and "native_simplify" not in report

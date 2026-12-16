@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from .events import AGENT_CLIS
+from .events import ARTIFACT_PROVIDERS
 from .fsio import atomic_write_json, atomic_write_text, ensure_dir, exclusive_lock, read_json
 from .paths import SCRATCH_LABEL_RE, validate_sid
 from .project import latest_origin, load_lifecycle, session_facts
@@ -34,7 +34,7 @@ WORKFLOW_EVIDENCE_HEADING = "## Workflow Evidence (session-owned)"
 WORKFLOW_EVIDENCE_LIMIT = 4096
 _SHA256_RE = re.compile(r"[0-9a-f]{64}", re.ASCII)
 _HANDOFF_TIME_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z", re.ASCII)
-_CONTEXT_PROVIDERS = frozenset((*AGENT_CLIS, "cursor"))
+_CONTEXT_PROVIDERS = frozenset(ARTIFACT_PROVIDERS)
 
 
 class ContinuityError(ValueError):
@@ -301,7 +301,15 @@ def _lifecycle(handle: SessionHandle) -> tuple[str, object | None, object | None
     lifecycle = load_lifecycle(handle.paths)
     if lifecycle.projected_from["skipped"]:
         return "corrupt", None, None
-    return state, session_facts(lifecycle.events), latest_origin(lifecycle.events)
+    facts = session_facts(lifecycle.events)
+    if facts.agent_cli == "grok-build" and not facts.private:
+        # Delegate records job ownership only. Its launch cwd grants no artifact
+        # access. Keep the same explicit sharing context as before the first job.
+        context = _read_context(handle)
+        if context and context["provider"] != facts.agent_cli:
+            return "corrupt", None, None
+        return "artifact-only", None, None
+    return state, facts, latest_origin(lifecycle.events)
 
 
 def _scope_in_context(context: dict | None, scope: dict) -> bool:

@@ -1,8 +1,8 @@
 ---
 name: review-work
 user-invocable: true
-description: "Use when work needs review before it lands — uncommitted changes before committing, a pull request before merging, or several PRs reviewed in parallel. For hardening a plan Issue with the lens panel, use /claudna:ironclad. Replaces /review-changes, /review-pr."
-argument-hint: "[changes|pr|multi-pr] [PR-numbers-or-args]"
+description: "Use when reviewing uncommitted changes or pull requests once. For fixes use /claudna:polish. For plans use /claudna:ironclad. Replaces /review-changes, /review-pr."
+argument-hint: "[changes|pr|multi-pr] [PR-numbers-or-args] [--private]"
 requires:
   - cli: gh
     reason: "PR diff/metadata reads and review submission for the pr and multi-pr modes"
@@ -42,6 +42,18 @@ For the selected mode, read ONLY its depth file in this skill directory and foll
 - Two or more PR references → `multi-pr`.
 - Anything else → print the table above and stop — never ask a blocking question when the table answers it.
 - **Headless / non-interactive contexts: the mode token is required** — never inferred.
+
+## Private PR reviews
+
+For `pr` and `multi-pr`, `--private` takes an explicit selection with repo, PR number, base and head commit IDs, plan revision and checks. Never browse, prompt, post or drop an unresolved member. Compare each live base and head to the selection before and after reviewing. A changed or unverifiable input requires a new selection. Return the private report path, digest, verdict, stable finding IDs, verified inputs and actual reviewer completion. A caller can pass the selected report to its assigned fixer through [workflow continuity](../_shared/workflow-continuity.md).
+
+### Private reviewers for Polish
+
+On Codex dispatch fresh native workers. On Claude Code or the local Grok Build Agents Window use /claudna:delegate with `provider: codex`, `model: gpt-6.2-sol`, `read_only: true`. Pin one PR per new invocation and give a joint reviewer its own invocation. Serialize delegated calls in the shared slot. Never delegate a second coordinator or ask a worker to spawn reviewers.
+
+For this read-only route the coordinator performs the PR selection, provenance and revision checks. Give the reviewer the complete pinned diff and surrounding context or verified access to them, the review criteria and actual check results. Request a complete private report in its reply. The coordinator saves and validates that report at the assigned path, then returns the usual summary and locator. This replaces parallel dispatch and worker file writes in private PR modes. Hold on an incomplete or truncated report, unavailable evidence, model mismatch or unconfirmed completion. Record the model requested and any independently observed model separately. Inspect and settle each job before crediting its verdict.
+
+When Polish requires independent Sol review, use actual fresh `gpt-6.2-sol` workers, one per PR. Provide the spec, exclusions and verification results with each assignment. Wait for completion. An inline pass cannot satisfy required independence (orchestration guide §14). For shared behavior require a separate **joint** verdict on all pinned diffs and combined checks. Polish owns the joint assignment across repositories. The summary table cannot replace it.
 
 ## Shared support files
 

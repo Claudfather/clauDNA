@@ -1,10 +1,10 @@
 ---
 name: ironclad
 description: "Use to harden a plan or review a PR with a panel of independent lenses, or to step back and challenge a plan's premise (are we solving the right problem?) — primary target a §4.1 plan Issue produced by /claudna:forge; also reviews implementation PRs. For a live stress test with no plan to review, use /claudna:adversarial-review; to choose between approaches, /claudna:weigh-development-paths. Subagent-preferred: dispatch it rather than following it inline."
-argument-hint: "<issue-or-pr-url> [--loops N] [--lens first-principles|align-to-mission|extension-check|precedent-check|plan-health-audit|cost-benefit] [--auto]"
+argument-hint: "<issue-or-pr-url | private-selection> [--loops N] [--lens first-principles|align-to-mission|extension-check|precedent-check|plan-health-audit|cost-benefit] [--auto]"
 requires:
   - cli: gh
-    reason: "Reads PR diff and metadata, scans PR comments for fork state, and posts the aggregated review comment via the GitHub API."
+    reason: "Only for GitHub targets and authorized posting."
 ---
 
 # Ironclad
@@ -14,6 +14,20 @@ requires:
 `/ironclad` runs a panel of independent review lenses against a **§4.1 plan Issue** or a **pull request**, aggregates their findings into comments, and reports whether the target is converged — no open blockers, and (for plans) all decision forks locked. For a plan Issue it is the *hardening loop*: `--loops N` repeats dispatch → fold (via `forge --reforge`) → convergence-check until converged or N cycles run. For an implementation PR it is a single review pass (no re-forge). It never authors the plan body itself — it dispatches `/forge` to.
 
 This skill is **subagent-preferred**: each lens runs as a parallel `general-purpose` subagent on the current machine. On a host with no dispatch primitive, run the lenses inline and sequentially per `../_shared/orchestration-guide.md` §14 — and report the independence cost honestly: inline lenses share context, so a convergence verdict from an inline run is weaker evidence than the same verdict from dispatched lenses (§14.3). Six lenses live as panel-internal files under `lenses/` in this skill directory; `adversarial-review` remains a standalone skill and is dispatched as one. Replaces the standalone lens skills /first-principles, /align-to-mission, /extension-check, /precedent-check, /plan-health-audit, /cost-benefit — for a one-off interactive challenge use `/claudna:adversarial-review`; for a one-off single-lens report use `--lens <name>` (below). Fleet deployments override the dispatch step via a compositor-injected protocol (see the dispatch preamble below); the skill itself contains no fleet concepts (no tmux, no `[BOTREPORT]`, no `fleet-state.json`).
+
+## Private plans
+
+For a private selection these substitutions override GitHub requirements throughout, including pre-flight, delegated prompts and loop instructions.
+
+1. Validate the [selected family](../_shared/source-guide.md#delivery-inputs), source identity and named decision evidence. Skip GitHub authentication, fetches and publishing. Use the master and every selected phase as the plan target, keyed by repository and revision digest. Use the verified private decision history for locks and reopens.
+2. Keep the ordinary panel selection, independent dispatch, completion checks, aggregation and private report validation. Give each lens the pinned plan, exclusions and relevant evidence. Require the same private boundary in every child. Replace comment posting with the validated private cycle report. Return its selection and digest. No Issue, PR, comment or public link is created.
+3. Within the requested loop budget use /claudna:forge --reforge on the exact private selection and report. Preserve earlier revisions. Repeat the required panel on changed bytes. An unreviewed reforge remains pending.
+
+## Automatic eligibility
+
+For both GitHub and private plans report execution eligibility separately from the advisory convergence verdict. Record the exact revision, scope, required lens roster, completed independent waits and named ratification evidence. Require **every** mandatory independent lens, zero open critical, blocker or major findings anywhere, all relevant decisions ratified by the designated owners after any reopen, and unchanged inputs. A trusted commenter alone cannot ratify a reserved decision. Inline, partial, stale and single-lens reports cannot authorize execution.
+
+Report affected requirements and dependents on a hold. A global blocker stops the run. Preserve independent approved assignments only on unchanged inputs with verified separation. Planning-only work ends here. Return eligible work to the caller without launching builders.
 
 ## Dispatch preamble — read before Phase 4
 

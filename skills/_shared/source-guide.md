@@ -236,3 +236,9 @@ Parse arguments for `--source` flag. Follow the source guide at `../_shared/sour
 - `--source github` (no number): Browse mode — list issues, paginated picker, queue selections
 - Default: Ask "Which document should I implement?" and accept a file path or session directory
 ```
+
+## Delivery inputs
+
+Before deriving a slice, validate every original through the applicable route above, including the master, linked phases, issue revisions and decision sources. Pin repository, source identity, revision, digest and approval scope separately. A derived file cannot confer trust. Preserve a map from each original requirement to its slice or completion evidence, including ordered dependencies, exclusions and integrated checks.
+
+Revalidate the same selection before dispatch and on resume. Require the designated ratifier's evidence for each reserved choice. For unattended work require the [Ironclad eligibility decision](../ironclad/SKILL.md#automatic-eligibility) on those inputs. Invalidate changed requirements and dependents. A plan-wide blocker stops all work. Continue an independent assignment only with its own unchanged approval and verified independence. Hold potentially affected work when impact is unclear.

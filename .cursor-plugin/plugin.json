@@ -1,7 +1,7 @@
 {
   "name": "claudna",
   "displayName": "clauDNA",
-  "version": "0.36.4",
+  "version": "0.37.0",
   "description": "Curated skills and agents for shipping software — audits, plan review, build workflows, and infra operations for Vercel, Railway, Modal, Neon, Snowflake, and dbt.",
   "author": {
     "name": "Chris Rogers",
@@ -26,10 +26,10 @@
     "./skills/adversarial-review/",
     "./skills/audit/",
     "./skills/build/",
-    "./skills/build-all/",
     "./skills/capture/",
     "./skills/claudron/",
     "./skills/dbt/",
+    "./skills/deliver/",
     "./skills/development-retro/",
     "./skills/extract-system-spec/",
     "./skills/file-github-issue/",
@@ -44,6 +44,7 @@
     "./skills/kindle/",
     "./skills/modal/",
     "./skills/neon/",
+    "./skills/polish/",
     "./skills/product-enhance/",
     "./skills/product-vision/",
     "./skills/publish/",

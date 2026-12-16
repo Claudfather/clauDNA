@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,6 +42,35 @@ class InvalidSessionId(ValueError):
 
 class InvalidStateDir(ValueError):
     """A store root that isn't an absolute path."""
+
+
+class GrokIdentityError(ValueError):
+    """The local Agents Window cannot prove ownership of its conversation."""
+
+    def __init__(self, message: str, reason: str):
+        super().__init__(message)
+        self.reason = reason
+
+
+def grok_session_id() -> str:
+    """Verify the current conversation for both Delegate and private workflow artifacts."""
+    sid = os.environ.get("CURSOR_CONVERSATION_ID")
+    if os.environ.get("CURSOR_AGENT") != "1" or not sid:
+        raise GrokIdentityError("use a Grok Build agent shell", "missing_native_identity")
+    try:
+        valid = str(uuid.UUID(sid)) == sid
+    except ValueError:
+        valid = False
+    if not valid:
+        raise InvalidSessionId("invalid Grok Build conversation ID")
+    other_ids = ("CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_SESSION_ID",
+                 "CLAUDE_CODE_SESSION_ID", "GROK_SESSION_ID")
+    if any(os.environ.get(k) for k in other_ids):
+        raise GrokIdentityError("conflicting host identity", "conflicting_native_identity")
+    folder = Path(os.environ.get("CURSOR_AGENT_STORE_FILES_DIR", ""))
+    if not folder.is_absolute() or not folder.is_dir() or sid not in folder.resolve().parts:
+        raise GrokIdentityError("agent store does not match conversation", "unverified_agent_store")
+    return sid
 
 
 def validate_sid(sid: str) -> str:

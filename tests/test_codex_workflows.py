@@ -43,9 +43,11 @@ def test_codex_simplification_uses_owned_changes_and_four_lenses():
     assert 'independent' in text
     assert 'owned' in text
     assert 'git reset --hard' not in text
-    for path in ('skills/build/SKILL.md', 'skills/build-all/SKILL.md',
-                 'skills/_shared/subagent-prompts/simplify-chain.md'):
-        assert 'simplify-codex.md' in read(path), path
+    assert 'simplify-codex.md' in read('skills/_shared/subagent-prompts/simplify-chain.md')
+    assert '/claudna:polish' in read('skills/build/SKILL.md')
+    polish = read('skills/polish/SKILL.md')
+    assert 'native_simplify' in polish and '/claudna:delegate' in polish
+    assert 'simplify-codex.md' not in polish
 
 
 def test_selected_routes_do_not_require_the_excluded_scaffold_on_codex():
@@ -215,7 +217,7 @@ def test_plan_discovery_uses_explicit_sources_and_keeps_terminal_state_in_place(
         '### Lifecycle', 1
     )[0])
     build = normalized(read('skills/build/SKILL.md'))
-    build_all = normalized(read('skills/build-all/SKILL.md'))
+    deliver = normalized(read('skills/deliver/SKILL.md'))
     forge = normalized(read('skills/forge/SKILL.md'))
     assert 'continuity artifact-path' in explicit and '--from-session' in explicit and '--path' in explicit
     assert 'Missing, private, ambiguous or unverifiable evidence stops selection.' in explicit
@@ -225,7 +227,7 @@ def test_plan_discovery_uses_explicit_sources_and_keeps_terminal_state_in_place(
     assert 'For an explicit canonical session artifact, first use the source guide' in build
     assert 'no latest-session selection or broad session scan' in build
     assert 'artifact path, terminal in place' in build
-    assert 'Authorized plan status edits stay terminal in' in build_all
-    assert 'Never select latest or derive the current identity from the input path.' in build_all
+    assert 'Authorized plan status edits stay terminal in' in deliver
+    assert 'Never select latest or derive the current identity from the input path.' in deliver
     assert 'inspect the current owner\'s selected plans or an explicit prior-session artifact' in forge
     assert 'never select latest or scan other session trees' in forge

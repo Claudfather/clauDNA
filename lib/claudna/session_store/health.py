@@ -14,7 +14,8 @@ from typing import Mapping
 
 from . import ops, retention
 from .fsio import env_number, epoch_of, read_json, read_jsonl, rotated, utc_seconds
-from .project import HARVEST_CONSUMER, harvest_skip, load_lifecycle, segment_states, session_facts
+from .project import (HARVEST_CONSUMER, automatic_summary_available, harvest_skip, load_lifecycle,
+                      segment_states, session_facts)
 from .store import SessionStore, capture_state
 
 
@@ -54,6 +55,7 @@ def report(store: SessionStore, *, env: Mapping[str, str] | None = None, now: fl
     env, now = os.environ if env is None else env, time.time() if now is None else now
     cap_days = env_number(env, retention.CAP_ENV, retention.CAP_DAYS)
     hosts, summaries, excluded, policies = Counter(), Counter(), Counter(), Counter()
+    automatic = Counter()
     public_sids: set[str] = set()
     warnings: list[str] = []
     skipped_lines = unreadable = artifact_only = private = ready = unacked = at_risk = handoffs = 0
@@ -83,6 +85,15 @@ def report(store: SessionStore, *, env: Mapping[str, str] | None = None, now: fl
             for name, value in (("summary", facts.summary_enabled), ("prompts", facts.capture_prompts),
                                 ("harvest", (facts.harvest or {}).get("enabled"))):
                 policies[f"{name}_{'on' if value is True else 'off' if value is False else 'unknown'}"] += 1
+            # Current eligibility by recorded choice, never a historical attribution.
+            if facts.summary_enabled is None or state in ("partial", "corrupt") or log.projected_from["skipped"]:
+                automatic["unknown"] += 1
+            elif not facts.summary_enabled:
+                automatic["opted_out"] += 1
+            elif not automatic_summary_available(facts):
+                automatic["no_provider"] += 1
+            else:
+                automatic["eligible"] += 1
             reason = harvest_skip(facts, log.events)
             if reason:
                 excluded[reason] += 1
@@ -173,6 +184,7 @@ def report(store: SessionStore, *, env: Mapping[str, str] | None = None, now: fl
             "artifact_only_sessions": artifact_only,
             "continuity": {"public_captured_handoffs": handoffs,
                            "discovery": "requires an explicit scope; not evaluated by aggregate health"},
+            "automatic_summary_policy": dict(automatic),
             "recorded_policies": dict(policies), "final_segment_summaries": dict(summaries),
             "harvest": {"excluded_sessions": dict(excluded), "unacknowledged_segments": unacked,
                         "ready_segments": ready, "oldest_unacknowledged_days": oldest_age,
@@ -180,6 +192,7 @@ def report(store: SessionStore, *, env: Mapping[str, str] | None = None, now: fl
             "workers": workers, "draft_reviews": reviews, "hook_diagnostics": diagnostics,
             "unreadable_inputs": unreadable, "skipped_lines": skipped_lines, "warnings": warnings,
             "limits": ["Retained records only; no record is not proof of non-use or healthy workers.",
-                       "Recorded policies are historical choices, not installed-default or authentication checks.",
+                       "Automatic summary policy uses recorded preferences and this version's runners only.",
+                       "It does not explain past skips or check worker settings, installation or authentication.",
                        "Cursor capture is unsupported; Codex procedure entries are attestations, not task outcomes.",
                        "Review acceptance covers decided draft revisions only; it is not a skill usefulness score."]}
