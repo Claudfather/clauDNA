@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.36.4] - 2026-12-15
 ### Added
 - [Configuration reference](CONFIGURATION.md) for installing agents and operators, covering host defaults, privacy, model costs, opt-outs, optional integrations and skill flags.
 - `make check-configuration` checks the installer links and control inventory as part of `make check`.
