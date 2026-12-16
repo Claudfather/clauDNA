@@ -18,6 +18,14 @@ These are capability tiers, not CLI model aliases or price claims. Use verified 
 
 Keep outcomes distinct: **unavailable/unknown model or quota** is a routing/access limitation; **native failure** is an incomplete execution; **a denied required task action** prevents acceptance without an independently verified permitted result. Honor a pinned unavailable model by reporting the blocker, not substituting. A completed opinion with a real evidence gap can receive one bounded clarification/correction when authorized; a disagreement or refusal is not grounds to shop models. Preserve existing authorization and native controls throughout.
 
+## Grok Build Agents Window
+
+Use the local agent shell and a source package containing `scripts/delegate.py` and `lib/`. This pilot is separate from marketplace discovery. The helper checks the conversation ID against the agent's own files directory. Leave host variables untouched. An editor launcher, a TUI, a model label or an exported ID alone cannot establish this binding.
+
+Preflight reads local CLI and login status only. A pin checks just that CLI. If an installed CLI is absent from the agent shell's PATH, use its verified executable directory on the command's PATH for preflight and run. Keep account, sandbox and approval settings unchanged. A successful login check does not establish model availability, network access or permission to edit.
+
+Use the [quoted JSON transport](SKILL.md#host-input-transport) with `"parent_provider":"grok-build"`, the returned conversation ID and one explicit `provider`. Run rechecks ownership and the selected login, then records a Delegate-only parent on first use. No transcript, prompt capture, segment or summary is started. When local policy prevents a worker from completing, inspect the original job and preserve its evidence. Never substitute a second worker.
+
 ## Simplification capability
 
 Name the requested procedure and actual execution shape: **native Claude `/simplify`**, **clauDNA's equivalent generic cleanup procedure**, or an ordinary bounded cleanup assignment. Equivalent describes the cleanup goal, not proof of native command execution or independent review.
@@ -44,6 +52,8 @@ Codex supplies `thread.started.thread_id`, final agent-message records and `turn
 
 Actual exit, parent acceptance and cleanup are separate observations in the existing lifecycle log. Provider-qualified delegation child links do not alter `/clear` chains or invent native-only child transcript directories. Late lifecycle results do not reopen a closed parent. Normal cleanup and reconciliation use one finalizer/lock, independent of harvest settings. No worker state is inferred from PID absence, file age or elapsed time.
 
+Grok jobs keep the shared lock, active pointer and ordinary JSON payload until release. After confirmed exit and pointer removal, the helper retains the job as `<job>.receipt`. This lets older launchers resume their own work without trying to interpret a Grok parent. For `receipt_pending` or a Grok job interrupted during cleanup, run `reconcile` with the Grok-capable package. Preserve both the lifecycle log and the receipt.
+
 The CLI handles Ctrl-C, SIGTERM and SIGHUP by cancelling and reaping its worker before terminal cleanup. SIGKILL or another abrupt death without observed exit leaves the slot protected. The host's process timeout must exceed the worker deadline. Settlement uses the existing parent session lock. Its decision and evidence remain independent of cleanup.
 
 ## Inspect and recover
@@ -58,7 +68,7 @@ python3 -B -S "<claudna-root>/scripts/delegate.py" reconcile
 The first command inspects without writing. The second retries deterministic cleanup under the shared lock. SessionStart retries when an active pointer exists. Codex preflight checks identity, coordination and CLI availability. It reserves no slot. Launch checks coordination again under the lock and validates the actual workspace and request. Authentication and model access are established by the native call.
 
 * **Terminal pointer or missing cleanup.** Reconciliation finishes a matching terminal pointer. After removal, only a matching recorded finish authorizes a missing `cleaned` event. If the verified history is read-only, `cleanup_write` reports the pending append. Unrelated work can proceed. Retry reconcile when write access returns.
-* **Missing finish.** A cleared terminal payload stays under `sessions/<parent>/delegation/<job>.json`. A later capture or restore can lack the job entirely. The diagnostic preserves the gap. No child, finish or decision is added. A previous operator recovery records termination only and leaves the native result incomplete.
+* **Missing finish.** A cleared terminal payload stays under `sessions/<parent>/delegation/` as `<job>.json` or a Grok `<job>.receipt`. A later capture or restore can lack the job entirely. The diagnostic preserves the gap. No child, finish or decision is added. A previous operator recovery records termination only and leaves the native result incomplete.
 * **Busy or unresolved.** Wait for the current owner. For unverified exit, inconsistent ownership, damaged records or conflicting history, preserve the workspace, pointer, payload and lock. Check the reported parent and job against the original worker and store receipts. Escalate unresolved termination to the operator. Removing the pointer alone cannot resolve an unknown worker.
 
 The launcher writes the session payload before the active pointer. A crash or partial restore can leave an orphan anywhere in the store. Reconciliation therefore checks all payloads, grouping jobs by parent to avoid rereading the same lifecycle for each job.

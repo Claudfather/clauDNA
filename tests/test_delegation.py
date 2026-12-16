@@ -457,6 +457,35 @@ def _write_active_payload(store, state, pointer=None):
     return active, payload
 
 
+def test_grok_lost_reply_keeps_both_routes_blocked_until_original_exit(store, job, monkeypatch, tmp_path):
+    sid = "00000000-0000-4000-8000-000000000002"
+    files = tmp_path / sid / "files"
+    files.mkdir(parents=True)
+    for key in ("CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "GROK_SESSION_ID"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("CURSOR_AGENT", "1")
+    monkeypatch.setenv("CURSOR_CONVERSATION_ID", sid)
+    monkeypatch.setenv("CURSOR_AGENT_STORE_FILES_DIR", str(files))
+    monkeypatch.setattr(d, "_worker_problem", lambda provider: None)
+    monkeypatch.setattr(d, "native_command", lambda request: ["fixture"])
+    req = replace(job[0], parent_sid=sid, parent_provider="grok-build")
+
+    def lost(*args):
+        raise OSError("lost connection")
+
+    monkeypatch.setattr(d, "_observe", lost)
+    first = d.run_job(req, store)
+    assert first.cleanup == "needs_attention"
+    assert store.session(sid).paths.delegation_record(first.job_id).exists()
+    monkeypatch.setattr(d, "_worker_problem", lambda *_: pytest.fail("do not even poll the other worker"))
+    monkeypatch.setattr(d, "_observe", lambda *_: pytest.fail("no second launch"))
+    check = d.preflight(store, "grok-build", "claude")
+    assert check["reason"] == "unresolved_worker" and check["coordination"]["job_id"] == first.job_id
+    denied = d.run_job(replace(req, provider="claude"), store)
+    assert not denied.job_id and denied.coordination["job_id"] == first.job_id
+    assert len(readers.show(store, sid)["delegations"]) == 1
+
+
 def test_payload_written_before_pointer_and_orphan_blocks_relaunch(store, job, monkeypatch):
     req, _ = job
     monkeypatch.setattr(d, "native_command", lambda request: [sys.executable, "-c", "pass"])

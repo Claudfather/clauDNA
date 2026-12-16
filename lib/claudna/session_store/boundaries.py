@@ -47,7 +47,7 @@ from .store import NotAppendable, SessionHandle, SessionStore
 
 HOSTS = {"claude": host_claude.HOST, "codex": host_codex.HOST}
 
-_SOURCES = ev.REGISTRY["session.opened"].choices["source"]
+_SOURCES = ev.START_SOURCES
 _CLOSE_REASONS = ev.HOOK_CLOSE_REASONS
 _TRIGGERS = ev.REGISTRY["segment.sealed"].choices["trigger"]
 #: Entrypoints a person drives. Anything else (``sdk-*``, CI actions, chat bots) is headless (#373, M5).

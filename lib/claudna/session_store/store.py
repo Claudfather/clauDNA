@@ -348,6 +348,23 @@ class SessionHandle:
             data["capture_prompts"] = capture_prompts
         return self.append("session.opened", data)
 
+    def bind_grok_coordinator(self, cwd: str) -> None:
+        """Record first use of a verified Agents Window conversation, without a transcript or segment."""
+        with self._locked():
+            if self.capture_state() == "artifact-only" and not self.paths.lifecycle.is_symlink():
+                self._append_locked("session.opened", {
+                    "source": "delegate", "parent_sid": None, "chain_id": self.sid,
+                    "actor": {"kind": "interactive", "entrypoint": "grok-build-agents",
+                              "fleet": None, "bot_id": None, "bot_name": None, "model": None},
+                    "origin": {"cwd": cwd, "repo": None, "branch": None, "head": None},
+                    "agent_cli": "grok-build", "transcript_path": None,
+                    "capture_prompts": False, "summary_enabled": False,
+                }, seg=None)
+                return
+            log = load_lifecycle(self.paths)
+            if not captured_lifecycle(log) or session_facts(log.events).agent_cli != "grok-build":
+                raise StoreError("cannot bind Grok Build to conflicting or damaged parent history")
+
     def boundary(self, index: int, lifecycle: list[dict] | None = None):
         """Segment ``index``'s open/seal boundary, folded from the lifecycle log."""
         events = load_lifecycle(self.paths).events if lifecycle is None else lifecycle

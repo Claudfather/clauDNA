@@ -44,11 +44,11 @@ For example, Grok Build can send an unpinned consult to Claude when Codex has ex
 ## Procedure
 
 1. Resolve the actual plugin root per `../_shared/claudna-root.md` and read `native-clis.md`. Honor the user's provider, model, native account and billing mode; reuse standing authorization. No automatic account/model substitution, API billing, permission widening or provider retry.
-2. Verify the current coordinator. For `status`, read `scripts/delegate.py status --parent <sid>` for the verified parent without selecting or contacting a worker.
+2. Verify the current coordinator. For `status`, use `scripts/delegate.py status --parent <sid>` for a verified parent or `scripts/delegate.py status --host grok-build` in the Agents Window. Neither contacts a worker.
 
    - **Claude Code** — confirm the native `(agent_cli, session_id)` receipt with `/claudna:session show`.
    - **Codex** — run `python3 -B -S "<claudna-root>/scripts/delegate.py" preflight` in the current session's shell. Use the returned `parent_sid` and `parent_provider` only on `ready`.
-   - **Grok Build** — use the host's verified parent identity and the loaded launcher's supported pairing. With both, proceed to Step 3 using that identity. Skip Codex-specific preflight and Claude-specific capture checks. An editor command or discovery fixture cannot establish launch support.
+   - **Grok Build Agents Window** — in this conversation's local agent shell, run `python3 -B -S "<claudna-root>/scripts/delegate.py" preflight --host grok-build`. For a pinned provider or model, add `--provider claude` or `--provider codex`. On `ready`, use the returned `parent_sid` and `parent_provider`. Choose one worker from `available` using the table above. Check any known quota or model limits before launch. See [Grok Build](native-clis.md#grok-build-agents-window) for the source pilot and CLI discovery.
 
    Never borrow another host's identity, choose the latest session or infer identity from cwd. If the coordinator cannot be verified, report the exact missing capability and that no worker launched. Preserve the brief for handoff.
 

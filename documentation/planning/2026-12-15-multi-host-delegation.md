@@ -1,7 +1,7 @@
 ---
 title: "Multi-host plan — Grok Build as a Delegate coordinator"
 type: plan
-status: draft
+status: active
 owner: "clauDNA maintainers"
 created: 2026-12-15
 updated: 2026-12-15
@@ -16,7 +16,7 @@ The [Delegate table](../../skills/delegate/SKILL.md#route-by-native-host) owns t
 ## Evidence
 
 - The multi-host integration baseline at `e936c85` derives discovery probes from the intersection of three shipped manifests. Cursor excludes Delegate, so this also excluded it from an unrelated Grok Build probe. The explicit [discovery fixture](../../scripts/discovery_fixture.py) now includes Delegate on request. Its contents are for inspection only.
-- [Delegate](../../lib/claudna/delegation.py) checks the recorded parent, starts a native process and records completion, cleanup and acceptance separately. [Session events](../../lib/claudna/session_store/events.py) currently use the same provider list for session owners and workers. The release supports Claude Code and Codex. Grok Build still needs a verified parent and launch support.
+- [Delegate](../../lib/claudna/delegation.py) checks the recorded parent, starts a native process and records completion, cleanup and acceptance separately. [Session events](../../lib/claudna/session_store/events.py) distinguish Grok Build session ownership from the two native worker transports. The shipped selections are unchanged.
 - On the pilot machine, `grok-build --help` identified the Cursor editor. An executable name cannot establish the current chat identity, available agent controls or worker access.
 
 ## Implementation Plan
@@ -50,9 +50,31 @@ Only the affected Grok Build pairing waits for its own evidence. Existing Claude
 ## Verification Checklist
 
 - [x] The routing table and the explicit Grok Build discovery probe have local coverage.
+- [x] The local Grok Build Agents Window verified the same conversation across multiple shell calls, launched both native CLIs, and recorded both unsuccessful exits, rejections and cleanup.
+- [x] In that same window, four offline worker cases passed, covering a read and a bounded edit for each protocol.
 - [ ] A native Grok Build session owns an observed Claude job through acceptance and cleanup.
 - [ ] A native Grok Build session owns an observed Codex job through acceptance and cleanup.
-- [ ] Existing provider directions and interrupted-job recovery pass on the selected package.
+- [x] Existing directions and interrupted-job recovery have deterministic coverage, including a lost reply that blocks switching workers.
+
+## Local qualification, 2026-12-15
+
+The source pilot used the **Agents Window on This Mac** in the Cursor 3.32.25 application. The shell supplied `CURSOR_AGENT=1`, a conversation UUID, and a matching directory in `CURSOR_AGENT_STORE_FILES_DIR`. Only the conversation identity and ordinary job metadata are needed. Delegate opens one parent with source `delegate` on first dispatch. It records no transcript or activity segment. The separate Grok TUI and marketplace distribution remain unqualified.
+
+The two native workers were Claude Code 2.1.348 and Codex CLI 0.178.0-alpha.5. Both login checks exited zero in Grok. The Codex executable directory was added to the individual test process's PATH. Each case requested the native default model. The served model was unknown. No account, hook, permission or global PATH changes were made.
+
+| Coordinator | Worker | Read-only consult | Bounded edit |
+| --- | --- | --- | --- |
+| Codex | Claude Code | Exact random line returned, accepted | Only `normalize.py` changed, failing check passed, accepted |
+| Claude Code | Codex | App-server initialization denied, exit 1, rejected | Held after unsuccessful read |
+| Grok Build | Claude Code | 150-second timeout, observed exit −9, rejected. Cause unknown | Held after unsuccessful read |
+| Grok Build | Codex | App-server initialization denied, exit 1, rejected | Held after unsuccessful read |
+| Grok Build | Offline CLI fixtures | Both returned the exact random line | Both changed only `normalize.py` and passed the failing check |
+
+The coordinator checked the committed base, tracked, untracked and ignored paths, native completion and child identity, then verified the settlement and cleared coordination pointer. Each worker direction had its own pinned test. No failed job was redirected. All observed exits settled and cleaned up. In the initial Codex → Claude edit, an ignored Ruff cache failed the scope check. That rejection stands. The accepted case used a fresh fixture with the cache outside the measured checkout. Grok denied initialization of a nested Git repository before launch, so the test used prepared checkouts.
+
+**Mixed versions.** The installed 0.36.3 launcher and the integration baseline rejected even a released Grok JSON record during reconciliation. The pilot now keeps every unresolved job visible to those readers and retains released Grok records as `.receipt` files. The pilot rechecked all six Grok jobs across two isolated stores. Both older readers then reported idle, and the new reader verified all six records. Recover interrupted Grok jobs with the new helper.
+
+For a new qualification, use a disposable checkout with a committed input, an intentionally failing normalization check and a clean tree. From the actual agent shell, use the [Delegate procedure](../../skills/delegate/SKILL.md#procedure) with one pinned provider. Ask for an exact read of an unpredictable single line. After acceptance, assign only the normalization function, run the check independently and verify the complete diff. Inspect `status --host grok-build` and `reconcile --dry-run` before leaving. An unavailable worker or sandbox denial leaves that direction open. Offline results cannot qualify a live route.
 
 ## What NOT To Do
 
