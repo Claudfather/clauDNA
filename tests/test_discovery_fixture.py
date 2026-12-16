@@ -21,7 +21,8 @@ def test_discovery_fixture(host, base):
     files = probe.discovery_files(ROOT, host)
     catalog = json.loads((ROOT / "lib/claudna/package_support/catalog.json").read_text())
     expected = set.intersection(*(set(h["skills"]) for h in catalog["hosts"].values()))
-    assert len(expected) == 35
+    assert {"build", "deliver", "polish", "ship"} <= expected
+    assert "build-all" not in expected
     projected = {path.removeprefix(base + "/"): content for path, content in files.items()}
     if host != "muse-code":
         manifest = json.loads(projected.pop("plugin.json"))
@@ -29,9 +30,13 @@ def test_discovery_fixture(host, base):
         assert manifest["name"] == "claudna"
         assert set(manifest) <= {"name", "version", "description", "$schema"}
     if host == "antigravity-cli":
-        for name in ("build", "publish"):
+        for name in expected:
             prefix = f"skills/{name}/"
             entry = projected[prefix + "SKILL.md"]
+            original = (ROOT / prefix / "SKILL.md").read_bytes()
+            if len(original.partition(b"\n---\n")[2]) <= 24_000:
+                assert entry == original
+                continue
             assert b"workflow.md" in entry and len(entry) < 24000
             header, _, _ = entry.partition(b"\n---\n")
             projected[prefix + "SKILL.md"] = header + b"\n---\n" + projected.pop(prefix + "workflow.md")

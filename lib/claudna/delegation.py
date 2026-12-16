@@ -103,7 +103,7 @@ def worker_prompt(request: Request) -> str:
         return ("/simplify Review the committed changes in this clean checkout. Run this exact command alone first: "
                 f"git {' '.join(_diff_args(refs))}\n"
                 "Run the four native foreground reviewers (reuse, simplification, efficiency, altitude) "
-                "and wait for each. Include each lens in its task description. In EACH Agent prompt paste the "
+                "and wait for each. Use exactly one lens name as each task description. In EACH Agent prompt paste the "
                 "complete verbatim git diff output on its own lines, preserving every space. "
                 f"Edit only {json.dumps(request.owned_paths)}. No {limits}\n{request.task}")
     return f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, {limits}\n{request.task}"
@@ -158,8 +158,10 @@ class SimplifyEvidence:
                     if not isinstance(prompt, str) or f"\n{self.patch}\n" not in f"\n{prompt}\n":
                         raise ValueError("reviewer assignment missing the complete pinned diff")
                     words = re.findall(r"[a-z]+", str(args.get("description", "")).lower())
-                    lens, = [name for name in self.lenses if name in words]
-                    self.agents[ident] = lens
+                    matches = [name for name in self.lenses if name in words]
+                    if len(matches) != 1 or matches[0] in self.agents.values():
+                        raise ValueError("missing, ambiguous or duplicate reviewer lens")
+                    self.agents[ident] = matches[0]
         elif kind == "user":
             result = event.get("tool_use_result")
             stdout = result.get("stdout") if isinstance(result, dict) else None
@@ -177,14 +179,18 @@ class SimplifyEvidence:
             if not all(isinstance(k, str) and 0 < len(k) <= 128 for k in (task, tool)):
                 raise ValueError("missing reviewer identity")
             if subtype == "task_started":
-                lens = self.agents.get(tool)
-                if not lens or task in self.started or any(
-                        lens == label or tool == call for label, call in self.started.values()):
-                    raise ValueError("unexpected reviewer start")
-                self.started[task] = (lens, tool)
+                # A start can arrive before its Agent message. Bind both by tool ID
+                # and require the full assignment before accepting any completion.
+                if not self.saw_diff or len(self.started) >= len(self.lenses):
+                    raise ValueError("premature or excess reviewer start")
+                if task in self.started or tool in self.started.values():
+                    raise ValueError("duplicate reviewer start")
+                self.started[task] = tool
             else:
-                lens, expected = self.started.get(task, (None, None))
-                if tool != expected or event.get("status") != "completed" or lens in self.finished:
+                lens = self.agents.get(tool)
+                if not lens or self.started.get(task) != tool:
+                    raise ValueError("reviewer completion without matching start and assignment")
+                if event.get("status") != "completed" or lens in self.finished:
                     raise ValueError("unexpected reviewer completion")
                 self.finished[lens] = task
 

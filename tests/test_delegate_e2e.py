@@ -492,7 +492,8 @@ def test_grok_direct_run_respects_identity_and_pins(grok, tmp_path, override):
 @pytest.mark.parametrize("mode", ["success", "grok_success", "generic", "missing", "other_diff", "wrong_model", "exit",
                                   "replayed", "denied", "foreign", "empty", "no_calls", "other_command",
                                   "unrelated_result", "other_agent", "whitespace", "no_result_sid", "missing_event_sid",
-                                  "no_assignment", "wrong_assignment", "partial_patch"])
+                                  "no_assignment", "wrong_assignment", "partial_patch", "start_first",
+                                  "duplicate_start", "wrong_start", "extra_start", "late_assignment"])
 def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_path, mode, request):
     parent = "codex"
     if mode == "grok_success":
@@ -541,6 +542,16 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
                             description=task["description"], **assignment))
         records.append(dict(task, subtype="task_started"))
         records.append(dict(task, subtype="task_notification", status="completed"))
+    if mode == "start_first":
+        records[3], records[4] = records[4], records[3]
+    if mode == "duplicate_start":
+        records.insert(5, records[4])
+    if mode == "wrong_start":
+        records[4]["tool_use_id"] = "other"
+    if mode == "extra_start":
+        records.append(dict(records[4], task_id="extra", tool_use_id="other"))
+    if mode == "late_assignment":
+        records.insert(5, records.pop(3))
     if mode == "missing":
         records.pop()
     if mode == "replayed":
@@ -583,7 +594,7 @@ sys.exit({int(mode == 'exit')})
                    native_simplify={"base": base, "head": head})
     rc, report = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
     assert report["cleanup"] == "complete"
-    if mode == "success":
+    if mode in ("success", "start_first"):
         assert rc == 0 and report["outcome"] == "completed"
         assert report["native_simplify"]["head"] == head
         assert len(report["native_simplify"]["reviewers"]) == 4
