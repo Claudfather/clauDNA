@@ -1,11 +1,11 @@
 """The no-subagent inline fallback (#338).
 
-Six skills assume the host can dispatch subagents. A host that loads `skills/`
+Several skills assume the host can dispatch subagents. A host that loads `skills/`
 but has no Task/Agent-style primitive (or ignores `agents/`) had no documented
 way to run them at all — `ironclad` went further and called itself
 "subagent-only". `skills/_shared/orchestration-guide.md` §14 is now the one
 fallback, and these tests pin the two halves that rot independently: §14 defines
-the path and its honest cost, and each of the six skills routes to it.
+the path and its honest cost, and each governed skill routes to it.
 
 Text assertions, because the surface is prose an LLM executes. What they buy:
 the fallback cannot lose its independence caveat (the part a reader is most
@@ -32,7 +32,8 @@ DISPATCH_FILES = {
         "audit/data-model/data-model.md",
         "audit/docs/docs.md",
     ],
-    "build-all": ["build-all/SKILL.md"],
+    "deliver": ["deliver/SKILL.md"],
+    "polish": ["polish/SKILL.md"],
     "forge": ["forge/SKILL.md"],
     "ironclad": ["ironclad/SKILL.md"],
     "worktree": ["worktree/SKILL.md"],

@@ -23,7 +23,7 @@ Infer the lens from ordinary intent and announce it; the user need not write a d
 |---|---|
 | **Consult** | Read-only independent answer or critique. Return answer/verdict first, then source-backed reasons and actionable findings, alternatives/tradeoffs, and uncertainties or missing evidence. Check the opinion against the supplied sources and question. |
 | **Execute** | Bounded implementation in exact owned paths. Return changed paths, behavior, actual check results and remaining limitations. |
-| **Simplify** | Behavior-preserving cleanup of an exact owned diff. Name the requested procedure; return findings adopted/rejected, edits and verification. The current helper supports a generic cleanup assignment, **not verified execution of native Claude `/simplify`**. An actual-native request remains unsatisfied here; see `native-clis.md`. |
+| **Simplify** | Clean up an owned diff without changing behavior. For native Claude `/simplify` from Codex use the pinned Sonnet request below. For generic cleanup omit that field. Keep the procedure and its evidence explicit. |
 
 Derive a compact five-part brief from the conversation and inspected source: **objective; source/base and owned scope; preservation constraints; expected output and evidence/check; time bound**. Fill known details yourself; clarify only a material ambiguity that blocks authorized work.
 
@@ -41,6 +41,12 @@ For example: “Consult via Codex, native default, read-only cache design and it
 5. Keep the actual process handle and wait. A tool yield/timeout does not prove exit; do not start a replacement. `completed` means native completion only. Inspect **all** changes, including untracked files, and verify scope and behavior. Inspect returned `permission_denials`: an optional diagnostic denial can coexist with completed work; a denied required action with no independently verified permitted result means rejection. Include the disposition of denials in acceptance evidence. Do not classify command text or accept worker prose as proof. Reuse fresh worker check evidence only when it matches the tested source. Do not add tests merely to pin implementation text.
 6. Automatically record the parent decision using `scripts/delegate.py settle --request -` and the JSON transport below, with concrete check evidence. Worker prose is not approval. Failed/partial edits stay in the same workspace; rejection never resets/deletes them.
 7. Report worker outcome, parent decision and cleanup separately. Launcher bookkeeping is cleaned automatically, with retry on workflow entry/session start. An unresolved worker remains protected and blocks another launch until ownership is resolved. Build then continues its existing review/verify/ship once; delegate never opens a PR or repeats that pipeline.
+
+## Native Claude simplification
+
+For an explicitly requested native pass, add `"native_simplify":{"base":"<full base commit>","head":"<full HEAD>"}` to Step 4. Use `provider: claude`, `model: sonnet`, `read_only: false` from Codex. Specify the exact changed paths and behavior to preserve. Omit slash commands from `task`. The launcher invokes the command and permits its four reviewers only on this route.
+
+Require the matching `native_simplify` receipt in addition to Step 5. Verify the edits, inspect all changed paths and settle independently. A successful generic worker or a prose assertion gives no cleanup credit. Missing evidence leaves the requested operation unresolved. Preserve existing edits and reconcile the first job before any new attempt. See [native evidence](native-clis.md#simplification-capability).
 
 ## Host input transport
 

@@ -116,21 +116,25 @@ These switches apply to one invocation. Leave them out to keep the linked skill'
 |---|---|---|
 | [adversarial-review](skills/adversarial-review/SKILL.md) | `--dispatch` `--output` | Request multiple reviewers and choose the destination. |
 | [audit](skills/audit/SKILL.md) | `--auto` `--output` | Select interaction and reporting after choosing a lens. |
-| [build](skills/build/SKILL.md) | `--source` `--auto` | Select GitHub instead of a local plan and choose interaction. |
+| [build](skills/build/SKILL.md) | `--source` `--auto` `--fold` | Select the plan, choose interaction or apply verified findings to an existing PR. |
 | [capture](skills/capture/SKILL.md) | `--type` `--title` `--project` `--fleet` `--tags` `--full` `--review` `--auto` | Override metadata or inferred scope, retain full content or review drafts. Review requires a person and refuses `--auto`. |
 | [claudron](skills/claudron/SKILL.md) | `--project` `--fleet` `--limit` `--vault` `--auto` | Check scope, result limit and vault for the selected verb. [Lookup](skills/claudron/lookup.md) also offers `--include-archived` and `--include-expired`. |
 | [development-retro](skills/development-retro/SKILL.md) | `--output` | Choose report destination. |
 | [extract-system-spec](skills/extract-system-spec/SKILL.md) | `--budget` `--depth` `--out` | Set a preflight token estimate threshold, select depth and choose an export path. Full-system runs always require confirmation. |
+| [deliver](skills/deliver/SKILL.md) | `--resume` `--auto` `--merge` `--admin` | Resume selected work, choose interaction and specify ordinary or explicitly authorized admin landing. |
 | [forge](skills/forge/SKILL.md) | `--output` `--auto` `--reforge` | Choose plan destination, interaction or revision of an existing plan. |
 | [index](skills/index/SKILL.md) | `--validate-only` `--recursive` `--fix` `--stale` | Check without rebuilding, traverse subdirectories, fill missing fields or flag age. |
 | [investigate-app](skills/investigate-app/SKILL.md) | `--output` | Keep findings private, present them in chat or export a sanitized report. |
 | [ironclad](skills/ironclad/SKILL.md) | `--loops` `--lens` `--auto` | Bound plan review cycles or select one lens. Implementation PRs get one pass. |
+| [polish](skills/polish/SKILL.md) | `--auto` `--rounds` | Choose interaction or cap review rounds across fixes and resumes. |
 | [product-enhance](skills/product-enhance/SKILL.md), [product-vision](skills/product-vision/SKILL.md), [weigh-development-paths](skills/weigh-development-paths/SKILL.md) | `--auto` `--output` | Choose interaction and report destination. |
 | [promotion-intake](skills/promotion-intake/SKILL.md) | `--dry-run` `--auto` | Preview or run unattended from a source checkout. |
 | [publish](skills/publish/SKILL.md) | `--to` `--dir` `--update` `--repo` `--dry-run` | Select destination and create or update target, or preview without publishing. |
 | [qa](skills/qa/SKILL.md) | `--auto` `--deep` `--output` `--url` `--local` | Only crawl supports unattended runs. Choose a URL or local server and output destination. Deep mode clicks controls, submits forms and simulates chats. |
 | [recall](skills/recall/SKILL.md) | `--project` `--limit` `--full` `--include-stale` | Select scope, results per tier, full text and stale notes. |
+| [review-work](skills/review-work/SKILL.md) | `--private` | Review pinned PRs without prompting or posting. |
 | [session](skills/session/SKILL.md) | `--auto` `--group` `--since` `--repo` `--bot` `--limit` `--json` | Choose interaction, filter [history](skills/session/history.md), group recurring failures or request structured output. |
+| [ship](skills/ship/SKILL.md) | `--auto` `--admin` | In merge mode, choose interaction and request scoped admin use. Checks still apply. |
 | [worktree](skills/worktree/SKILL.md) | `--apply` `--strip-node-modules` | Prune previews by default. Check the removal list before applying or stripping dependencies. |
 
 For positional modes and prerequisites, use the [full skill catalog](documentation/guides/PACKAGE_SUPPORT.md#declared-support). For an individual store operation run `python3 -B "<loaded-package>/lib/claudna/session_store" --help`, then the selected verb with `--help`. Those arguments apply only to that command.

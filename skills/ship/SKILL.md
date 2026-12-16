@@ -1,21 +1,23 @@
 ---
 name: ship
 user-invocable: true
-description: "Use when changes are ready to land — a fast local checkpoint, or the full flow through push and an open pull request. Defaults to the PR flow; say 'commit' or 'quick commit' for a checkpoint-only. Replaces /commit-push-pr, /quick-commit."
-argument-hint: "[commit|pr]"
+description: "Use when the user wants a commit, a PR or a merge of an approved PR. For unresolved review findings use /claudna:polish. Replaces /commit-push-pr, /quick-commit."
+argument-hint: "[commit|pr|merge <PR> [--admin] [--auto]]"
 requires:
   - cli: gh
-    reason: "GitHub CLI for PR creation (pr mode)"
+    reason: "GitHub CLI for PR creation, merge and verification"
 ---
 
 # Ship
 
 > **Codex:** Read `../_shared/codex-tools.md` before following this skill. Apply its tool, root and dispatch mappings throughout.
 
-Two-mode pipeline for landing work. Use whichever scope you want.
+Choose one mode. The default opens a PR. Only explicit merge mode can land an existing PR.
 
 - **Commit mode** — stage and commit locally, push if tracked. No PR. (`/claudna:ship commit`, or say "commit"/"quick commit")
 - **PR mode** (default) — rebase onto the base branch, verify, review the diff, commit, push, open a PR. (`/claudna:ship`, `/claudna:ship pr`, or say "ship")
+
+- **Merge mode** — `/claudna:ship merge <PR>` with a current Polish handoff. Go directly to Merge mode.
 
 Read `../_shared/visual-evidence.md` §1 before preparing PR media. Reuse the caller's
 evidence decision and reason; choose them here only if absent, and revise only for
@@ -75,10 +77,22 @@ Example: `feat: add product search functionality`
     caller remains responsible for its borrowed root. Return the PR URL and actual
     evidence and cleanup states to the user.
 
-Does NOT merge — that's the user's call. If there are any issues at any step,
+PR mode ends at an open PR. If there are any issues at any step,
 finalize owned resources, then stop and report them.
 
 ---
+
+## Merge mode
+
+Use an existing PR. Never run the commit or PR pipeline here. This is the only skill authorized to merge. Read the [Polish handoff](../_shared/contracts/polish-result.md) and the [input rules](../_shared/trusted-input.md).
+
+1. Check the user's actual scope for this repository, PR, target and action. Require explicit admin authority for `--admin`. A saved record, an agent’s recommendation and `--auto` grant no permissions. Without authority leave the PR open. Reconcile an existing ready, queue or merge request before issuing another.
+2. Read the PR including `headRefOid`, `baseRefOid`, author, target, state, draft status, approvals and checks. Verify source and evidence provenance, the reviewed head, diff, shared inputs and plan revision. Require a final independent approval without unresolved required changes. Return changes or uncertainty to Polish. Unrelated base movement can retain review only with unchanged merge base, diff and dependencies, and fresh integration checks on the new candidate.
+3. Promote a draft only with authority after review fixes. Record intent, read back readiness and wait for all newly triggered checks on that revision. Enforce required CI, approvals, native evidence where required, repository rules and prerequisites. Skipped draft jobs cannot stand in for required ready checks. Failed, missing, stale or pending evidence holds this PR even for an administrator.
+4. Require a method that enforces the actual landing candidate. Verify the repository’s configured queue rechecks the combined result and invalidates stale review, or use a supported guarded operation binding both expected tips. A head-only check such as `--match-head-commit` cannot protect a moving target by itself. Protect every mutable input required by joint approval and the approved intermediate order through landing, including cross-repository dependencies. Use enforced sequencing or reverify integrated, immutable prerequisites. Hold if a coupled input can still change unchecked. Never bypass these conditions. If the selected method lacks the guarantee, return the specific blocker.
+5. Record durable intent including expected tips before submission. Use the authorized repository method once. For queued work return `outcome: partial`, `artifacts.queue_state: pending`, identity and a readback-only next step. For a lost response do the same with state unknown. Never resubmit on a timeout. Confirm the PR's actual landing commit is present on the intended target, accounting for squash or rebase. Return a verified merge identity or outstanding evidence to the caller. Keep deployment, release and installation separate.
+
+In `--auto` mode emit only the terminal §10.C result from `../_shared/orchestration-guide.md`. For example, a ready transition can start an additional macOS job. A failure there keeps the PR open even if its draft checks passed.
 
 ## Red Flags — STOP
 

@@ -88,21 +88,21 @@ Source package version: **0.36.4**. Generated declarations; native certification
 
 | Host | Selected skills | Agent policy | Declared hook handlers | Baseline checks |
 |---|---:|---|---|---|
-| claude-code | 40 | Native agent definitions | 13 — Claude lifecycle, permission, formatting and notification hooks | `python3>=3.9`, `bash`, `jq`, `git`, `gh`, `node`, `npx` |
-| codex | 37 | Read-and-dispatch prompts only; no native agent registration | 6 — Session store and startup briefing only; operator hook trust required | `python3>=3.9`, `bash`, `git` |
-| cursor | 35 | Native agent definitions | 0 — No hooks | Workflow-specific only |
+| claude-code | 41 | Native agent definitions | 13 — Claude lifecycle, permission, formatting and notification hooks | `python3>=3.9`, `bash`, `jq`, `git`, `gh`, `node`, `npx` |
+| codex | 38 | Read-and-dispatch prompts only; no native agent registration | 6 — Session store and startup briefing only; operator hook trust required | `python3>=3.9`, `bash`, `git` |
+| cursor | 36 | Native agent definitions | 0 — No hooks | Workflow-specific only |
 
 | Skill | Claude Code | Cursor | Codex | Context restriction |
 |---|:---:|:---:|:---:|---|
 | [adversarial-review](../../skills/adversarial-review/SKILL.md) | Selected | Selected | Selected | None declared |
 | [audit](../../skills/audit/SKILL.md) | Selected | Selected | Selected | None declared |
 | [build](../../skills/build/SKILL.md) | Selected | Selected | Selected | None declared |
-| [build-all](../../skills/build-all/SKILL.md) | Selected | Selected | Selected | None declared |
 | [capture](../../skills/capture/SKILL.md) | Selected | Selected | Selected | None declared |
 | [claudron](../../skills/claudron/SKILL.md) | Selected | Selected | Selected | None declared |
 | [cleanup-legacy-install](../../skills/cleanup-legacy-install/SKILL.md) | Selected | Excluded | Excluded | None declared |
 | [dbt](../../skills/dbt/SKILL.md) | Selected | Selected | Selected | None declared |
 | [delegate](../../skills/delegate/SKILL.md) | Selected | Excluded | Selected | None declared |
+| [deliver](../../skills/deliver/SKILL.md) | Selected | Selected | Selected | None declared |
 | [development-retro](../../skills/development-retro/SKILL.md) | Selected | Selected | Selected | None declared |
 | [extract-system-spec](../../skills/extract-system-spec/SKILL.md) | Selected | Selected | Selected | None declared |
 | [file-github-issue](../../skills/file-github-issue/SKILL.md) | Selected | Selected | Selected | None declared |
@@ -117,6 +117,7 @@ Source package version: **0.36.4**. Generated declarations; native certification
 | [kindle](../../skills/kindle/SKILL.md) | Selected | Selected | Selected | None declared |
 | [modal](../../skills/modal/SKILL.md) | Selected | Selected | Selected | None declared |
 | [neon](../../skills/neon/SKILL.md) | Selected | Selected | Selected | None declared |
+| [polish](../../skills/polish/SKILL.md) | Selected | Selected | Selected | None declared |
 | [product-enhance](../../skills/product-enhance/SKILL.md) | Selected | Selected | Selected | None declared |
 | [product-vision](../../skills/product-vision/SKILL.md) | Selected | Selected | Selected | None declared |
 | [promotion-intake](../../skills/promotion-intake/SKILL.md) | Selected | Excluded | Excluded | repo-clone |

@@ -20,7 +20,11 @@ Keep outcomes distinct: **unavailable/unknown model or quota** is a routing/acce
 
 Name the requested procedure and actual execution shape: **native Claude `/simplify`**, **clauDNA's equivalent generic cleanup procedure**, or an ordinary bounded cleanup assignment. Equivalent describes the cleanup goal, not proof of native command execution or independent review.
 
-The current helper accepts a generic task prompt and prefixes it with `No subagents`; it has no qualified native-command route. Putting `/simplify` in that prompt does not prove command expansion. Therefore actual native Claude `/simplify` is unavailable through this helper, and an explicit request for it remains unsatisfied. An authorized generic cleanup assignment is still useful when labeled as such. It cannot replace a separately required independent review. The caller retains its existing diff threshold, isolation and review/verify/ship pipeline once.
+Generic assignments carry `No subagents`. Including a slash command in their prose cannot select a native procedure. For native Claude cleanup from Codex, request `native_simplify` as described in [Delegate](SKILL.md#native-claude-simplification). The worker receives a leading `/simplify` with a specific committed three-dot range and permission for its four native reviewers. Keep the original merge base, current head and all changed paths pinned on a clean, isolated branch. Include both names of a rename. Use the existing identity, one foreground slot, deadline and settlement process.
+
+The Sonnet route uses verbose stream JSON and the normal permission policy. Check the leading command, command availability, served Sonnet model, pinned Git call and matching output, then four distinct Agent calls and completed tasks for reuse, simplification, efficiency and altitude. The receipt reports revisions, model, a diff fingerprint (text with one terminal newline removed) and task IDs. The CLI does not separately attest internal command expansion. Preserve that distinction and report unsupported evidence if a caller requires such an attestation. Inspect the resulting diff and test it before acceptance. A truncated or different patch, missing event, permission denial or unsuccessful exit cannot qualify the pass. Never replay work on the strength of a missing receipt alone.
+
+Only release worker capacity after observed exit and coordination cleanup. A later parent decision gates that slice independently. Never substitute this cleanup for subsequent independent code review.
 
 ## Native compatibility evidence
 

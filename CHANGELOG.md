@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `/deliver` schedules independent slices and resumes interrupted plans. It replaces `/build-all`. Pass the original plan and selected run log to `/deliver --resume` for existing work.
+- `/polish` runs Sonnet cleanup once per slice and repeats private Sol review and fixes through approval. Build owns one PR and its fixes. Only explicit `/ship merge` can land an approved PR.
+- Forge and Ironclad accept selected private revisions for rework and independent review.
+- Delegate can request native Claude `/simplify` on Sonnet for a pinned, committed diff. The result distinguishes completed reviewer tasks from ordinary worker success.
+
 ## [0.36.4] - 2026-12-15
 ### Added
 - [Configuration reference](CONFIGURATION.md) for installing agents and operators, covering host defaults, privacy, model costs, opt-outs, optional integrations and skill flags.

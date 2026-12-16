@@ -1202,3 +1202,42 @@ def test_known_terminal_legacy_provider_mismatch_is_preserved(store, job):
 
     assert d.reconcile(store)["outcome"] == "needs_attention"
     assert active.read_bytes() == before
+
+
+def test_generic_cleanup_never_enables_native_procedure(job, monkeypatch):
+    req = replace(job[0], parent_provider="codex", provider="claude", task="/simplify", model="sonnet")
+    monkeypatch.setattr(d.shutil, "which", lambda name: "/native/" + name)
+    assert "stream-json" not in d.native_command(req)
+    assert d.worker_prompt(req).startswith("Bounded task.")
+    assert "No subagents" in d.worker_prompt(req)
+
+
+@pytest.mark.parametrize("bad", ["empty", "stale", "mismatch", "provider", "model", "read_only", "paths", "space"])
+def test_native_simplification_rejects_before_launch(job, store, blocked_request, bad):
+    request, work = job
+    store.session("owner").open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None,
+                                        agent_cli="codex")
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=work, text=True).strip()
+
+    base = git("rev-parse", "HEAD")
+    if bad == "space":
+        (work / " code.txt").write_text("after")
+        git("add", " code.txt")
+    else:
+        (work / "code.txt").write_text("after")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-am", "change")
+    head = git("rev-parse", "HEAD")
+    req = replace(request, parent_sid="owner", parent_provider="codex", provider="claude",
+                  model="sonnet", native_simplify={"base": base, "head": head})
+    changes = {
+        "empty": {"native_simplify": {"base": head, "head": head}},
+        "stale": {"native_simplify": {"base": base, "head": base}},
+        "mismatch": {"native_simplify": {"base": "HEAD~1", "head": head}},
+        "provider": {"provider": "codex", "parent_provider": "claude", "parent_sid": "parent"},
+        "model": {"model": "other"},
+        "read_only": {"read_only": True},
+        "paths": {"owned_paths": ["missing.txt"]},
+        "space": {},
+    }
+    assert "native" in blocked_request(replace(req, **changes[bad])).lower()

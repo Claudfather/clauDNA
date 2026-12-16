@@ -332,3 +332,90 @@ def test_claude_to_codex_launcher_and_settlement(harness, tmp_path):
     assert rc == 0 and status["active"] is None
     saved, = status["delegations"]
     assert (saved["child_sid"], saved["decision"], saved["cleanup"]) == (job["child_sid"], "accepted", "complete")
+
+
+@pytest.mark.parametrize("mode", ["success", "generic", "missing", "other_diff", "wrong_model", "exit",
+                                  "replayed", "denied", "foreign", "empty", "no_calls", "other_command",
+                                  "unrelated_result", "other_agent", "whitespace", "no_result_sid", "missing_event_sid"])
+def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_path, mode):
+    capture_parent(harness)
+    work = tmp_path / "slice"
+    work.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=work, env=harness, text=True).strip()
+
+    git("init", "-q")
+    refs = []
+    for value in ["first", "second"]:
+        (work / "owned.txt").write_text(value + "\n")
+        git("add", "owned.txt")
+        git("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", value)
+        refs.append(git("rev-parse", "HEAD"))
+    base, head = refs
+    patch = git("diff", f"{base}...{head}")
+    def call(name, ident, **fields):
+        tool = {"type": "tool_use", "name": name, "id": ident, "input": fields}
+        return {"type": "assistant", "message": {"model": "claude-sonnet-5-5", "content": [tool]}}
+
+    command = f"git diff --no-ext-diff --no-textconv --no-color {base}...{head}"
+    records = [{"type": "system", "subtype": "init", "model": "claude-sonnet-5-5",
+                "slash_commands": ["simplify"], "skills": ["simplify"]},
+               call("Bash", "diff", command="git status" if mode == "other_command" else command),
+               {"type": "user", "tool_use_result": {"stdout": patch + (" " if mode == "whitespace" else "")},
+                "message": {"content": [{"type": "tool_result",
+                                         "tool_use_id": "other" if mode == "unrelated_result" else "diff"}]}}]
+    for lens in ["reuse", "simplification", "efficiency", "altitude"]:
+        task = {"type": "system", "task_id": "task-" + lens, "tool_use_id": "tool-" + lens,
+                "description": lens.title() + " review"}
+        records.append(call("Agent", "other" if mode == "other_agent" else task["tool_use_id"],
+                            description=task["description"]))
+        records.append(dict(task, subtype="task_started"))
+        records.append(dict(task, subtype="task_notification", status="completed"))
+    if mode == "missing":
+        records.pop()
+    if mode == "replayed":
+        records[-1] = records[-4]
+    if mode == "no_calls":
+        for event in records:
+            if event["type"] == "assistant":
+                event["message"]["content"] = []
+    if mode == "wrong_model":
+        records[1]["message"]["model"] = "another-model"
+    if mode in ("other_diff", "empty"):
+        records[2]["tool_use_result"]["stdout"] = patch + "extra" if mode == "other_diff" else ""
+    if mode == "generic":
+        records.clear()
+    records.append({"type": "result", "subtype": "success", "is_error": False, "result": "All done",
+                    "permission_denials": [{"tool": "Edit"}] if mode == "denied" else []})
+    for item in records:
+        item["session_id"] = "native-test"
+    if mode == "no_result_sid":
+        del records[-1]["session_id"]
+    if mode == "missing_event_sid":
+        del records[-2]["session_id"]
+    if mode == "foreign":
+        records[-2]["session_id"] = "different"
+    binary = Path(harness["PATH"].split(os.pathsep)[0]) / "claude"
+    binary.write_text(f"""#!{sys.executable}
+import sys
+prompt = sys.stdin.read()
+assert prompt.startswith('/simplify ') and 'No subagents' not in prompt
+assert '{base}...{head}' in prompt and 'owned.txt' in prompt
+assert 'stream-json' in sys.argv and '--verbose' in sys.argv and 'sonnet' in sys.argv
+assert sys.argv[sys.argv.index('--permission-prompts') + 1] == 'none'
+print({chr(10).join(map(json.dumps, records))!r})
+sys.exit({int(mode == 'exit')})
+""")
+    payload = dict(parent_sid=SID, parent_provider="codex", provider="claude", cwd=str(work),
+                   owned_paths=["owned.txt"], task="Preserve output", workspace_owned=True, model="sonnet",
+                   native_simplify={"base": base, "head": head})
+    rc, report = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
+    assert report["cleanup"] == "complete"
+    if mode == "success":
+        assert rc == 0 and report["outcome"] == "completed"
+        assert report["native_simplify"]["head"] == head
+        assert len(report["native_simplify"]["reviewers"]) == 4
+        assert "diff --git" not in json.dumps(report)
+    else:
+        assert rc == 1 and report["outcome"] != "completed" and "native_simplify" not in report

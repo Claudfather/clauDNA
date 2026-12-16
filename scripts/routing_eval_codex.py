@@ -86,8 +86,8 @@ def floor(root: Path = ROOT) -> dict:
     if unsupported != ['promotion-intake']:
         errors.append('unexpected source host filtering')
     pairs = coverage['pairs']
-    if len(pairs) != 6 or len({row['id'] for row in pairs}) != 6:
-        errors.append('expected six unique confusable pairs')
+    if len(pairs) != 8 or len({row['id'] for row in pairs}) != 8:
+        errors.append('expected eight unique confusable cases')
     return {'method': METHOD, 'selected': len(names), 'source_rows': len(load_cases(all_rows=True)) - 2,
             'controls': 2, 'positive_coverage': len(positives), 'live_cases': len(cases()),
             'unsupported': [{'skill': name, 'reason': 'requires repo-clone context'} for name in unsupported],

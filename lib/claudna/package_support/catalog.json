@@ -54,17 +54,17 @@
           "reason": "Baseline health diagnostic for Node workflows; not a hook gate"
         }
       ],
-      "skill_count": 40,
+      "skill_count": 41,
       "skills": [
         "adversarial-review",
         "audit",
         "build",
-        "build-all",
         "capture",
         "claudron",
         "cleanup-legacy-install",
         "dbt",
         "delegate",
+        "deliver",
         "development-retro",
         "extract-system-spec",
         "file-github-issue",
@@ -79,6 +79,7 @@
         "kindle",
         "modal",
         "neon",
+        "polish",
         "product-enhance",
         "product-vision",
         "promotion-intake",
@@ -133,16 +134,16 @@
           "reason": "Repository workflows and startup context"
         }
       ],
-      "skill_count": 37,
+      "skill_count": 38,
       "skills": [
         "adversarial-review",
         "audit",
         "build",
-        "build-all",
         "capture",
         "claudron",
         "dbt",
         "delegate",
+        "deliver",
         "development-retro",
         "extract-system-spec",
         "file-github-issue",
@@ -157,6 +158,7 @@
         "kindle",
         "modal",
         "neon",
+        "polish",
         "product-enhance",
         "product-vision",
         "publish",
@@ -187,15 +189,15 @@
       "marketplace": ".cursor-plugin/marketplace.json",
       "runtime_platforms": [],
       "runtime_prerequisites": [],
-      "skill_count": 35,
+      "skill_count": 36,
       "skills": [
         "adversarial-review",
         "audit",
         "build",
-        "build-all",
         "capture",
         "claudron",
         "dbt",
+        "deliver",
         "development-retro",
         "extract-system-spec",
         "file-github-issue",
@@ -210,6 +212,7 @@
         "kindle",
         "modal",
         "neon",
+        "polish",
         "product-enhance",
         "product-vision",
         "publish",
@@ -258,24 +261,13 @@
       "requires_context": null
     },
     "build": {
-      "description": "Use when you have a design or development plan document ready to implement against the codebase. Executes ONE plan doc end to end: challenge round, deliverable audit, PR workflow. Replaces /implement-plan. NOT for a failing compile or CI build (that's systematic-debugging) and NOT for `dbt build` (that's the /claudna:dbt skill); for several ordered phase docs as one run, use /claudna:build-all.",
+      "description": "Use when implementing one approved plan or assigned slice. For the whole workstream use /claudna:deliver. For compile or CI failures use debugging. For dbt builds use /claudna:dbt. Replaces /implement-plan.",
       "hosts": [
         "claude-code",
         "codex",
         "cursor"
       ],
       "path": "skills/build/SKILL.md",
-      "requires": [],
-      "requires_context": null
-    },
-    "build-all": {
-      "description": "Use when executing multiple phase or plan docs as one ordered workstream — an epic spanning several PRs, possibly several repos, with phases that must land in a declared order. Also when a forge epic's phases are ready for execution. For a single plan doc, use /claudna:build instead.",
-      "hosts": [
-        "claude-code",
-        "codex",
-        "cursor"
-      ],
-      "path": "skills/build-all/SKILL.md",
       "requires": [],
       "requires_context": null
     },
@@ -349,6 +341,17 @@
           "reason": "Stdlib launcher; the destination's native Claude or Codex CLI must also be installed and authenticated"
         }
       ],
+      "requires_context": null
+    },
+    "deliver": {
+      "description": "Use when delivering or resuming a whole goal, spec or epic across slices, even from one document. For one assigned slice use /claudna:build. Replaces /build-all.",
+      "hosts": [
+        "claude-code",
+        "codex",
+        "cursor"
+      ],
+      "path": "skills/deliver/SKILL.md",
+      "requires": [],
       "requires_context": null
     },
     "development-retro": {
@@ -502,7 +505,7 @@
       "requires": [
         {
           "cli": "gh",
-          "reason": "Reads PR diff and metadata, scans PR comments for fork state, and posts the aggregated review comment via the GitHub API."
+          "reason": "Only for GitHub targets and authorized posting."
         }
       ],
       "requires_context": null
@@ -550,6 +553,22 @@
         {
           "cli": "neon",
           "reason": "Neon CLI — branch management (branch verb) and project/branch listing (info verb)"
+        }
+      ],
+      "requires_context": null
+    },
+    "polish": {
+      "description": "Use when an open PR or related PRs need review and fixes through independent approval. For a one-off review use /claudna:review-work.",
+      "hosts": [
+        "claude-code",
+        "codex",
+        "cursor"
+      ],
+      "path": "skills/polish/SKILL.md",
+      "requires": [
+        {
+          "cli": "gh",
+          "reason": "Compare pinned PR revisions, evidence and live checks"
         }
       ],
       "requires_context": null
@@ -652,7 +671,7 @@
       "requires_context": null
     },
     "review-work": {
-      "description": "Use when work needs review before it lands — uncommitted changes before committing, a pull request before merging, or several PRs reviewed in parallel. For hardening a plan Issue with the lens panel, use /claudna:ironclad. Replaces /review-changes, /review-pr.",
+      "description": "Use when the user needs a one-off review of changes or PRs. For review with fixes use /claudna:polish. For a plan use /claudna:ironclad. Replaces /review-changes, /review-pr.",
       "hosts": [
         "claude-code",
         "codex",
@@ -679,7 +698,7 @@
       "requires_context": null
     },
     "ship": {
-      "description": "Use when changes are ready to land — a fast local checkpoint, or the full flow through push and an open pull request. Defaults to the PR flow; say 'commit' or 'quick commit' for a checkpoint-only. Replaces /commit-push-pr, /quick-commit.",
+      "description": "Use when the user wants a commit, a PR or a merge of an approved PR. For unresolved review findings use /claudna:polish. Replaces /commit-push-pr, /quick-commit.",
       "hosts": [
         "claude-code",
         "codex",
@@ -689,7 +708,7 @@
       "requires": [
         {
           "cli": "gh",
-          "reason": "GitHub CLI for PR creation (pr mode)"
+          "reason": "GitHub CLI for PR creation, merge and verification"
         }
       ],
       "requires_context": null
@@ -785,35 +804,36 @@
     ".agents/plugins/marketplace.json": "b537c39cf727d44c93da3c55892daf382394e163dd26f3aeabcc12d21d36163e",
     ".claude-plugin/marketplace.json": "951282634d5c2369fcd5b1904c45821ac5a0dfcd365377074fd34f706018d6d1",
     ".claude-plugin/plugin.json": "ba7529e957f5b974da661ce7451cfef4db5db25945aa2618cf3f6633732d6711",
-    ".codex-plugin/plugin.json": "1885d3a984edf19a399871f2f04c1bb4ac0399fa3cd6a58fae3e7008f36e931e",
+    ".codex-plugin/plugin.json": "fe2148beeade8e08459c787596d0b31edfa88dcbb0fb80bc13044f384e04b8a0",
     ".cursor-plugin/marketplace.json": "bf37d8df35f18fcdb1d6b677a7ac5551d1873a378603ad649da97a2d3495e852",
-    ".cursor-plugin/plugin.json": "abd1871e40030e6cab9392e6d911907fe434ef8f9181f7737222dfe0192481c7",
+    ".cursor-plugin/plugin.json": "9527be3d448905a795eaa58ecf3746b06520819230716beec76ea7392040d007",
     "lib/claudna/package_support/host-policy.json": "595056dad19cd8181e7ef69bd6ad67c9ebcbcb0d1578f4fb5532d95242418c51",
     "plugin-hooks/codex-hooks.json": "da9fa60d3dcd3f583b0cef4ea67685073f3eeecf0aa3238dffe7daffb4177e9c",
     "plugin-hooks/hooks.json": "798505bd0449e338cbe6b90e540eeff658647277cfa3c40c03e92845472d32f8",
     "skills/adversarial-review/SKILL.md": "3aa0b35950920df336a3c547b684f13ea9528d32033a4cd6d5896123c85e6dbc",
     "skills/audit/SKILL.md": "6fbc1e7a679aa75f4c5812d6da37cd408925770d83ff2e686fe35370a8a38f78",
-    "skills/build-all/SKILL.md": "089e533b333d66f024053fd2c4c9255c506214d9e7d1d1e51417d8d976c51583",
-    "skills/build/SKILL.md": "14ff381fe0082bd44d5746edd42e73a76b048e8dbdb6d024a1811ec04fe124b4",
+    "skills/build/SKILL.md": "f677e863a1323ead595c91d2e7bbfac9b69dda550d1f8fae1e973ab134355a57",
     "skills/capture/SKILL.md": "143b7700debabc6c50664c8b062302134448308e654be3007dc064280a902bb4",
     "skills/claudron/SKILL.md": "c71d9523af39e2a71a58f86e4e711aa44d9c2742091b825fa413a1df5752a5ae",
     "skills/cleanup-legacy-install/SKILL.md": "a65f292d370a895903dfb35526aa3e3cce6a03d55df605f86a1ab119744bf541",
     "skills/dbt/SKILL.md": "6849c0dd19677018fced69a54464b7af72950dd94976618e4f0e740ba821d1a8",
-    "skills/delegate/SKILL.md": "c60e23f998c965977466fb3e2aed404d637a461d4b31d5e9b40d67ace5820cb8",
+    "skills/delegate/SKILL.md": "edeaa1723c5dd0e4a518d46f4cef696de82697ca314446adf1ce36307790aed1",
+    "skills/deliver/SKILL.md": "6404c86ddd694642069a020b2aad85c8bc1e264ae161d335fc5ddac515232711",
     "skills/development-retro/SKILL.md": "2e22448e4f78ca0deae6af30ffb1c5e9601a7f11a92b92c3c107be83443b5481",
     "skills/extract-system-spec/SKILL.md": "8a8816ad0df037b941acf4484429201a7fedc30fbe22617b55ac1accf69cd9ce",
     "skills/file-github-issue/SKILL.md": "f9d0e676ae71de72dff596ac961401e45e246d108262161ed79c2ce08dc68601",
     "skills/find-skills/SKILL.md": "ad38f603f99e6ca0dac405bd6a636b05811723851f3f4dbcde014111664b7b01",
-    "skills/forge/SKILL.md": "cb0824cca567ddb5ab9035632bafa8695d24b668b9f997e4aab92ae4bd1ec1fe",
+    "skills/forge/SKILL.md": "0a709031f76cee272c5d78295ca262c17ab77417041f179be8dff3ba9ad28479",
     "skills/github-activity-report/SKILL.md": "88ab8797c75a3c541be21cef104992cd3eb1c7153d9155b95f410696199be737",
     "skills/heist/SKILL.md": "6471ae0b9dd168762673dc402c6e0923ad181996a23443550e0fd5f2668812d1",
     "skills/index/SKILL.md": "11bf70464a32d1a4b946131c0fc652f120aacbeeeb58cc853b35a52d178e9610",
     "skills/init-project/SKILL.md": "532bd3b5734b8ec84aaa9bda0bc83db9fc2f323e420f6c83ec05d43c9918834d",
     "skills/investigate-app/SKILL.md": "65fb2b1d7ad680002f7958df3d21321e44fb58853bf69df7d4fa67b444672667",
-    "skills/ironclad/SKILL.md": "1e2c4b502fdfde29626d4b38255e2f7eb11f64e8003cdf08cc56067654c337d5",
+    "skills/ironclad/SKILL.md": "fcd9e6b0fac05752828ff7972f05ca55b9b06cfa1f67db20499b6f70446fbf29",
     "skills/kindle/SKILL.md": "a99316bfa2a466471c76cf3009d3ea07cd5bf032ad1691a3ffde0b5cd9dc41fe",
     "skills/modal/SKILL.md": "b9c311218b1cee1ee9d6d28c240193bb2c49261b80b0b1f502f64a92caa59917",
     "skills/neon/SKILL.md": "402dee11deb5bf8e4a4a06db1b3f6c4f25b3278b185167d610c1730cc661c2ae",
+    "skills/polish/SKILL.md": "26f3e9bad6e017d654faf4df1c4b93446059a4f79b2e95c26567b484eef183b3",
     "skills/product-enhance/SKILL.md": "3119fe918bb7cad933eb18422668246e95d2dfe6da7e9839b3fae3d7fb78b916",
     "skills/product-vision/SKILL.md": "41c87bfc9089c61e4f86c66af49a9927229452029ba77f877172043bec5faf50",
     "skills/promotion-intake/SKILL.md": "1832cb7fd6b9adec0b059f41ff8adf205a8ba0a129b265cb7137d6f84f0cdb01",
@@ -821,9 +841,9 @@
     "skills/qa/SKILL.md": "7a2365e3f854db561311c2f7ef5e542e37b3669339784292fd9c7fb99c2f7771",
     "skills/railway/SKILL.md": "9385eacd65f4ae91cfa838aa5a60982a7acf21ce5042a5c4eaa5c7ed246494b9",
     "skills/recall/SKILL.md": "3b44ea8eff5d1d4636b8b6ef8a1a86604145260b75ecd0fdf3130827a3542275",
-    "skills/review-work/SKILL.md": "2f27005aa3978e067d1e96188595ccd9c33fe34ce3b3fae0e83f714992a04ff0",
+    "skills/review-work/SKILL.md": "3a810e525b3193a44772e759774a56b6a7e8126c78202ae6c1f590b8072945cd",
     "skills/session/SKILL.md": "a6cb9198b18e6f04c8f3df81a47a78ff89dffad12b129f36c143ae8fe395c495",
-    "skills/ship/SKILL.md": "efb9cedd2de8b5130ad8bb0ecdfc5182d44e027578ffd52d31cb503c190a66dd",
+    "skills/ship/SKILL.md": "ae225ff6651779fd9303b35bf22479a063042f7df9de6459e5cef2d66bd61888",
     "skills/skill-scaffold/SKILL.md": "8b1e355533f37d73903a912fd20b59807d72416490e2219ad9417620e3d1e6b0",
     "skills/sync-branches/SKILL.md": "ee239925a37a71936497a6043b3c15e605037e9838baa37c319e25953f66aa04",
     "skills/using-claudna/SKILL.md": "5630efe67a502c02f90374fb3577a459a150589fb0f02e8eaa125e4de4b8aa98",

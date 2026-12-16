@@ -37,7 +37,7 @@ def test_current_projection_and_host_boundaries():
     assert support.generate(ROOT, check=True) == []
     catalog = support.build_catalog(ROOT)
     assert {name: host["skill_count"] for name, host in catalog["hosts"].items()} == {
-        "claude-code": 40, "cursor": 35, "codex": 37,
+        "claude-code": 41, "cursor": 36, "codex": 38,
     }
     assert catalog["hosts"]["cursor"]["hooks"]["handler_count"] == 0
     assert catalog["hosts"]["codex"]["hooks"]["handler_count"] == 6

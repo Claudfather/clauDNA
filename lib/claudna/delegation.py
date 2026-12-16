@@ -1,9 +1,11 @@
 """One foreground native worker, durable session payloads, and a global coordination pointer."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
+import re
 import selectors
 import shutil
 import signal
@@ -52,6 +54,7 @@ class Request:
     deadline_seconds: float = 300
     workspace_owned: bool = False
     read_only: bool = False
+    native_simplify: dict | None = None
 
 
 @dataclass
@@ -64,6 +67,7 @@ class Result:
     cleanup: str = "pending"
     permission_denials: list[dict] = field(default_factory=list)
     coordination: dict | None = None
+    native_simplify: dict | None = None
 
 
 def native_command(request: Request) -> list[str]:
@@ -75,12 +79,114 @@ def native_command(request: Request) -> list[str]:
     if request.provider == "codex":
         command = [binary, "exec", "--sandbox", "read-only" if request.read_only else "workspace-write", "--json"]
     else:
-        command = [binary, "--print", "--output-format", "json", "--permission-prompts", "none"]
+        stream = request.native_simplify is not None
+        command = [binary, "--print", "--output-format", "stream-json" if stream else "json",
+                   "--permission-prompts", "none"]
+        if stream:
+            command += ["--verbose", "--no-session-persistence"]
         if request.read_only:
             command += ["--tools", "Read,Glob,Grep"]
     if request.model:
         command += ["--model", request.model]
     return command + (["-"] if request.provider == "codex" else [])
+
+
+def _diff_args(refs: dict) -> list[str]:
+    return ["diff", "--no-ext-diff", "--no-textconv", "--no-color", f"{refs['base']}...{refs['head']}"]
+
+
+def worker_prompt(request: Request) -> str:
+    limits = ("commits, pushes, deployments, external messages, detached processes or dependency installs. "
+              "Preserve project policy and others' work. Report actual results; do not self-certify acceptance.")
+    if request.native_simplify is not None:
+        refs = request.native_simplify
+        return ("/simplify Review the committed changes in this clean checkout. Run this exact command alone first: "
+                f"git {' '.join(_diff_args(refs))}\n"
+                "Run the four native foreground reviewers (reuse, simplification, efficiency, altitude) "
+                "and wait for each. Include each lens in its task description. "
+                f"Edit only {json.dumps(request.owned_paths)}. No {limits}\n{request.task}")
+    return f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, {limits}\n{request.task}"
+
+
+class SimplifyEvidence:
+    """Check the observed Claude stream against the committed patch before returning a receipt."""
+
+    lenses = ("reuse", "simplification", "efficiency", "altitude")
+
+    def __init__(self, request: Request):
+        self.refs = request.native_simplify
+        diff = _git(request.cwd, *_diff_args(self.refs))
+        if not diff:
+            raise DelegationError("native simplification requires a nonempty diff")
+        self.digest = hashlib.sha256(diff.encode()).hexdigest()
+        self.model = None
+        self.diff_call = None
+        self.agents = {}
+        self.served = self.saw_diff = False
+        self.started = {}
+        self.finished = {}
+
+    def observe(self, event: dict) -> None:
+        if event.get("parent_tool_use_id"):
+            return
+        kind, subtype = event.get("type"), event.get("subtype")
+        if kind == "system" and subtype == "init":
+            model = event.get("model")
+            if (not isinstance(model, str) or not model.startswith("claude-sonnet-")
+                    or "simplify" not in event.get("slash_commands", []) or self.model):
+                raise ValueError("unavailable native command or unexpected model")
+            self.model = model
+        elif kind == "assistant":
+            message = event.get("message")
+            if not isinstance(message, dict) or not self.model or message.get("model") != self.model:
+                raise ValueError("unexpected model")
+            self.served = True
+            for call in message.get("content", []):
+                if not isinstance(call, dict) or call.get("type") != "tool_use":
+                    continue
+                ident, args = call.get("id"), call.get("input")
+                if not isinstance(args, dict) or not isinstance(ident, str) or not ident:
+                    raise ValueError("invalid tool call")
+                if call.get("name") == "Bash" and args.get("command") == "git " + " ".join(_diff_args(self.refs)):
+                    self.diff_call = ident
+                if call.get("name") == "Agent":
+                    if not self.saw_diff or ident in self.agents or len(self.agents) >= len(self.lenses):
+                        raise ValueError("unexpected reviewer")
+                    words = re.findall(r"[a-z]+", str(args.get("description", "")).lower())
+                    lens, = [name for name in self.lenses if name in words]
+                    self.agents[ident] = lens
+        elif kind == "user":
+            result = event.get("tool_use_result")
+            stdout = result.get("stdout") if isinstance(result, dict) else None
+            message = event.get("message")
+            if (self.diff_call and isinstance(stdout, str) and isinstance(message, dict)
+                    and not result.get("interrupted")):
+                for item in message.get("content", []):
+                    if (isinstance(item, dict) and item.get("type") == "tool_result" and not item.get("is_error")
+                            and item.get("tool_use_id") == self.diff_call):
+                        self.saw_diff = hashlib.sha256(stdout.removesuffix("\n").encode()).hexdigest() == self.digest
+                        self.diff_call = None
+                        break
+        elif kind == "system" and subtype in ("task_started", "task_notification"):
+            task, tool = event.get("task_id"), event.get("tool_use_id")
+            if not all(isinstance(k, str) and 0 < len(k) <= 128 for k in (task, tool)):
+                raise ValueError("missing reviewer identity")
+            if subtype == "task_started":
+                lens = self.agents.get(tool)
+                if not lens or task in self.started or any(
+                        lens == label or tool == call for label, call in self.started.values()):
+                    raise ValueError("unexpected reviewer start")
+                self.started[task] = (lens, tool)
+            else:
+                lens, expected = self.started.get(task, (None, None))
+                if tool != expected or event.get("status") != "completed" or lens in self.finished:
+                    raise ValueError("unexpected reviewer completion")
+                self.finished[lens] = task
+
+    def receipt(self) -> dict | None:
+        if self.served and self.saw_diff and set(self.finished) == set(self.lenses):
+            return {**self.refs, "model": self.model, "diff_sha256": self.digest, "reviewers": self.finished}
+        return None
 
 
 class NativeObservation:
@@ -91,6 +197,8 @@ class NativeObservation:
         self.completed = self.failed = self.invalid = False
         self.cancelled = False
         self.permission_denials = []
+        self.simplify = None
+        self.protocol_problem = ""
 
     def read(self, line: bytes) -> None:
         try:
@@ -99,6 +207,13 @@ class NativeObservation:
                 raise ValueError("protocol record must be an object")
             kind = record.get("type")
             sid = record.get("thread_id") if kind == "thread.started" else None
+            if self.simplify:
+                if self.completed or self.failed:
+                    raise ValueError("event after native result")
+                sid = record.get("session_id")
+                if sid is None and kind in ("system", "assistant", "user", "result"):
+                    raise ValueError("missing native simplification identity")
+                self.simplify.observe(record)
             if self.provider == "claude" and kind == "result":
                 sid = record.get("session_id")
                 self.completed = record.get("subtype") == "success" and record.get("is_error") is False
@@ -127,7 +242,9 @@ class NativeObservation:
                 self.sid = sid
             if not isinstance(self.response, str) or len(self.response.encode()) > RESPONSE_LIMIT:
                 raise ValueError("native result exceeds response limit")
-        except (ValueError, TypeError):
+        except (ValueError, TypeError) as exc:
+            if self.simplify and not self.protocol_problem:
+                self.protocol_problem = redact_text(str(exc))[:160]
             self.invalid, self.response = True, ""
 
 
@@ -142,7 +259,7 @@ def _git(cwd: str, *args: str) -> str:
             raise DelegationError("workspace must be an existing Git checkout with a committed baseline")
         detail = result.stderr.strip().partition("\n")[0] or f"exit code {result.returncode}"
         raise DelegationError(f"git {args[0]} failed: {redact_text(detail)}")
-    return result.stdout.strip()
+    return result.stdout.removesuffix("\n")
 
 
 def _check_lifecycle_file(parent: SessionHandle) -> None:
@@ -229,6 +346,16 @@ def _validate(request: Request, store: SessionStore) -> tuple[SessionHandle, str
                    for p in request.owned_paths)):
         raise DelegationError("explicit workspace-relative owned paths are required")
     base = _git(request.cwd, "rev-parse", "HEAD")
+    if request.native_simplify is not None:
+        refs = request.native_simplify
+        if (request.provider != "claude" or request.model != "sonnet" or request.read_only
+                or not isinstance(refs, dict) or set(refs) != {"base", "head"} or refs["head"] != base
+                or not isinstance(refs["base"], str) or len(refs["base"]) != len(base)
+                or not re.fullmatch("[0-9a-f]+", refs["base"])):
+            raise DelegationError("native simplification requires Sonnet and pinned base and current head")
+        paths = _git(request.cwd, "diff", "--name-only", "-z", "--no-renames", refs["base"] + "..." + base)
+        if not paths or set(paths.rstrip("\0").split("\0")) != set(request.owned_paths):
+            raise DelegationError("native simplification requires ownership of the exact nonempty diff")
     if not request.read_only and _git(request.cwd, "status", "--porcelain", "--untracked-files=all"):
         raise DelegationError("editing requires a clean owned workspace")
     return parent, base
@@ -617,10 +744,9 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
     timed_out, tail, buffer, dropping = False, b"", b"", False
     deadline = time.monotonic() + request.deadline_seconds
     try:
-        prompt = (f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, commits, pushes, "
-                  "deployments, external messages, detached processes or dependency installs. Preserve project "
-                  "policy and others' work. Report actual results; do not self-certify acceptance.\n"
-                  + request.task).encode()
+        if request.native_simplify is not None:
+            observation.simplify = SimplifyEvidence(request)
+        prompt = worker_prompt(request).encode()
         process = subprocess.Popen(command, cwd=request.cwd, env={**os.environ, CHILD_ENV: "1"},
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    start_new_session=True)
@@ -727,6 +853,14 @@ def run_job(request: Request, store: SessionStore) -> Result:
             return Result(job_id, summary=issue["reason"], cleanup="needs_attention", coordination=issue)
         state.update(exit_code=exit_code, child_sid=observed.sid, phase="finished",
                      permission_denials=len(observed.permission_denials))
+        receipt = None
+        if request.native_simplify is not None:
+            if observed.simplify and not observed.permission_denials:
+                receipt = observed.simplify.receipt()
+            if not receipt or observed.invalid:
+                observed.failed = True
+                reason = observed.protocol_problem or "missing evidence or denied action"
+                observed.response = f"Native simplification unverified ({reason}). Reconcile the existing job."
         state["outcome"] = ("cancelled" if observed.cancelled else "timeout" if timed_out else
                             "protocol_error" if observed.invalid else
                             "completed" if exit_code == 0 and observed.sid and observed.completed
@@ -735,6 +869,8 @@ def run_job(request: Request, store: SessionStore) -> Result:
         result = Result(job_id, state["outcome"], observed.sid, exit_code,
                         redact_text(observed.response or diagnostic)[:RESPONSE_LIMIT],
                         permission_denials=observed.permission_denials)
+        if result.outcome == "completed":
+            result.native_simplify = receipt
         try:
             warning = _finalize(store, path, payload_path, state)
             result.cleanup = "complete"
@@ -808,6 +944,8 @@ def main(argv: list[str] | None = None) -> int:
                 output = asdict(run_job(Request(**payload), store))
                 if output["coordination"] is None:
                     del output["coordination"]
+                if output["native_simplify"] is None:
+                    del output["native_simplify"]
             finally:
                 for sig, handler in handlers.items():
                     signal.signal(sig, handler)
