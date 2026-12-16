@@ -23,6 +23,10 @@ def package(tmp_path):
     for name in ("lib", "skills", "plugin-hooks", "agents", "assets", ".claude-plugin",
                  ".codex-plugin", ".cursor-plugin", ".agents"):
         shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    for relative in json.loads((ROOT / CATALOG).read_text())["sources"]:
+        if relative.startswith("scripts/"):
+            (root / "scripts").mkdir(exist_ok=True)
+            shutil.copy2(ROOT / relative, root / relative)
     return root
 
 
@@ -145,6 +149,12 @@ def test_malformed_metadata_never_leaks_parser_input(package, tmp_path, payload)
 
 
 @pytest.mark.parametrize("relative", ["skills/audit/SKILL.md", ".codex-plugin/plugin.json",
+                                      "skills/github-activity-report/crawl.sh", "skills/claudron/lookup.md",
+                                      "skills/_shared/orchestration-guide.md", "agents/code-reviewer.md",
+                                      "plugin-hooks/lib/state-dir.sh",
+                                      "lib/claudna/session_store/cli.py", "lib/claudna/session_store/boundaries.py",
+                                      "lib/claudna/session_store/schemas/event.schema.json",
+                                      "lib/claudna/release_notice.py", "scripts/delegate.py",
                                       "lib/claudna/package_support/host-policy.json"])
 def test_stale_source_hash_fails(package, tmp_path, relative):
     with (package / relative).open("a") as stream:
@@ -178,6 +188,29 @@ def test_new_skill_directory_requires_projection_refresh(package, tmp_path):
     proc = run(package, tmp_path, "--host", "codex", "--json")
     assert proc.returncode == 2
     assert "skill_membership" in proc.stdout
+
+
+def test_missing_qa_helper_is_a_broken_package(package, tmp_path):
+    helper = package / "scripts/crawl_page.py"
+    assert helper.is_file()
+    helper.unlink()
+    proc = run(package, tmp_path, "--host", "codex", "--skill", "qa", "--json")
+    assert proc.returncode == 2 and "bundled_missing" in proc.stdout
+
+
+def test_missing_role_and_unexpected_resource_are_not_silently_accepted(package, tmp_path):
+    role = package / "agents/code-reviewer.md"
+    role.rename(package / "skills/claudron/other.md")
+    proc = run(package, tmp_path, "--host", "codex", "--json")
+    assert proc.returncode == 2 and "source_membership" in proc.stdout
+
+
+def test_resource_inventory_counts_are_scoped_to_the_selected_skill(package, tmp_path):
+    proc = run(package, tmp_path, "--host", "cursor", "--skill", "github-activity-report", "--json")
+    row = rows(json.loads(proc.stdout))["package.resources"]
+    assert row["status"] == "pass"
+    assert "1 companion file" in row["summary"]
+    assert "role prompts" in row["summary"]
 
 
 def test_manifest_change_detected_even_if_source_hash_refreshed(package, tmp_path):

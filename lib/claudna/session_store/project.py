@@ -224,6 +224,42 @@ def abandoned_at(lifecycle: list[dict]) -> str | None:
     return closed_at if reason == "abandoned" else None
 
 
+def summary_attempts(summary: list[dict]) -> int:
+    """Count each request or unpaired failure once in the current seal's events."""
+    requested = {e["data"]["job_id"] for e in summary if e["kind"] == "summary.requested"}
+    return len(requested) + sum(e["kind"] == "summary.failed" and e["data"]["job_id"] not in requested
+                                for e in summary)
+
+
+def private_segment(bucket: list[dict]) -> bool:
+    """A skipped private range stays private after session privacy is cleared."""
+    return any(e["kind"] == "summary.skipped" and e["data"]["reason"] == "private" for e in bucket)
+
+
+# Only this explicit pre-dispatch failure allows a scripted Codex retry.
+# Keep the v1 lifecycle shape. Legacy timeouts provide no proof of non-delivery.
+CODEX_UNSENT = "Codex summary request not sent"
+
+
+def codex_attempts_exhausted(bucket: list[dict], end: int) -> bool:
+    """A repeated seal or skip cannot clear an uncertain or completed request."""
+    requested, unsent = set(), set()
+    same_range = False
+    for event in bucket:
+        kind, data = event["kind"], event["data"]
+        if kind == "segment.sealed":
+            same_range = data["end"] == end
+        elif same_range and kind == "summary.requested":
+            requested.add(data["job_id"])
+        elif same_range and kind == "summary.failed":
+            if not data["retryable"] or data["error"] != CODEX_UNSENT:
+                return True
+            unsent.add(data["job_id"])
+        elif same_range and kind == "summary.completed":
+            return True
+    return requested != unsent or len(requested) >= MAX_ATTEMPTS
+
+
 def summary_verdict(events: list[dict], now: float, *, abandoned_at: str | None = None) -> str | None:
     """Does a final segment's summary need another attempt (``"retry"``), or has it had its last (``"give up"``)?
 
@@ -250,9 +286,7 @@ def summary_verdict(events: list[dict], now: float, *, abandoned_at: str | None 
         return None
     since = events[seals[-1]:]
     summary = [e for e in since if e["kind"].startswith("summary.")]
-    requested = {e["data"]["job_id"] for e in summary if e["kind"] == "summary.requested"}
-    attempts = len(requested) + sum(e["kind"] == "summary.failed" and e["data"]["job_id"] not in requested
-                                    for e in summary)
+    attempts = summary_attempts(summary)
     last = summary[-1] if summary else since[0]  # the seal itself when nothing followed it
     if last["kind"] in ("summary.completed", "summary.skipped"):
         return None
@@ -268,6 +302,15 @@ def summary_verdict(events: list[dict], now: float, *, abandoned_at: str | None 
 
 
 SUMMARY_ENV = "CLAUDNA_SESSION_SUMMARY"
+
+
+def automatic_summary_available(facts: SessionFacts) -> bool:
+    """Only Claude sessions have a qualified automatic runner.
+
+    A session's summary preference is independent of provider availability.
+    Never use a different session's environment to authorize a provider.
+    """
+    return facts.agent_cli == "claude"
 
 
 def summary_gate(facts: SessionFacts, env) -> str | None:

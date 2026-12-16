@@ -725,6 +725,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"Pipeline: {found['status']} (retained evidence only)")
             print(f"Sessions by host: {found['sessions_by_host']}")
+            print(f"Automatic summary policy: {found['automatic_summary_policy']}")
             print(f"Final summaries: {found['final_segment_summaries']}")
             print(f"Harvest: {found['harvest']}")
             print(f"Draft reviews: {found['draft_reviews']}")

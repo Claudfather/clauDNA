@@ -20,6 +20,9 @@ from plugin_scope import declared_skills
 from skill_checks import KNOWN_HOSTS, parse_frontmatter, skill_dirs, validate_requires, validate_skill_md
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "lib"))
+from claudna.package_support.catalog import companion_count, resource_paths  # noqa: E402
+
 POLICY = "lib/claudna/package_support/host-policy.json"
 CATALOG = "lib/claudna/package_support/catalog.json"
 GUIDE = "documentation/guides/PACKAGE_SUPPORT.md"
@@ -73,6 +76,8 @@ def build_catalog(root: Path) -> dict:
         }
     if not skills:
         raise ValueError("no canonical skills found")
+    for relative in resource_paths(root, set(skills)):
+        record(relative)
 
     for check in (check_cursor_scope, check_codex_scope):
         errors, _, _ = check(root)
@@ -148,13 +153,24 @@ def render_table(catalog: dict) -> str:
         lines.append(f"| {host} | {entry['skill_count']} | {entry['agents']} | "
                      f"{hooks['handler_count']} — {entry['hook_capability']} | "
                      f"{dependencies or 'Workflow-specific only'} |")
-    lines.extend(["", "| Skill | Claude Code | Cursor | Codex | Context restriction |",
-                  "|---|:---:|:---:|:---:|---|"])
+    lines.extend(["", "| Skill | Claude Code | Cursor | Codex | Companion files | Context restriction |",
+                  "|---|:---:|:---:|:---:|---:|---|"])
     for name, entry in catalog["skills"].items():
         selected = ["Selected" if name in catalog["hosts"][host]["skills"] else "Excluded"
                     for host in ("claude-code", "cursor", "codex")]
         lines.append(f"| [{name}](../../{entry['path']}) | {' | '.join(selected)} | "
-                     f"{entry['requires_context'] or 'None declared'} |")
+                     f"{companion_count(catalog['sources'], name)} | {entry['requires_context'] or 'None declared'} |")
+    prompts = [path for path in catalog["sources"] if path.startswith("agents/") and path.endswith(".md")]
+    lines.extend(["", "Companion counts exclude each workflow’s SKILL.md. The package also includes "
+                  f"{companion_count(catalog['sources'], '_shared')} shared files and {len(prompts)} role prompts. "
+                  "The host’s agent policy determines how a role can run.", "",
+                  ", ".join(f"[{Path(path).stem}](../../{path})" for path in prompts), "",
+                  "| Hook event | Claude Code | Cursor | Codex |", "|---|---:|---:|---:|"])
+    events = sorted({event for host in catalog["hosts"].values() for event in host["hooks"]["events"]})
+    for event in events:
+        counts = [str(catalog["hosts"][host]["hooks"]["events"].get(event, 0))
+                  for host in ("claude-code", "cursor", "codex")]
+        lines.append(f"| {event} | {' | '.join(counts)} |")
     lines.extend(["", "Baseline checks have different consequences; they are not a universal execution gate. "
                   "Per-tool reasons and skill-specific prerequisites are in the "
                   "[generated catalog](../../lib/claudna/package_support/catalog.json).", ""])

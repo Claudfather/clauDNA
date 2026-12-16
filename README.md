@@ -2,7 +2,7 @@
 
 clauDNA gives software teams a common way to plan, review, ship, and resume work with their coding agents. It packages curated skills, role definitions, and host-specific hooks for **Claude Code**, **Codex**, and **Cursor**.
 
-**Before installing or configuring clauDNA**, read [CONFIGURATION.md](CONFIGURATION.md) for opt-outs and optional features such as vault harvesting. By default, active hooks on Claude Code and Codex save redacted prompt text locally and send redacted conversation text to Claude for summaries that can incur charges. Cursor has no hooks.
+**Before installing or configuring clauDNA**, read [CONFIGURATION.md](CONFIGURATION.md) for opt-outs and optional features such as vault harvesting. By default, active hooks on Claude Code and Codex save redacted prompt text locally. Claude Code also sends redacted conversation text to Claude for summaries that can incur charges. Automatic Codex summaries are disabled. Cursor has no hooks.
 
 The [generated support table](documentation/guides/PACKAGE_SUPPORT.md) lists each host's workflows, prerequisites, install paths, and verification limits. Use the [local package doctor](documentation/guides/PACKAGE_SUPPORT.md#local-package-doctor) to check the loaded package.
 
@@ -223,7 +223,7 @@ Claude Code manages its plugin cache and update lifecycle. Use the [host lifecyc
 
 - User settings stay under the operator's control. The Claude-only legacy cleanup workflow can update or remove the old `statusLine` entry after an explicit operator choice.
 - Resume can import the exact authorized legacy personal handoff into the current native session and preserves the original. The project compatibility copy refreshes an existing eligible file and leaves session-owned workflow evidence in the session store.
-- Skill observations stay local. Default-on summaries use the Claude provider on Claude Code and Codex. See the [capture and summary controls](SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in).
+- Skill observations stay local. Claude Code summaries use Claude by default. Codex summaries are disabled. See the [capture and summary controls](SETUP_GUIDE.md#37-session-store-capture-and-summaries-on-by-default-harvest-opt-in).
 
 ## Project Template
 

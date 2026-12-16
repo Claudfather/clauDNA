@@ -1,5 +1,7 @@
 """Check and preserve the maintainer interpreter across private HOME/TMP work."""
 
+from __future__ import annotations
+
 import argparse
 from dataclasses import dataclass
 import json

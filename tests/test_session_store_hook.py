@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -599,6 +600,18 @@ class TestStateRootParity:
 
 
 class TestWiring:
+    def test_claude_commands_preserve_package_roots_with_spaces(self):
+        root = "/test/Plugin Cache/clauDNA"
+        hooks = json.loads(HOOKS_JSON.read_text())["hooks"]
+        for entries in hooks.values():
+            for entry in entries:
+                for handler in entry["hooks"]:
+                    command = handler["command"]
+                    executable, *args = shlex.split(command)
+                    expected = executable.replace("${CLAUDE_PLUGIN_ROOT}", root)
+                    assert expected.startswith(root + "/plugin-hooks/")
+                    assert shlex.split(command.replace("${CLAUDE_PLUGIN_ROOT}", root)) == [expected, *args]
+
     def test_the_store_is_wired_for_its_three_events_and_session_end_has_a_timeout(self):
         hooks = json.loads(HOOKS_JSON.read_text())["hooks"]
 

@@ -376,17 +376,23 @@ def test_missing_tracked_runtime_or_catalog_closure_fails(repo, tmp_path, relati
     assert not (tmp_path / "output/qualification.json").exists()
 
 
+def commit_resource_change(repo):
+    """Refresh the source inventory so the tests reach the behavior under test."""
+    subprocess.run([sys.executable, "-B", "scripts/generate_package_support.py"], cwd=repo, check=True)
+    return commit(repo)
+
+
 @pytest.mark.parametrize("relative", ["skills/claudron/lookup.md", "skills/_shared/audit-lens-contract.md"])
 def test_missing_ancillary_skill_resource_fails_even_with_ambient_ci_scoping(
     repo, tmp_path, monkeypatch, relative, maintainer_toolchain,
 ):
-    # Neither ancillary file is a catalog hash source. The staged source
-    # validators must still catch the surviving SKILL.md reference, even when
+    # Refresh hashes to isolate the staged validators. They must still catch
+    # the surviving SKILL.md reference with a current catalog, even when
     # the caller is a CI process that could otherwise demote untouched errors.
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("PR_LABELS", "")
     (repo / relative).unlink()
-    ref = commit(repo)
+    ref = commit_resource_change(repo)
     output = tmp_path / "output"
     receipt = build(repo, ref, output, standalone=True)
     assert relative not in receipt["files"]
@@ -401,7 +407,7 @@ def test_missing_ancillary_skill_resource_fails_even_with_ambient_ci_scoping(
                                   'echo failed > "$CLAUDNA_STATE_DIR/hooks/errors.log"\nexit 0\n'])
 def test_fail_open_hook_is_not_passing_evidence(repo, tmp_path, body, maintainer_toolchain):
     (repo / "plugin-hooks/session-store.sh").write_text(body)
-    ref = commit(repo)
+    ref = commit_resource_change(repo)
     with pytest.raises((PackageError, OSError)):
         build(repo, ref, tmp_path / "output", qualify=True, standalone=True)
     assert not (tmp_path / "output/qualification.json").exists()
@@ -410,7 +416,7 @@ def test_fail_open_hook_is_not_passing_evidence(repo, tmp_path, body, maintainer
 def test_ignored_optout_is_detected(repo, tmp_path, maintainer_toolchain):
     hook = repo / "plugin-hooks/session-store.sh"
     hook.write_text(hook.read_text().replace('[ "${CLAUDNA_SESSION_STORE:-1}" = "0" ] && exit 0', ""))
-    ref = commit(repo)
+    ref = commit_resource_change(repo)
     with pytest.raises(PackageError, match="opt-out"):
         build(repo, ref, tmp_path / "output", qualify=True, standalone=True)
 
@@ -418,7 +424,7 @@ def test_ignored_optout_is_detected(repo, tmp_path, maintainer_toolchain):
 def test_unexpected_provider_attempt_is_rejected_locally(repo, tmp_path, maintainer_toolchain):
     hook = repo / "plugin-hooks/session-store.sh"
     hook.write_text(hook.read_text().replace("#!/bin/bash", "#!/bin/bash\nclaude >/dev/null 2>&1 || true", 1))
-    ref = commit(repo)
+    ref = commit_resource_change(repo)
     with pytest.raises(PackageError, match="provider command"):
         build(repo, ref, tmp_path / "output", qualify=True, standalone=True)
     assert not (tmp_path / "output/qualification.json").exists()
@@ -469,7 +475,7 @@ def test_package_requires_owner_and_retains_native_export_receipt(repo, tmp_path
 def test_qualification_detects_actual_host_sentinel_mutation(repo, tmp_path, maintainer_toolchain):
     hook = repo / "plugin-hooks/session-store.sh"
     hook.write_text(hook.read_text().replace("#!/bin/bash", "#!/bin/bash\nprintf changed > \"$HOME/.claude/settings.json\"", 1))
-    ref = commit(repo)
+    ref = commit_resource_change(repo)
     with pytest.raises(PackageError, match="protected host/project"):
         build(repo, ref, tmp_path / "output", qualify=True, standalone=True)
     assert not (tmp_path / "output/qualification.json").exists()
@@ -482,7 +488,7 @@ def test_qualification_detects_writable_only_package_mutation(repo, tmp_path, ma
     hook = repo / "plugin-hooks/session-store.sh"
     injection = '#!/bin/bash\nif [ -w "$(dirname "$0")" ]; then touch "$(dirname "$0")/unexpected-cache"; fi'
     hook.write_text(hook.read_text().replace("#!/bin/bash", injection, 1))
-    ref = commit(repo)
+    ref = commit_resource_change(repo)
     with pytest.raises(PackageError, match="writable package changed"):
         build(repo, ref, tmp_path / "output", qualify=True, standalone=True)
     assert not (tmp_path / "output/qualification.json").exists()
@@ -544,3 +550,78 @@ def test_denied_fixture_cleanup_retains_exact_work_and_no_passing_receipt(
     assert denied[0].is_relative_to(tmp_path / "owned state/operations")
     assert not (tmp_path / "output/qualification.json").exists()
     assert not list((tmp_path / "owned state/operations").glob("*/artifacts/qualification-*.json"))
+
+
+def test_status_fixture_requires_independent_parent_and_exact_readback(repo, tmp_path):
+    from discovery_fixture import _check_status_tree, status_fixture, verify_status_fixture
+    from qualify_package import read_observation
+
+    output = tmp_path / "parent"
+    parent = build(repo, "HEAD", output, standalone=True)
+    pin = digest((output / "receipt.json").read_bytes())
+    surface = "grok-build-cli-personal"
+    files, expected = status_fixture(output, pin, surface=surface)
+    assert status_fixture(output, pin, surface=surface) == (files, expected)
+    assert list(expected["files"]) == sorted(files)
+    assert expected["parent"]["commit"] == parent["commit"]
+    assert expected["parent"]["archive_sha256"] == parent["archive"]["sha256"]
+    with pytest.raises(PackageError):
+        status_fixture(output, "0" * 64, surface=surface)
+    home = tmp_path / "home"
+    base = home / ".grok/skills"
+    for name, data in files.items():
+        path = base / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        path.chmod(0o444)
+    directories = [base, base / "_shared", base / "claudna-status"]
+    for path in directories:
+        path.chmod(0o555)
+    selected = snapshot_digest(expected)
+
+    def check(expectation=selected):
+        return verify_status_fixture(output, pin, home, expectation, surface=surface)
+
+    try:
+        assert check() == {"disk": "match", "native": "unknown"}
+        with pytest.raises(PackageError, match="unexpected fixture selection"):
+            check(snapshot_digest({**expected, "surface": "different"}))
+        subset = {**expected, "files": dict(expected["files"])}
+        subset["files"].pop("claudna-status/status.md")
+        with pytest.raises(PackageError, match="unexpected fixture selection"):
+            check(snapshot_digest(subset))
+        target = base / "claudna-status/status.md"
+        for mutation in ("missing", "changed", "extra", "mode", "symlink", "hardlink", "directory"):
+            target.parent.chmod(0o755)
+            extra = target.with_name("extra")
+            target.unlink(missing_ok=True)
+            if mutation == "symlink":
+                target.symlink_to(output / "package/skills/claudron/status.md")
+            elif mutation == "hardlink":
+                os.link(output / "package/skills/claudron/status.md", target)
+            elif mutation != "missing":
+                target.write_bytes(b"other" if mutation == "changed" else files["claudna-status/status.md"])
+                target.chmod(0o555 if mutation == "mode" else 0o444)
+            if mutation == "extra":
+                extra.write_bytes(b"")
+                extra.chmod(0o444)
+            if mutation == "directory":
+                extra.mkdir(mode=0o555)
+                extra.chmod(0o555)
+            target.parent.chmod(0o555)
+            with pytest.raises(PackageError):
+                _check_status_tree(home, expected["root"], expected["files"])
+            target.parent.chmod(0o755)
+            if extra.is_dir():
+                extra.rmdir()
+            else:
+                extra.unlink(missing_ok=True)
+        # The same child cannot serve as full-package v1 observation evidence.
+        native = workflow_observation(parent, "native")
+        native["loaded_package"]["files_sha256"] = snapshot_digest(expected["files"])
+        kind, path, sha = observation_file(tmp_path, "child", native)
+        with pytest.raises(PackageError, match="actual loaded package"):
+            read_observation(path, sha, native["candidate"], kind)
+    finally:
+        for path in directories:
+            path.chmod(0o755)

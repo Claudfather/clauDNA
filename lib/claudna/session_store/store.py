@@ -36,9 +36,11 @@ from .project import (
     load_lifecycle,
     load_activity,
     next_segment_index,
+    private_segment,
     read_projection,
     rebuild,
     refresh,
+    segment_states,
     segment_transcript_paths,
     session_facts,
     transcript_path_of,
@@ -205,6 +207,35 @@ class SessionHandle:
                     seg = current
             return self._append_locked(kind, data, seg=seg, current=current)
 
+    def record_summary(self, index: int, kind: str, data: dict, *, artifact: dict | None = None,
+                       screened: dict | None = None) -> bool:
+        """Recheck privacy at the write boundary, including after a slow model call.
+
+        The worker owns the segment lock. SessionEnd and privacy changes use
+        the session lock, so keep it through artifact and event publication.
+        """
+        with self._locked():
+            lifecycle = load_lifecycle(self.paths).events
+            if private_segment(by_segment(lifecycle)[index]):
+                return False
+            facts = session_facts(lifecycle)
+            if facts.private or (kind == "summary.skipped" and data["reason"] == "private"):
+                self._append_locked("summary.skipped", {"reason": "private"}, seg=index)
+                return False
+            # A worker can finish between SessionEnd's re-seal and a disabled
+            # skip. Keep a valid result for that exact range, under this lock.
+            if (kind == "summary.skipped" and facts.agent_cli == "codex"
+                    and self.boundary(index, lifecycle).summary["status"] == "done"
+                    and any(s.index == index and s.summary == "done"
+                            for s in segment_states(self.paths, lifecycle))):
+                return False
+            if artifact is not None:
+                atomic_write_json(self.paths.segment(index).summary, artifact)
+            if screened:
+                self._append_locked("summary.screened", screened, seg=index)
+            self._append_locked(kind, data, seg=index)
+            return True
+
     def record_skill_start(self, data: dict) -> str:
         """Best-effort Codex procedure entry; never create a session or wait for its lock.
 
@@ -316,6 +347,23 @@ class SessionHandle:
         if capture_prompts is not None:
             data["capture_prompts"] = capture_prompts
         return self.append("session.opened", data)
+
+    def bind_grok_coordinator(self, cwd: str) -> None:
+        """Record first use of a verified Agents Window conversation, without a transcript or segment."""
+        with self._locked():
+            if self.capture_state() == "artifact-only" and not self.paths.lifecycle.is_symlink():
+                self._append_locked("session.opened", {
+                    "source": "delegate", "parent_sid": None, "chain_id": self.sid,
+                    "actor": {"kind": "interactive", "entrypoint": "grok-build-agents",
+                              "fleet": None, "bot_id": None, "bot_name": None, "model": None},
+                    "origin": {"cwd": cwd, "repo": None, "branch": None, "head": None},
+                    "agent_cli": "grok-build", "transcript_path": None,
+                    "capture_prompts": False, "summary_enabled": False,
+                }, seg=None)
+                return
+            log = load_lifecycle(self.paths)
+            if not captured_lifecycle(log) or session_facts(log.events).agent_cli != "grok-build":
+                raise StoreError("cannot bind Grok Build to conflicting or damaged parent history")
 
     def boundary(self, index: int, lifecycle: list[dict] | None = None):
         """Segment ``index``'s open/seal boundary, folded from the lifecycle log."""

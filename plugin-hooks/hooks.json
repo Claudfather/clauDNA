@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/pretooluse-permissions.sh",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/pretooluse-permissions.sh",
             "onFailure": "block"
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/session-store.sh UserPromptSubmit",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/session-store.sh UserPromptSubmit",
             "async": true
           }
         ]
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/auto-format.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/auto-format.sh"
           }
         ]
       },
@@ -38,12 +38,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/session-store.sh PostToolUse",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/session-store.sh PostToolUse",
             "async": true
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/telemetry-emit.sh",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/telemetry-emit.sh",
             "async": true
           }
         ]
@@ -54,7 +54,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/precompact-reflect.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/precompact-reflect.sh"
           }
         ]
       },
@@ -62,7 +62,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/session-store.sh PreCompact"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/session-store.sh PreCompact"
           }
         ]
       }
@@ -72,7 +72,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/notify.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/notify.sh"
           }
         ]
       }
@@ -83,7 +83,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/session-start.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/session-start.sh"
           }
         ]
       },
@@ -91,7 +91,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/session-store.sh SessionStart"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/session-store.sh SessionStart"
           }
         ]
       }
@@ -101,7 +101,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/session-store.sh SessionEnd",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/session-store.sh SessionEnd",
             "timeout": 5
           }
         ]
@@ -112,7 +112,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/session-store.sh PostToolUseFailure",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/session-store.sh PostToolUseFailure",
             "async": true
           }
         ]
@@ -122,7 +122,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/plugin-hooks/telemetry-emit.sh",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/plugin-hooks/telemetry-emit.sh",
             "async": true
           }
         ]
