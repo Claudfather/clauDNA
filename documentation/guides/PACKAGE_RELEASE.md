@@ -91,6 +91,79 @@ The source archive retains Git's `0644`/`0755` modes; its staged tree uses
 `0444`/`0555` so checks cannot casually modify the candidate. Checksums establish
 consistency, not publisher authenticity.
 
+## Export portable skills for review
+
+Add `--portable` to the source build to generate a separate
+[Agent Plugins 1.0.0](https://agent-plugins.org/specification) directory.
+The builder uses the pinned development toolchain above to check the five
+source entries and their invocation policies. Ordinary source exports still
+use only the standard library.
+
+For a standalone maintainer build outside a host session, run the following
+from the trusted candidate checkout. Within a host workflow, supply the
+native owner arguments in place of `--standalone`.
+
+```sh
+python3 -B scripts/package_release.py --ref HEAD --output /absolute/new-output --standalone --portable
+```
+
+The complete source archive and its receipt keep their original format.
+The additional `portable/` directory holds a read-only `package/` tree,
+`package.tar.gz`, `package.sha256` and a child `receipt.json`. Its receipt
+records the source commit, archive and receipt digests, inputs and output
+file hashes. Keep both receipt digests with the build record.
+
+- For a plugin loader, the portable root is `portable/package/`. Its
+  `plugin.json` selects the standard layout. Never put that file at the
+  source root, where discovery could expose unrelated skills.
+- For an [Agent Skills](https://agentskills.io/specification) loader,
+  use the same self-contained directories under `portable/package/skills/`.
+  Each name matches its directory. Choose only one route per client.
+- `claudna-status` checks whether an authorized Bash shell resolves
+  `claudron`. It never runs the binary. A missing tool permission leaves
+  availability unknown. Vault health and configuration require the full
+  workflow with its redaction and storage support.
+- `claudna-verify-completion` keeps the verification procedure and the
+  decision about visual evidence. Required checks still need the host's
+  actual tools and permissions. The package supplies no media uploader.
+
+Three interactive entries use **chat only**. Supply a plain request or
+explicit `--output session`. The source workflows keep their existing defaults.
+
+| Portable skill | What to supply | Result in chat |
+|---|---|---|
+| `claudna-weigh-development-paths` | A development decision and relevant code | Seven-dimension comparison, tradeoffs and recommendation |
+| `claudna-forge` | A new workstream and constraints | Phased draft with evidence, open decisions, risks, tests and a structural check |
+| `claudna-adversarial-review` | The complete plan in chat and its supporting evidence | One review covering the pre-mortem, seven lenses, alternatives and verdict |
+
+These entries need authorized read-only project access or equivalent supplied
+evidence. Provide relevant issue and PR context in chat. They decline other
+options, private artifact discovery, writes, publication and delegation.
+The single review cannot satisfy an independent or multi-reviewer gate.
+These are workflow instructions. Tool enforcement remains the host's job.
+
+When changing a planning source, review its interactive gates, other modes
+and inherited requirements against the rendered text before updating its
+SHA-256 in `PLANNING_SOURCES` in `scripts/portable_skills.py`. This extra check
+catches changes outside the selected excerpts even after catalog regeneration.
+Run the portable package tests and inspect a fresh export.
+
+To check a received copy, use the same trusted tooling and the independently
+retained **source** receipt digest from the maintainer record. This checks
+the parent, regenerates the selection and compares the child files, archive,
+checksum and receipt without running the delivered code.
+
+```sh
+python3 -B scripts/qualify_package.py --package /absolute/new-output \
+  --inspect-portable --expected-receipt-sha256 "$retained_package_receipt_sha256"
+```
+
+This opt-in export contains no hooks, agent registrations, session capture
+or provider settings. Inspection and the ordinary `--qualify` fixtures
+provide no evidence of client installation, invocation or permission
+enforcement. The [generated support table](PACKAGE_SUPPORT.md) continues
+to describe the three existing distributions.
+
 ## Inspect supplied workflow observations
 
 Retain the SHA-256 of the trusted export's exact `receipt.json` bytes at build

@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from package_release import PackageError, build, digest, package_version, safe_path  # noqa: E402
 from qualify_package import (filesystem_snapshot, fixture_environment, qualify,  # noqa: E402
-                             read_tree, snapshot_digest, verify_package)
+                             read_tree, snapshot_digest, verify_package, verify_portable)
 
 
 @pytest.fixture(autouse=True)
@@ -43,6 +43,168 @@ def commit(repo):
     git(repo, "add", "--all")
     git(repo, "commit", "--quiet", "-m", "package fixture")
     return git(repo, "rev-parse", "HEAD")
+
+
+def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_path, maintainer_toolchain):
+    import yaml
+
+    ref = git(repo, "rev-parse", "HEAD")
+    original = tmp_path / "default"
+    parent = build(repo, ref, original, standalone=True)
+    assert not (original / "portable").exists()
+    (repo / "skills/verify-completion/SKILL.md").write_text("uncommitted content")
+    (repo / "plugin.json").write_text("untracked content")
+    # Match a maintainer exporting to ../dist from the checkout.
+    first = repo / ".." / "with portable"
+    alias = tmp_path / "alias"
+    alias.symlink_to(tmp_path, target_is_directory=True)
+    second = alias / "repeat"
+    for output in (first, second):
+        assert build(repo, ref, output, standalone=True, portable=True) == parent
+        assert verify_package(output) == parent
+    child = first / "portable"
+    for name in ("package.tar.gz", "package.sha256", "receipt.json"):
+        assert (child / name).read_bytes() == (second / "portable" / name).read_bytes()
+    tree = read_tree(child / "package")
+    visual = "skills/claudna-verify-completion/references/visual-evidence.md"
+    planning = {"weigh-development-paths", "forge", "adversarial-review"}
+    skills = {"status", "verify-completion"} | planning
+    assert set(tree) == {"plugin.json", visual} | {f"skills/claudna-{name}/SKILL.md" for name in skills}
+    assert all(mode == "100644" for mode, _ in tree.values())
+    assert json.loads(tree["plugin.json"][1]) == {
+        "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+        "name": "claudna-portable", "version": parent["version"],
+    }
+    for name in skills:
+        raw = tree[f"skills/claudna-{name}/SKILL.md"][1].decode()
+        header, body = raw.split("\n---\n", 1)
+        fields = yaml.safe_load(header)
+        assert set(fields) == {"name", "description"}
+        assert fields["name"] == f"claudna-{name}" and 0 < len(fields["description"]) <= 1024
+        assert len(body.encode()) <= 24000 and (len(raw.splitlines()) <= 800)
+        if name in planning:
+            assert "in chat" in fields["description"]
+            assert "Stay read-only" in body and "Only `--output session`" in body
+            assert "Never read session artifacts" in body and "Do not write" in body
+            assert "stop" in body and "no independent review" in body
+            for marker in ("--auto", "--dispatch", "--reforge", "--output github", "<scratch>", "<artifacts>",
+                           "EnterPlanMode", "ExitPlanMode", "AskUserQuestion", "subagent", "`/", "## Autonomous Mode"):
+                assert marker not in raw
+    status = tree["skills/claudna-status/SKILL.md"][1]
+    assert b"command -v claudron" in status and b"Claudron unavailable (absent)" in status
+    assert b"claudron status" not in status and b"claudron init" not in status
+    verification = tree["skills/claudna-verify-completion/SKILL.md"][1]
+    assert b"references/visual-evidence.md" in verification and b"<HARD-GATE>" in verification
+    shared = (first / "package/skills/_shared/visual-evidence.md").read_bytes()
+    assert tree[visual][1] == shared.split(b"## 2. Own the packet before capture")[0]
+    for marker in (b"../_shared", b"/claudna:", b"uncommitted", b"untracked", b"/verify`"):
+        assert all(marker not in data for _, data in tree.values())
+    receipt = json.loads((child / "receipt.json").read_bytes())
+    pin = digest((first / "receipt.json").read_bytes())
+    assert verify_portable(first, pin) == receipt
+    assert verify_portable(second, pin) == receipt
+    assert receipt["native_acceptance"] == "unknown"
+    assert {f"skills/{name}/SKILL.md" for name in planning} <= receipt["inputs"].keys()
+    assert all(parent["files"][path] == value for path, value in receipt["inputs"].items())
+    with pytest.raises(PackageError, match="digest mismatch"):
+        verify_portable(first, "0" * 64)
+    with pytest.raises(PackageError, match="missing or linked"):
+        verify_portable(original, pin)
+    assert receipt["parent"] == {"commit": ref, "archive_sha256": parent["archive"]["sha256"],
+                                 "receipt_sha256": digest((first / "receipt.json").read_bytes())}
+    assert receipt["archive"]["sha256"] == digest((child / "package.tar.gz").read_bytes())
+    assert receipt["files"] == {name: {"mode": mode, "sha256": digest(data)}
+                                for name, (mode, data) in tree.items()}
+    with tarfile.open(child / "package.tar.gz") as archive:
+        assert archive.getnames() == sorted(tree)
+        for member in archive:
+            assert member.isfile() and member.mode == 0o644
+            assert archive.extractfile(member).read() == tree[member.name][1]
+
+
+def test_portable_planning_keeps_source_procedures_and_interactive_gates(repo, tmp_path, maintainer_toolchain):
+    output = tmp_path / "source"
+    build(repo, "HEAD", output, portable=True, standalone=True)
+
+    def procedure(name, start, stop):
+        source = (output / f"package/skills/{name}/SKILL.md").read_text()
+        body = (output / f"portable/package/skills/claudna-{name}/SKILL.md").read_text()
+        assert source[source.index(start):source.index(stop)].strip() in body
+        return body
+
+    matrix = procedure("weigh-development-paths", "## The Rule", "## Output Targets")
+    assert matrix.index("all 7 dimensions") < matrix.index("Build the Comparison Matrix") < matrix.index("Step 5")
+    plan = procedure("forge", "**Per-phase doc**", "All §4.1 sections are mandatory")
+    assert "confirm with the user before continuing" in plan
+    assert "All §4.1 sections are mandatory" in plan
+    assert 'For the forge-specific sections, write "None identified"' in plan
+    assert "Supply concrete implementation steps" in plan and "Ask for missing inputs before proceeding" in plan
+    assert "verify it exists and the cross-reference is bidirectional" in plan
+    assert "Report missing backlinks" in plan
+    assert "## Decision Forks" in plan and "### Decision Fork Discipline" in plan
+    assert "5. **Validation testable**" in plan and "Then publish" not in plan
+    review = procedure("adversarial-review", "## Phase 3: The Seven Lenses", "## Phase 5: Multi-Reviewer")
+    assert review.index("Write 5 specific, concrete reasons why it failed.") < review.index("## Phase 3:")
+    assert review.count("### Lens ") == 7 and "file:line" in review and "Early-Agreement Check" in review
+    assert "### Counter-Plan" in review and "**Mode:** single" in review and "Multi-Reviewer" not in review
+
+
+@pytest.mark.parametrize("target", ["receipt.json", "package.sha256", "package.tar.gz", "hardlink", "directory",
+                                    "package/plugin.json", "package/skills/claudna-status/SKILL.md",
+                                    "package/skills/claudna-verify-completion/references/visual-evidence.md"])
+def test_portable_inspection_rejects_changed_or_missing_child(repo, tmp_path, target, maintainer_toolchain):
+    output = tmp_path / "source"
+    build(repo, "HEAD", output, portable=True, standalone=True)
+    pin = digest((output / "receipt.json").read_bytes())
+    path = output / "portable" / target
+    if target == "hardlink":
+        os.link(output / "portable/package/plugin.json", path)
+    elif target == "directory":
+        base = output / "portable/package"
+        base.chmod(0o755)
+        (base / "hooks").mkdir()
+        (base / "hooks").chmod(0o555)
+        base.chmod(0o555)
+    elif target.endswith(".md"):
+        path.parent.chmod(0o755)
+        path.unlink()
+        path.parent.chmod(0o555)
+    else:
+        path.chmod(0o644)
+        path.write_bytes(b"{}")
+        path.chmod(0o444)
+    with pytest.raises(PackageError, match="unexpected portable|linked member|unexpected directory"):
+        verify_portable(output, pin)
+
+
+@pytest.mark.parametrize(("file", "before", "after", "message"), [
+    ("forge/SKILL.md", "user-invocable: true", "user-invocable: false", "invocation policy"),
+    ("forge/SKILL.md", "in chat only, with no files", "after writing a file", "review portable planning"),
+    ("weigh-development-paths/SKILL.md", "all 7 dimensions", "only three dimensions", "review portable planning"),
+    ("adversarial-review/SKILL.md", "a single consolidated review", "a panel review", "review portable planning"),
+    ("verify-completion/SKILL.md", "user-invocable: true",
+     "user-invocable: false\nuser-invocable: true", "duplicate frontmatter key"),
+    ("claudron/SKILL.md", "- cli: claudron>=0.2",
+     "- cli: different\n    cli: claudron>=0.2", "duplicate frontmatter key"),
+    ("claudron/status.md", "stopping. Install", "stopping. Run claudron init first. Install", "absence notice"),
+    ("claudron/status.md", "  Claudron unavailable (absent)",
+     "  Claudron unavailable (absent) — use fallback.\n  Claudron unavailable (absent)", "absence notice"),
+    ("verify-completion/SKILL.md", "user-invocable: true",
+     "user-invocable: true\ndisable-model-invocation: true", "invocation policy"),
+    ("_shared/visual-evidence.md", "## 2. Own", "## Changed", "boundary"),
+    ("claudron/status.md", "command -v claudron", "command -v something-else", "availability probe"),
+    ("claudron/SKILL.md", "| `status` |", "| `status` | extra | `other.md` |\n| `status` |", "status route"),
+])
+def test_portable_export_requires_review_on_source_drift(
+    repo, tmp_path, file, before, after, message, maintainer_toolchain,
+):
+    source = repo / "skills" / file
+    source.write_text(source.read_text().replace(before, after, 1))
+    ref = commit_resource_change(repo)
+    output = tmp_path / "export"
+    with pytest.raises(ValueError, match=message):
+        build(repo, ref, output, portable=True, standalone=True)
+    assert not (output / "portable").exists()
 
 
 def _version_files(versions):

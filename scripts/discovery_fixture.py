@@ -88,14 +88,20 @@ Stop here. Do not run commands, read a vault or invoke another workflow.
 """
 
 
+def require_status_route(router: str) -> None:
+    from package_release import require
+
+    rows = ([cell.strip() for cell in line.strip().strip("|").split("|")] for line in router.splitlines())
+    routes = [row for row in rows if row[0] == "`status`"]
+    require(len(routes) == 1 and len(routes[0]) == 3 and routes[0][-1] == "`status.md`",
+            "missing or ambiguous status route")
+
+
 def status_files(root: Path) -> dict[str, bytes]:
     """One generated instruction plus five unchanged data files. No permissions."""
     from package_release import require, safe_path
 
-    router = bundled(root, "skills/claudron/SKILL.md").read_text(encoding="utf-8")
-    routes = [line.split("|")[1:-1] for line in router.splitlines() if line.startswith("| `status` |")]
-    require(len(routes) == 1 and len(routes[0]) == 3 and routes[0][-1].strip() == "`status.md`",
-            "missing or ambiguous status route")
+    require_status_route(bundled(root, "skills/claudron/SKILL.md").read_text(encoding="utf-8"))
     files = {"claudna-status/SKILL.md": STATUS_ENTRY}
     for source, target in STATUS_SOURCES.items():
         safe_path(target)
@@ -162,11 +168,6 @@ def _check_status_tree(home: Path, directory: str, members: dict) -> dict:
 
     require(home.is_dir() and not home.is_symlink(), "invalid private home")
     base = bundled(home, directory, directory=True)
-    actual = read_tree(base)
+    actual = read_tree(base, exact=True)
     require(file_receipt(actual) == members, "fixture member mismatch")
-    for name in actual:
-        require((base / name).stat().st_nlink == 1, "linked fixture member")
-    folders = {str(path.relative_to(base)) for path in base.rglob("*") if path.is_dir()}
-    parents = {str(parent) for name in actual for parent in Path(name).parents if parent != Path(".")}
-    require(folders == parents, "unexpected fixture directory")
     return {"disk": "match", "native": "unknown"}

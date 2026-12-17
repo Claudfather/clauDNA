@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The optional portable package can compare development paths, draft a phased Forge plan and run a single adversarial plan review in chat. These read-only entries leave publication and independent review to the full workflows.
+- Maintainers can export and inspect a separate Agent Plugins 1.0.0 package with completion verification and a shell check for Claudron availability. Existing marketplace selections and hooks are unchanged.
+
 ## [0.38.0] - 2026-12-17
 ### Changed
 - `/polish` and `/deliver` now target two review rounds per slice. From that round onward, only High and Critical findings trigger further fixes by default. Use `--review-target` and `--continue-above-target` to tune the policy. `--rounds` remains a hard limit when specified.

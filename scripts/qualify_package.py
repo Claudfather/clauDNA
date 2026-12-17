@@ -46,13 +46,16 @@ def _raise_walk_error(error: OSError) -> None:
     raise error
 
 
-def read_tree(stage: Path) -> dict[str, tuple[str, bytes]]:
+def read_tree(stage: Path, *, exact: bool = False) -> dict[str, tuple[str, bytes]]:
     require(stage.is_dir() and not stage.is_symlink(), "missing staged package")
     files = {}
+    directories = set()
     for directory, folders, names in os.walk(stage, onerror=_raise_walk_error):
         current = Path(directory)
         require(current.stat().st_mode & 0o7777 == 0o555, "staged directory is not read-only")
         for name in folders:
+            if exact:
+                directories.add((current / name).relative_to(stage))
             mode = (current / name).lstat().st_mode
             require(stat.S_ISDIR(mode), "staged symlink or non-directory")
             require(stat.S_IMODE(mode) == 0o555, "staged directory is not read-only")
@@ -61,9 +64,14 @@ def read_tree(stage: Path) -> dict[str, tuple[str, bytes]]:
             relative = path.relative_to(stage).as_posix()
             safe_path(relative)
             require(path.is_file() and not path.is_symlink(), "staged non-regular file")
-            mode = path.stat().st_mode & 0o7777
+            info = path.stat()
+            require(not exact or info.st_nlink == 1, "linked member")
+            mode = info.st_mode & 0o7777
             require(mode in (0o444, 0o555), "unsafe or writable staged mode")
             files[relative] = ("100755" if mode == 0o555 else "100644", path.read_bytes())
+    if exact:
+        parents = {parent for name in files for parent in Path(name).parents if parent != Path(".")}
+        require(directories == parents, "unexpected directory")
     return dict(sorted(files.items()))
 
 
@@ -94,6 +102,30 @@ def verify_package(output: Path, *, expected_receipt_sha256: str | None = None) 
             "descriptor checksum mismatch")
     require(json.loads(descriptor) == pinned_descriptor(files, receipt["commit"]), "descriptor commit mismatch")
     return receipt
+
+
+def verify_portable(output: Path, expected_receipt_sha256: str) -> dict:
+    """Reconstruct the child from the pinned source using the caller's tooling."""
+    require(bool(expected_receipt_sha256), "missing parent pin")
+    parent = verify_package(output, expected_receipt_sha256=expected_receipt_sha256)
+    from portable_skills import portable_receipt, project
+
+    child = output / "portable"
+    require(child.is_dir() and not child.is_symlink(), "missing or linked portable output")
+    for name in ("receipt.json", ARCHIVE, "package.sha256"):
+        file = child / name
+        require(file.is_file() and not file.is_symlink(), "missing or linked portable artifact")
+    selected = project(output / "package", parent)
+    require(read_tree(child / "package", exact=True) == selected, "unexpected portable files")
+    archive = archive_bytes(selected)
+    require((child / ARCHIVE).read_bytes() == archive, "unexpected portable archive")
+    checksum = digest(archive)
+    require((child / "package.sha256").read_bytes() == f"{checksum}  {ARCHIVE}\n".encode(),
+            "unexpected portable checksum")
+    expected = portable_receipt(parent, expected_receipt_sha256, selected, {"name": ARCHIVE, "sha256": checksum})
+    require((child / "receipt.json").read_bytes() == (json.dumps(expected, indent=2, sort_keys=True) + "\n").encode(),
+            "unexpected portable receipt")
+    return expected
 
 
 def read_observation(path: Path, expected: str, candidate: dict, kind: str) -> dict:
@@ -553,11 +585,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", choices=("claude", "codex", "cursor"))
     parser.add_argument("--standalone", action="store_true")
     parser.add_argument("--inspect-workflow", action="store_true", help="Read supplied workflow evidence as JSON")
+    parser.add_argument("--inspect-portable", action="store_true", help="Check the portable export against its source")
     parser.add_argument("--expected-receipt-sha256", help="Independently retained release receipt SHA-256")
     parser.add_argument("--observation", action="append", nargs=3, default=[],
                         metavar=("KIND", "PATH", "SHA256"),
                         help="Select a workflow observation and its expected digest")
     args = parser.parse_args(argv)
+    if args.inspect_portable:
+        if (args.inspect_workflow or args.observation or args.session is not None
+                or args.host is not None or args.standalone or not args.expected_receipt_sha256):
+            parser.error("--inspect-portable takes only --package and --expected-receipt-sha256")
+        try:
+            release_toolchain.ensure_toolchain()
+            result = verify_portable(args.package.absolute(), args.expected_receipt_sha256)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            parser.exit(1, f"portable inspection: {exc}\n")
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0
     if args.inspect_workflow:
         if args.session is not None or args.host is not None or args.standalone:
             parser.error("--inspect-workflow does not allocate an owner; omit --session, --host and --standalone")
@@ -569,7 +613,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report, indent=2, sort_keys=True))
         return 1 if report["package"]["status"] == "failed" else 0
     if args.expected_receipt_sha256 is not None or args.observation:
-        parser.error("--expected-receipt-sha256 and --observation require --inspect-workflow")
+        parser.error("receipt selection requires inspection; --observation requires --inspect-workflow")
     try:
         result = qualify(args.package, session=args.session, host=args.host, standalone=args.standalone)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
