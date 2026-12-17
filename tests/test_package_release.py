@@ -142,12 +142,22 @@ def test_portable_reviewer_gate_precedes_dispatch_and_keeps_verification(repo, t
     skill = output / "portable/package/skills/claudna-verify-completion/SKILL.md"
     body = skill.read_text()
     preflight, dispatch = body.split("### Dispatch and collect")
+    preflight = " ".join(preflight.split())
+    dispatch = " ".join(dispatch.split())
     assert "only on explicit request" in preflight
     assert "fresh context" in preflight and "same host and provider" in preflight
     assert "enforced by the host" in preflight and "no shell" in preflight
     assert "spec compliance" in preflight and "same revision" in preflight
+    assert "run spec-reviewer first and stop on any open gap" in preflight
+    assert "a passing checklist for the exact base, head, scope and requirements" in preflight
+    assert "a narrower review cannot qualify" in preflight
+    assert "immutable snapshot" in preflight and "truncated" in preflight
     assert "do not dispatch" in preflight and "inline" in preflight
     assert "complete role body" in dispatch and "completed wait" in dispatch
+    assert "Match the completed wait to the returned child ID" in dispatch
+    assert "Recheck the base, head, scope and requirements" in dispatch
+    assert "Stop without retrying" in dispatch
+    assert "spawn and wait receipts" in dispatch and "hidden test answers" in dispatch
     assert "changed revision" in dispatch and "unverified" in dispatch
     assert "<HARD-GATE>" in dispatch and "Run it fresh" in dispatch
 
