@@ -91,3 +91,50 @@ def test_polish_routes_required_procedures_independently():
     assert "gpt-6.2-sol" in skill("review-work") and "read_only" in skill("review-work")
     assert "Grok Build" in text("delegate/native-clis.md").split("## Simplification capability")[1]
     assert "--host grok-build" in text("_shared/orchestration-guide.md")
+
+
+def test_review_modes_use_one_impact_scale_and_keep_questions_separate():
+    rubric = text("review-work/severity-categories.md")
+    levels = re.findall(r"^\| \*\*(\w+)\*\* \|", rubric, re.M)
+    assert levels == ["Critical", "High", "Medium", "Low"]
+    for mode in ("changes", "pr", "multi-pr"):
+        assert "severity-categories.md" in text(f"review-work/{mode}.md")
+    assert "/".join(levels) in text("review-work/multi-pr.md")
+    assert "REQUEST_CHANGES" in rubric and "APPROVE" in rubric
+    assert "Questions" in rubric and "file:line" in rubric
+
+
+def test_deliver_forwards_review_settings_and_polish_owns_the_defaults():
+    for route in ("deliver", "polish"):
+        hint = skill(route).split("---", 2)[1]
+        for flag in ("--review-target", "--continue-above-target", "--rounds"):
+            assert flag in hint
+    deliver = skill("deliver")
+    assert "../polish/SKILL.md#review-settings" in deliver
+    assert "prior rounds" in deliver and "--review-target 2" not in deliver
+    polish = skill("polish")
+    assert "--review-target 2 --continue-above-target high" in polish
+    assert "--rounds N" in polish and "hard limit" in polish
+
+
+def test_polish_default_actions_cover_every_rating_in_the_reviewer_rubric():
+    # Read the decision table the coordinator actually receives.
+    table = skill("polish").split("| Severity | Before target | At or beyond target |", 1)[1]
+    assert re.findall(r"^\| (\w+) \| (\w+) \| (\w+) \|$", table.split("\n\n", 1)[0], re.M) == [
+        ("Critical", "Fix", "Fix"),
+        ("High", "Fix", "Fix"),
+        ("Medium", "Fix", "Defer"),
+        ("Low", "Fix", "Defer"),
+    ]
+
+
+def test_polish_ratings_are_checked_before_round_policy_and_cannot_override_verdicts():
+    private = skill("review-work").split("### Private reviewers for Polish", 1)[1]
+    assert "round number" in private and "prior ratings" in private and "target" in private
+    loop = skill("polish").split("## Review loop", 1)[1]
+    assert "disagreement" in loop and "REQUEST_CHANGES" in loop and "joint" in loop
+    contract = text("_shared/contracts/polish-result.md")
+    assert "reviewer rating" in contract and "coordinator rating" in contract
+    assert "Medium/High" in contract and "unchanged evidence" in contract
+    assert "follow-ups" in contract and "REQUEST_CHANGES" in contract
+    assert "closure evidence" in contract and "joint approval" in contract

@@ -2,7 +2,7 @@
 name: deliver
 user-invocable: true
 description: "Use when delivering or resuming a whole goal, spec or epic across slices, even from one document. For one assigned slice use /claudna:build. Replaces /build-all."
-argument-hint: "<goal | plan | --resume selected-run> [--auto] [--merge | --admin]"
+argument-hint: "<goal | plan | --resume selected-run> [--review-target N] [--continue-above-target high|critical] [--rounds N] [--auto] [--merge | --admin]"
 ---
 
 # Deliver
@@ -14,6 +14,8 @@ argument-hint: "<goal | plan | --resume selected-run> [--auto] [--merge | --admi
 ## Procedure
 
 Confirm the objective, repositories, exclusions, acceptance checks, decision owners and authority for each action. Preserve previous instructions. `--auto` skips prompts and reports unresolved decisions. `--merge` authorizes ordinary landing within scope. `--admin` requires explicit scoped admin authority and retains Ship's gates. Neither implies deployment. Check [Polish’s required routes](../polish/SKILL.md#procedure) before promising unattended completion. In the local Grok Build Agents Window check both worker routes independently. Keep other chains moving and hand off only an unavailable operation with its evidence.
+
+Before dispatch, apply [Polish's review settings](../polish/SKILL.md#review-settings) and defaults to code review only. Restore saved settings on resume.
 
 ### Select the work
 
@@ -37,7 +39,7 @@ For example, A adds a contract. B and C consume it. D changes unrelated document
 ### Run until no authorized work remains
 
 1. Reconcile existing work and recheck source, eligibility, capacity and readiness **after each result**. Record intent before each dispatch and external action. Dispatch /claudna:build once per ready slice with its ID, validated inputs, requirements, exclusions, dependencies, owner, branch, base, checks and authority. For private workers follow the authorized transfer in workflow continuity. Use actual workers up to capacity. Budget foreground provider calls separately. Without dispatch follow the inline sequential fallback in `../_shared/orchestration-guide.md` §14. Preserve independent review gates.
-2. As each verified PR returns, compare its scope to the assignment. Pass [slice evidence](../_shared/contracts/polish-result.md) to /claudna:polish. Group interacting PRs. Let Polish manage cleanup, independent reviews and folds. Keep unrelated work moving while a group waits.
+2. Check each verified PR against its assignment. Group interacting PRs. Pass [slice evidence](../_shared/contracts/polish-result.md) to /claudna:polish with the original slice's target, continuation threshold, explicit limit if any and prior rounds. Polish owns cleanup, reviews and folds. Reaching the target never ends the build. Keep unrelated work moving.
 3. For each approved, safe next landing with authority call /claudna:ship merge on the pinned PR. Pass only the authorized mode. With no authority leave it open. Reconcile queues and uncertain results before moving that chain. Return material changes to Polish. Never batch an unsafe sequence behind one approval.
 4. After each confirmed landing recheck the invariant registry, capture results, invalidate affected evidence and immediately reconsider ready work. Pause only impacted chains on failure. Count the full population before claiming coverage and record the command. Check how each change reaches users and whether the relevant deployment actually consumed it.
 
@@ -47,4 +49,4 @@ Interleave worker waits with bounded readback of existing pending requests throu
 
 Verify every requirement against the integrated result. For authorized in-scope failures assign a corrective slice. Escalate repetition or changed scope. Only after integrated success, put any authorized project archive, terminal status and link updates in one separate reviewed PR. Track it through the same gates and confirm landing via Ship even on resume. Authorized plan status edits stay terminal in place for canonical artifacts. Keep frozen inputs immutable.
 
-Return the requirement map, observed landings, verification, independent work still open, unknown effects, decision owners and next eligible actions. Separate integration, deployment, installation and observed behavior. In `--auto` use the orchestration guide §10.C structured result.
+Return the requirement map, observed landings, verification, deferred review follow-ups by slice, independent work still open, unknown effects, decision owners and next eligible actions. Separate integration, deployment, installation and observed behavior. In `--auto` use the orchestration guide §10.C structured result.

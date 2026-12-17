@@ -22,7 +22,7 @@ Resolve the actual current native owner and exact absolute `<scratch>` and `<art
 
 ## Step 3: Dispatch One Review Subagent per PR (Parallel)
 
-For Polish on a different provider use [private reviewers for Polish](SKILL.md#private-reviewers-for-polish). The coordinator handles the file and validation steps below for each read-only delegate. All review gates still apply.
+For every Polish assignment use [private reviewers for Polish](SKILL.md#private-reviewers-for-polish), including its instructions on what to omit from reviewer prompts. The coordinator handles the file and validation steps below for each read-only delegate. All review gates still apply.
 
 Soft cap: more than 5 PRs → confirm with the user or batch into waves of 5 — an unbounded fan-out multiplies review cost and scratch-dir churn without improving synthesis.
 
@@ -37,12 +37,12 @@ Launch one `general-purpose` subagent per PR, all in parallel in a single messag
 
 Work from the returned summaries only — do NOT read the findings files into orchestrator context. Present canonical report paths from `<artifacts>` (not scratch paths) along with:
 
-1. **Per-PR verdict table** — PR, title, verdict, Blocker/Suggestion/Nit/Question counts, worst finding, exact canonical report path.
+1. **Per-PR verdict table** — PR, title, verdict, Critical/High/Medium/Low counts, worst finding, exact canonical report path. Keep questions and missing checks separate.
 2. **Cross-PR findings** — the patterns single-PR reviews cannot see:
    - **Shared root causes** — the same underlying bug or gap surfacing in more than one PR (one fix, not N).
    - **Conflicting changes** — PRs touching the same files or behavior in incompatible ways; name the collision.
    - **Merge-order recommendation** — which PR lands first and why (dependencies between PRs, conflict minimization, blocker status). Ordering advice only — merging is out of scope.
-3. Order all findings by severity per `severity-categories.md` — Blockers first across the whole set, every Blocker and Suggestion with a concrete fix.
+3. Apply [the same rubric](severity-categories.md) to cross-PR findings. Rank from Critical to Low and preserve each independent verdict. Pass private report locators to Polish for its separate evidence check.
 
 All private follow-ups inherit the same pins, no-prompt and no-post rules, model and independence requirements. For Polish use a fresh `gpt-6.2-sol` worker and verify its completion. A focused check cannot replace the joint verdict.
 

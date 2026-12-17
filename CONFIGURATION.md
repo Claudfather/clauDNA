@@ -123,12 +123,12 @@ These switches apply to one invocation. Leave them out to keep the linked skill'
 | [claudron](skills/claudron/SKILL.md) | `--project` `--fleet` `--limit` `--vault` `--auto` | Check scope, result limit and vault for the selected verb. [Lookup](skills/claudron/lookup.md) also offers `--include-archived` and `--include-expired`. |
 | [development-retro](skills/development-retro/SKILL.md) | `--output` | Choose report destination. |
 | [extract-system-spec](skills/extract-system-spec/SKILL.md) | `--budget` `--depth` `--out` | Set a preflight token estimate threshold, select depth and choose an export path. Full-system runs always require confirmation. |
-| [deliver](skills/deliver/SKILL.md) | `--resume` `--auto` `--merge` `--admin` | Resume selected work, choose interaction and specify ordinary or explicitly authorized admin landing. |
+| [deliver](skills/deliver/SKILL.md) | `--resume` `--auto` `--merge` `--admin` `--review-target` `--continue-above-target` `--rounds` | Resume selected work, pass review settings to Polish per slice and specify ordinary or explicitly authorized admin landing. |
 | [forge](skills/forge/SKILL.md) | `--output` `--auto` `--reforge` | Choose plan destination, interaction or revision of an existing plan. |
 | [index](skills/index/SKILL.md) | `--validate-only` `--recursive` `--fix` `--stale` | Check without rebuilding, traverse subdirectories, fill missing fields or flag age. |
 | [investigate-app](skills/investigate-app/SKILL.md) | `--output` | Keep findings private, present them in chat or export a sanitized report. |
 | [ironclad](skills/ironclad/SKILL.md) | `--loops` `--lens` `--auto` | Bound plan review cycles or select one lens. Implementation PRs get one pass. |
-| [polish](skills/polish/SKILL.md) | `--auto` `--rounds` | Choose interaction or cap review rounds across fixes and resumes. |
+| [polish](skills/polish/SKILL.md) | `--auto` `--review-target` `--continue-above-target` `--rounds` | Choose interaction and [review settings](skills/polish/SKILL.md#review-settings). At the target (default 2), defer Low and Medium. Continue for High and Critical by default. Only an explicit limit caps rounds across fixes and resumes. |
 | [product-enhance](skills/product-enhance/SKILL.md), [product-vision](skills/product-vision/SKILL.md), [weigh-development-paths](skills/weigh-development-paths/SKILL.md) | `--auto` `--output` | Choose interaction and report destination. |
 | [promotion-intake](skills/promotion-intake/SKILL.md) | `--dry-run` `--auto` | Preview or run unattended from a source checkout. |
 | [publish](skills/publish/SKILL.md) | `--to` `--dir` `--update` `--repo` `--dry-run` | Select destination and create or update target, or preview without publishing. |

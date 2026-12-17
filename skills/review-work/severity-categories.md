@@ -1,16 +1,18 @@
-# Severity Categories
+# Rate findings by demonstrated impact
 
-For each finding, categorize it:
+For local changes, PRs and combined changes, describe the consequence first. Choose the highest level the evidence supports.
 
-| Severity | Meaning |
-|----------|---------|
-| **Blocker** | Must fix before merge. Bugs, security issues, data loss risks. |
-| **Suggestion** | Should fix. Design concerns, missing tests, unclear code. |
-| **Nit** | Take it or leave it. Minor improvements, style preferences. |
-| **Question** | Asking for clarification, not asserting a problem. |
+| Severity | Demonstrated impact |
+| --- | --- |
+| **Critical** | Irreversible data loss, security compromise or catastrophic outage |
+| **High** | Violated acceptance criterion, confirmed security defect or material failure of a supported workflow |
+| **Medium** | Limited, recoverable defect or concrete maintenance risk with required behavior intact |
+| **Low** | Clarity, consistency or presentation issue with no functional impact |
 
-## Rules
+Give each finding a stable ID, `file:line`, affected requirement, evidence, rating rationale and concrete fix. For High or Critical, show an in-scope trigger, expected and actual behavior, and a failing check or specific source trace. For Medium, explain what limits the impact.
 
-- Every blocker and suggestion must include a **concrete fix** -- not just "this is wrong" but "here's what it should be."
-- Nits are optional -- skip them if the PR is otherwise solid and you don't want to create noise.
-- Questions are genuine -- ask when you don't understand a decision, not as passive-aggressive criticism.
+Questions, speculative hardening and pending checks stay separate. Zero findings is valid. Ignore author identity, effort spent and pressure to finish. The same evidence and requirements warrant the same rating across rounds.
+
+## Verdict
+
+For PRs and joint reviews, request changes (`REQUEST_CHANGES`) for any confirmed High or Critical finding. Otherwise approve (`APPROVE`) only after all gates pass. Report missing required evidence or unresolved decisions as Comment Only or a private hold. Polish selects advisory fixes separately.

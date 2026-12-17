@@ -28,7 +28,7 @@ Do NOT approve or express satisfaction with changes until verification commands 
    - Do NOT say "looks good" based on reading code alone when verification commands are available
 5. Provide a summary with:
    - What looks good (with evidence from Step 4)
-   - Any concerns or suggestions
+   - Findings ranked by impact using [the shared rubric](severity-categories.md), with questions and verification gaps separate
    - Recommended next steps (test, commit, or make changes)
 
 ---
