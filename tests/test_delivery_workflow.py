@@ -91,3 +91,55 @@ def test_polish_routes_required_procedures_independently():
     assert "gpt-6.2-sol" in skill("review-work") and "read_only" in skill("review-work")
     assert "Grok Build" in text("delegate/native-clis.md").split("## Simplification capability")[1]
     assert "--host grok-build" in text("_shared/orchestration-guide.md")
+
+
+def review_levels():
+    return re.findall(r"^\| \*\*(\w+)\*\* \|", text("review-work/severity-categories.md"), re.M)
+
+
+def test_review_modes_use_one_impact_scale_and_keep_questions_separate():
+    rubric = text("review-work/severity-categories.md")
+    levels = review_levels()
+    assert levels == ["Critical", "High", "Medium", "Low"]
+    for mode in ("changes", "pr", "multi-pr"):
+        instructions = text(f"review-work/{mode}.md")
+        assert "severity-categories.md" in instructions
+        assert not re.search(r"\b(Blockers?|Nits?)\b", instructions)
+    assert "/".join(levels) in text("review-work/multi-pr.md")
+    assert "REQUEST_CHANGES" in rubric and "APPROVE" in rubric
+    assert "Questions" in rubric and "file:line" in rubric
+
+
+def test_review_target_is_distinct_from_an_explicit_limit_on_both_routes():
+    for route in ("deliver", "polish"):
+        _, hint, body = skill(route).split("---", 2)
+        for flag in ("--review-target", "--continue-above-target", "--rounds"):
+            assert flag in hint and flag in body
+        assert "--review-target 2" in body and "--continue-above-target high" in body
+    polish = skill("polish")
+    assert "positive integer" in polish and "hard limit" in polish
+    assert "Budget exhausted and changes still required" not in polish
+    assert "resume" in text("_shared/contracts/polish-result.md")
+
+
+def test_polish_default_actions_cover_every_rating_in_the_reviewer_rubric():
+    # Read the decision table the coordinator actually receives.
+    levels = review_levels()
+    table = skill("polish").split("| Severity | Before target | At or beyond target |", 1)[1].split("\n\n", 1)[0]
+    rows = re.findall(r"^\| (\w+) \| (\w+) \| (\w+) \|$", table, re.M)
+    assert [level for level, _, _ in rows] == levels
+    assert {level for level, before, _ in rows if before == "Fix"} == set(levels)
+    assert {level for level, _, after in rows if after == "Fix"} == {"High", "Critical"}
+    assert {level for level, _, after in rows if after == "Defer"} == {"Low", "Medium"}
+
+
+def test_polish_ratings_are_checked_before_round_policy_and_cannot_override_verdicts():
+    private = skill("review-work").split("### Private reviewers for Polish", 1)[1]
+    assert "round number" in private and "prior ratings" in private and "target" in private
+    loop = skill("polish").split("## Review loop", 1)[1]
+    assert "disagreement" in loop and "High" in loop and "joint" in loop
+    contract = text("_shared/contracts/polish-result.md")
+    assert "reviewer rating" in contract and "coordinator rating" in contract
+    assert "Medium/High" in contract and "unchanged evidence" in contract
+    assert "follow-ups" in contract and "REQUEST_CHANGES" in contract
+    assert "closure evidence" in contract and "joint approval" in contract

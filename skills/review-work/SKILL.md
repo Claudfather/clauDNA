@@ -33,7 +33,7 @@ Arguments to dispatch (first token = mode, the rest belong to the mode): $ARGUME
 | `pr` | One open pull request, reviewed before merging | `pr.md` |
 | `multi-pr` | Two or more PRs reviewed in parallel — per-PR verdicts plus cross-PR findings and merge order | `multi-pr.md` |
 
-For the selected mode, read ONLY its depth file in this skill directory and follow it exactly — never load another mode's depth.
+Read the [severity rubric](severity-categories.md) for every mode. Read only the selected mode's depth file and follow it exactly.
 
 **No mode token → infer only when the signal is unambiguous, rules checked in order — first match wins:**
 
@@ -48,6 +48,8 @@ For the selected mode, read ONLY its depth file in this skill directory and foll
 For `pr` and `multi-pr`, `--private` takes an explicit selection with repo, PR number, base and head commit IDs, plan revision and checks. Never browse, prompt, post or drop an unresolved member. Compare each live base and head to the selection before and after reviewing. A changed or unverifiable input requires a new selection. Return the private report path, digest, verdict, stable finding IDs, verified inputs and actual reviewer completion. A caller can pass the selected report to its assigned fixer through [workflow continuity](../_shared/workflow-continuity.md).
 
 ### Private reviewers for Polish
+
+Give every individual and joint reviewer the [severity rubric](severity-categories.md) with the pinned evidence. Omit the round number, target, remaining budget, prior ratings and desired verdict from the assignment. Supply prior failure cases without labels for regression checks. Request evidence and a rating for each finding before the independent verdict. Return the original report unchanged. Polish checks the ratings and applies its round policy separately.
 
 On Codex dispatch fresh native workers. On Claude Code or the local Grok Build Agents Window use /claudna:delegate with `provider: codex`, `model: gpt-6.2-sol`, `read_only: true`. Pin one PR per new invocation and give a joint reviewer its own invocation. Serialize delegated calls in the shared slot. Never delegate a second coordinator or ask a worker to spawn reviewers.
 

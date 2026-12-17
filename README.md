@@ -62,6 +62,8 @@ For bots, CI runners, and Docker images, drop a `settings.json` with `enabledPlu
 
 For a whole plan, use `/deliver` even if the spec is one file. Add `--merge` for ordinary landings or explicitly authorize `--admin` within scope. With an older run, supply the original plan and its RUN_LOG.md to `/deliver --resume`. Keep the originals while reconciling work already done. Native cleanup needs Claude Code on Sonnet and independent review needs Sol 6.2. The local Grok Build Agents Window source pilot can request both procedures via Delegate. Hand off a missing operation with its evidence. Missing capabilities or a target that cannot enforce the reviewed candidate leave the relevant PR open.
 
+`/deliver` and `/polish` target two review rounds per slice. Starting with round two, Low and Medium findings become follow-ups. High and Critical findings still require fixes and fresh approval. Use `--review-target 5` for a longer review or `--rounds N` for an explicit hard limit. See [review settings](skills/polish/SKILL.md#review-settings) and the [four-round example](skills/polish/SKILL.md#example-with-the-default-target-of-two).
+
 ## What ships with the plugin
 
 | Directory | Count | Contents |

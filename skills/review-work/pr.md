@@ -34,7 +34,7 @@ Do NOT post approval or positive comments until every checklist item in Step 4 h
 
 ### Step 5: Present Review
 
-Present findings organized by severity (Blockers, Suggestions, Nits, Questions) with file:line references and concrete fixes. Include a one-sentence assessment and verdict (Approve / Request Changes / Comment Only). Follow the rules in `severity-categories.md`.
+Present findings from Critical to Low with evidence and concrete fixes. Include a one-sentence assessment and apply the verdict rules in [the severity rubric](severity-categories.md). List questions and verification gaps separately.
 
 ### Step 6: Post Review
 
@@ -49,7 +49,7 @@ Ask user: **"Want me to post this review to the PR?"** Options: post as-is, edit
 - **Understand before criticizing.** Step 3 exists for a reason.
 - **Concrete suggestions always.** "Replace X with Y because Z" -- not "this could be better."
 - **Respect the plan.** If the PR follows a plan doc, review against it. Don't re-litigate approved decisions unless new evidence appears.
-- **Security findings are always blockers.** No exceptions.
+- **Confirmed security defects always require changes.** Apply the same evidence standard to each finding.
 - **Don't rubber-stamp.** Actually check -- even good engineers miss things.
 
 Before finalizing any review, consult `red-flags-and-rationalizations.md` and verify you haven't fallen into any of those traps.
