@@ -19,13 +19,13 @@ Accept a Build handoff or explicit PRs. Use the [result contract](../_shared/con
 
 ### Review settings
 
-Default to `--review-target 2 --continue-above-target high` per original slice. The target controls which fixes trigger another round. Approve earlier when ready. There is no automatic hard limit.
+Default to `--review-target 2 --continue-above-target high` per slice. Finish earlier when ready. Validate settings before dispatch. Both counts must be positive integers.
 
-- `--review-target N` sets the first completed round where Low and Medium become follow-ups.
-- `--continue-above-target high` continues for High and Critical. With `critical`, continue only for Critical and hold any remaining High for the owner. The threshold never waives a required finding.
-- `--rounds N` is an explicit hard limit. Honor tighter user limits. If the limit is below the target, defer advisory findings on the last permitted round. Require a positive integer for each count and reject invalid settings before dispatch.
+- `--review-target N` sets the first round that defers Low and Medium.
+- `--continue-above-target` sets the minimum severity for further fixes from that round onward. With `high`, fix High and Critical. With `critical`, fix Critical and hold remaining High findings for the owner.
+- Only `--rounds N` or a user instruction sets a hard limit. Honor the tighter limit. On the last permitted round defer advisory findings and hold any required changes before starting an unreviewable fix.
 
-On resume restore the settings and prior rounds. Count a review cycle once per affected slice, including its joint review. A fix or coordinator change never resets the count. Check the hard limit before dispatch and before any fix that would require another review.
+Count each cycle once per original slice, including joint review. Restore settings and prior rounds on resume. Check the remaining allowance before dispatch. Fixes and coordinator changes never reset the count.
 
 ### Reviewer routes
 
@@ -49,8 +49,9 @@ Use [private dispatch](../review-work/SKILL.md#private-reviewers-for-polish) for
 
 1. Read back the remote PR and compare the head to the tested commit. On mismatch hold for reconciliation. Pin the base, merge base, diff, spec and any combined inputs. Start **fresh independent** `gpt-6.2-sol` reviewers through /claudna:review-work with explicit `pr --private` for one or `multi-pr --private` for several in the same repo. Group by repository. Give each reviewer its requirements, exclusions and verification evidence. Require actual completed waits. If dispatch or the requested model is unavailable, report the gap. Inline fallback (§14 of `../_shared/orchestration-guide.md`) cannot replace independence.
 2. For interacting changes also assign a fresh Sol reviewer all relevant pinned diffs, integration checks and each proposed intermediate landing, including across repositories. Require a joint verdict. Renew affected individual and joint reviews after any material change. Summaries cannot establish compatibility.
-3. Recheck inputs. Only complete rounds on unchanged inputs count as approval evidence. Trace each individual and joint finding against the source. Apply the [impact rubric](../review-work/severity-categories.md) yourself before applying the target. Compare both ratings by stable ID, checking for understated and inflated impact. Record evidence for any disagreement, rejection or change of rating. If the required status or next action remains disputed, hold that chain for resolution. Never rewrite a reviewer's verdict. Sweep confirmed classes across related branches and return new scope decisions to their owners.
-4. Apply the table to confirmed, in-scope findings using the round just completed. Before target, fix even advisory findings on an approved review. At or beyond target, defer Low and Medium even when higher ratings trigger a fix. Record each deferral in the handoff and draft sanitized PR follow-ups within the caller's disclosure authority. Keep reports private.
+3. Recheck the inputs. Only complete rounds on unchanged inputs count toward approval. Trace each individual and joint finding against the source and apply [Review Work's rubric](../review-work/severity-categories.md) before considering the round. Record both ratings and evidence for any disagreement, rejection or change. Hold the affected chain if a dispute changes the next action. Preserve the original verdict.
+4. Match findings by defect and requirement. Reuse the original ID even if the reviewer renamed it. Escalate if a required defect reopens or a round of required fixes resolves none of them. Check related branches for the same defect and return scope decisions to their owners.
+5. Select fixes by the round just completed, subject to the [review settings](#review-settings). Apply this default table to each confirmed in-scope finding, even with a mix of severities or an early approval.
 
 | Severity | Before target | At or beyond target |
 | --- | --- | --- |
@@ -59,9 +60,7 @@ Use [private dispatch](../review-work/SKILL.md#private-reviewers-for-polish) for
 | Medium | Fix | Defer |
 | Low | Fix | Defer |
 
-Apply the selected continuation threshold and hard limit to this default table. When a limit prevents a required fix and review, leave the slice open with the next step. Escalate a reopened required defect or a fix that closes none of a nonempty prior required set. Keep unrelated slices moving.
-
-Group selected fixes by PR. Give the builder the validated full report and assign only the selected IDs. Request /claudna:build --fold on that same PR with the round, expected head and report locator. Require verification and push readback. Return to **review step 1** for every changed revision. Never credit an unreviewed fix.
+Carry deferred IDs into the handoff and draft sanitized PR follow-ups within disclosure authority. For selected fixes, give each builder the full validated report and call /claudna:build --fold on the same PR with only the selected IDs, round, expected head and report locator. Require verification and push readback. Repeat **step 1** for every changed revision.
 
 <HARD-GATE>
 Return an approved handoff only when no selected fixes remain, with explicit independent approval on the final tested inputs, every applicable joint approval, verified closure of previously required findings and no outstanding required changes or missing evidence. A final `REQUEST_CHANGES` always holds. Never turn an exhausted limit into approval.

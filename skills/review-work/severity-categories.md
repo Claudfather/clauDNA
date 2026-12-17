@@ -1,18 +1,18 @@
 # Rate findings by demonstrated impact
 
-Use the same scale for local changes, individual PRs and combined changes. Describe the failure and affected users or data before assigning a rating. Choose the highest level supported by the evidence.
+For local changes, PRs and combined changes, describe the consequence first. Choose the highest level the evidence supports.
 
-| Severity | Impact in scope | Example |
-| --- | --- | --- |
-| **Critical** | Irreversible data loss, security compromise or catastrophic outage | Saving one record destroys unrelated records with no recovery path. |
-| **High** | Broken mandatory requirement, confirmed security defect or material failure of a supported workflow | A supported import silently omits valid rows. |
-| **Medium** | Limited, recoverable defect or concrete maintenance risk with the required behavior intact | A failed optional preview needs a manual refresh. The import still succeeds. |
-| **Low** | Local clarity, consistency or presentation issue with no functional impact | The preview uses inconsistent capitalization. |
+| Severity | Demonstrated impact |
+| --- | --- |
+| **Critical** | Irreversible data loss, security compromise or catastrophic outage |
+| **High** | Violated acceptance criterion, confirmed security defect or material failure of a supported workflow |
+| **Medium** | Limited, recoverable defect or concrete maintenance risk with required behavior intact |
+| **Low** | Clarity, consistency or presentation issue with no functional impact |
 
-Give each finding a stable ID, `file:line`, affected behavior or requirement, evidence, consequence, rating rationale and concrete fix. For High or Critical, show a reachable in-scope trigger, expected and actual behavior, and a failing check or a specific source trace. Explain what makes the impact material. For Medium, explain what limits the impact. A confirmed security defect or violated acceptance criterion is at least High.
+Give each finding a stable ID, `file:line`, affected requirement, evidence, rating rationale and concrete fix. For High or Critical, show an in-scope trigger, expected and actual behavior, and a failing check or specific source trace. For Medium, explain what limits the impact.
 
-Questions, speculative hardening and outstanding checks go in separate notes. A hypothetical worst case cannot justify High. Missing required evidence still prevents approval. Ignore author identity, effort spent, review history and pressure to finish. The same facts warrant the same rating across rounds.
+Questions, speculative hardening and pending checks stay separate. Zero findings is valid. Ignore author identity, effort spent and pressure to finish. The same evidence and requirements warrant the same rating across rounds.
 
 ## Verdict
 
-For PRs and joint reviews, return Request Changes (`REQUEST_CHANGES`) for confirmed High or Critical findings. With only Medium, Low or no findings, return Approve (`APPROVE`) only after all review gates pass. If evidence is incomplete or a decision is unresolved, withhold approval and report the gap (Comment Only or private hold). Preserve any known required findings. Polish decides which advisory fixes to pursue.
+For PRs and joint reviews, request changes (`REQUEST_CHANGES`) for any confirmed High or Critical finding. Otherwise approve (`APPROVE`) only after all gates pass. Report missing required evidence or unresolved decisions as Comment Only or a private hold. Polish selects advisory fixes separately.
