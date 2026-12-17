@@ -136,6 +136,74 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
             assert archive.extractfile(member).read() == tree[member.name][1]
 
 
+@pytest.mark.parametrize(("target", "prefix", "other"), [
+    ("grok-build", ".grok/", "antigravity-cli"),
+    ("antigravity-cli", ".agents/plugins/claudna-portable/", "grok-build"),
+])
+def test_portable_host_only_changes_layout(repo, tmp_path, target, prefix, other, maintainer_toolchain):
+    default, output = tmp_path / "default", tmp_path / target
+    parent = build(repo, "HEAD", default, standalone=True, portable=True)
+    original = read_tree(default / "portable/package", exact=True)
+    expected = {prefix + path: item for path, item in original.items()
+                if path.startswith("skills/") or target == "antigravity-cli"}
+    assert len(expected) == (8 if target == "grok-build" else 9)
+    assert build(repo, "HEAD", output, standalone=True, portable=True, portable_host=target) == parent
+    assert (output / "receipt.json").read_bytes() == (default / "receipt.json").read_bytes()
+    pin = digest((default / "receipt.json").read_bytes())
+    generic = verify_portable(default, pin)
+    assert "portable_host" not in generic
+    receipt = verify_portable(output, pin, portable_host=target)
+    assert receipt["portable_host"] == target and receipt["native_acceptance"] == "unknown"
+    assert receipt["parent"] == generic["parent"] and receipt["inputs"] == generic["inputs"]
+    assert read_tree(output / "portable/package", exact=True) == expected
+    with tarfile.open(output / "portable/package.tar.gz") as archive:
+        assert archive.getnames() == sorted(expected)
+        for member in archive:
+            assert member.isfile() and member.mode == 0o644
+            assert archive.extractfile(member).read() == expected[member.name][1]
+    for path, wrong in ((output, None), (output, other), (default, target)):
+        with pytest.raises(PackageError, match="unexpected portable files"):
+            verify_portable(path, pin, portable_host=wrong)
+    repeat = tmp_path / "repeat"
+    subprocess.run([sys.executable, "-B", "scripts/package_release.py", "--ref", "HEAD", "--output", str(repeat),
+                    "--standalone", "--portable", "--portable-host", target], cwd=repo, check=True)
+    checked = subprocess.check_output([sys.executable, "-B", "scripts/qualify_package.py", "--package", str(repeat),
+                                       "--inspect-portable", "--expected-receipt-sha256", pin,
+                                       "--portable-host", target], cwd=repo)
+    assert json.loads(checked) == receipt
+    for name in ("receipt.json", "package.tar.gz", "package.sha256"):
+        assert (repeat / "portable" / name).read_bytes() == (output / "portable" / name).read_bytes()
+    receipt["portable_host"] = other
+    (output / "portable/receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+    with pytest.raises(PackageError, match="unexpected portable receipt"):
+        verify_portable(output, pin, portable_host=target)
+
+
+def test_portable_host_rejects_invalid_selection_before_export(repo, tmp_path):
+    output = tmp_path / "invalid"
+    for enabled, target in ((False, "grok-build"), (True, "../elsewhere"), (True, "")):
+        with pytest.raises(PackageError, match="portable"):
+            build(repo, "HEAD", output, standalone=True, portable=enabled, portable_host=target)
+        assert not output.exists()
+        assert not Path(os.environ["CLAUDNA_STATE_DIR"]).exists()
+
+
+def test_portable_host_cli_requires_explicit_build_and_inspection(tmp_path, capsys):
+    import package_release
+    import qualify_package
+
+    output = str(tmp_path / "never")
+    for main, args in (
+        (package_release.main, ["--ref", "HEAD", "--output", output, "--standalone"]),
+        (qualify_package.main, ["--package", output, "--inspect-workflow", "--expected-receipt-sha256", "0" * 64]),
+        (qualify_package.main, ["--package", output, "--standalone"]),
+    ):
+        with pytest.raises(SystemExit) as exc:
+            main([*args, "--portable-host", "antigravity-cli"])
+        assert exc.value.code == 2 and "--portable-host requires" in capsys.readouterr().err
+        assert not Path(output).exists()
+
+
 def test_portable_reviewer_gate_precedes_dispatch_and_keeps_verification(repo, tmp_path, maintainer_toolchain):
     output = tmp_path / "source"
     build(repo, "HEAD", output, portable=True, standalone=True)

@@ -187,6 +187,42 @@ provide no evidence of client installation, invocation or permission
 enforcement. The [generated support table](PACKAGE_SUPPORT.md) continues
 to describe the three existing distributions.
 
+### Stage a project layout for review
+
+The optional `--portable-host` selects a project-relative layout for the
+same five skills and three references. Leave it off for the generic plugin
+above. The separate `--host` option still identifies the maintainer session.
+
+| Target | Root inside `portable/package.tar.gz` | Discovery contract |
+|---|---|---|
+| `grok-build` | `.grok/skills/` | [Grok Build Terminal UI](https://docs.grok.com/build/features/skills-plugins-marketplaces) reads individual skill directories. This layout omits `plugin.json`. |
+| `antigravity-cli` | `.agents/plugins/claudna-portable/` | [Antigravity CLI workspace discovery](https://antigravity.google/docs/customization-discovery/?tab=cli) loads the plugin directory with its manifest. [Agent Plugins 1.0.0 requires CLI 1.5.9 or later](https://antigravity.google/docs/build-plugins/). |
+
+Choose one target and a fresh output directory. Use the same target at
+inspection time and supply the independently retained source receipt digest.
+
+```sh
+target=grok-build  # or antigravity-cli
+out="../new-$target"
+python3 -B scripts/package_release.py --ref HEAD --output "$out" --standalone \
+  --portable --portable-host "$target"
+python3 -B scripts/qualify_package.py --package "$out" --inspect-portable \
+  --portable-host "$target" --expected-receipt-sha256 "$retained_package_receipt_sha256"
+```
+
+The child receipt records `portable_host`. Inspection reconstructs the
+requested layout from the pinned source and rejects a mismatched or omitted
+target. For file review, unpack only `portable/package.tar.gz` into a new
+empty directory outside any active project. Preserve its hidden directory.
+Avoid combining discovery routes or extracting over an existing installation.
+
+Neither layout establishes native acceptance or grants reviewer permissions.
+The [Grok Terminal UI documentation](https://docs.grok.com/build/features/subagents)
+and [source guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/16-subagents.md)
+disagree on shell access for Explore. [Antigravity subagents](https://antigravity.google/docs/subagents/)
+can inherit permissions. Apply the same effective permission checks above
+before dispatch on either host.
+
 ## Inspect supplied workflow observations
 
 Retain the SHA-256 of the trusted export's exact `receipt.json` bytes at build

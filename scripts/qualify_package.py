@@ -25,7 +25,7 @@ sys.dont_write_bytecode = True
 
 import release_toolchain  # noqa: E402
 from claudna.session_store.fsio import atomic_write_json  # noqa: E402
-from package_release import (ARCHIVE, PackageError, archive_bytes, digest,  # noqa: E402
+from package_release import (ARCHIVE, PORTABLE_ROOTS, PackageError, archive_bytes, digest,  # noqa: E402
                              file_receipt, package_version, pinned_descriptor,
                              require, safe_path, write_json)
 
@@ -104,7 +104,7 @@ def verify_package(output: Path, *, expected_receipt_sha256: str | None = None) 
     return receipt
 
 
-def verify_portable(output: Path, expected_receipt_sha256: str) -> dict:
+def verify_portable(output: Path, expected_receipt_sha256: str, *, portable_host: str | None = None) -> dict:
     """Reconstruct the child from the pinned source using the caller's tooling."""
     require(bool(expected_receipt_sha256), "missing parent pin")
     parent = verify_package(output, expected_receipt_sha256=expected_receipt_sha256)
@@ -115,14 +115,15 @@ def verify_portable(output: Path, expected_receipt_sha256: str) -> dict:
     for name in ("receipt.json", ARCHIVE, "package.sha256"):
         file = child / name
         require(file.is_file() and not file.is_symlink(), "missing or linked portable artifact")
-    selected = project(output / "package", parent)
+    selected = project(output / "package", parent, portable_host=portable_host)
     require(read_tree(child / "package", exact=True) == selected, "unexpected portable files")
     archive = archive_bytes(selected)
     require((child / ARCHIVE).read_bytes() == archive, "unexpected portable archive")
     checksum = digest(archive)
     require((child / "package.sha256").read_bytes() == f"{checksum}  {ARCHIVE}\n".encode(),
             "unexpected portable checksum")
-    expected = portable_receipt(parent, expected_receipt_sha256, selected, {"name": ARCHIVE, "sha256": checksum})
+    expected = portable_receipt(parent, expected_receipt_sha256, selected, {"name": ARCHIVE, "sha256": checksum},
+                                portable_host=portable_host)
     require((child / "receipt.json").read_bytes() == (json.dumps(expected, indent=2, sort_keys=True) + "\n").encode(),
             "unexpected portable receipt")
     return expected
@@ -586,18 +587,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--standalone", action="store_true")
     parser.add_argument("--inspect-workflow", action="store_true", help="Read supplied workflow evidence as JSON")
     parser.add_argument("--inspect-portable", action="store_true", help="Check the portable export against its source")
+    parser.add_argument("--portable-host", choices=PORTABLE_ROOTS,
+                        help="Expected project layout for --inspect-portable")
     parser.add_argument("--expected-receipt-sha256", help="Independently retained release receipt SHA-256")
     parser.add_argument("--observation", action="append", nargs=3, default=[],
                         metavar=("KIND", "PATH", "SHA256"),
                         help="Select a workflow observation and its expected digest")
     args = parser.parse_args(argv)
+    if args.portable_host is not None and not args.inspect_portable:
+        parser.error("--portable-host requires --inspect-portable")
     if args.inspect_portable:
         if (args.inspect_workflow or args.observation or args.session is not None
                 or args.host is not None or args.standalone or not args.expected_receipt_sha256):
-            parser.error("--inspect-portable takes only --package and --expected-receipt-sha256")
+            parser.error("--inspect-portable takes --package, --expected-receipt-sha256 and optional --portable-host")
         try:
             release_toolchain.ensure_toolchain()
-            result = verify_portable(args.package.absolute(), args.expected_receipt_sha256)
+            result = verify_portable(args.package.absolute(), args.expected_receipt_sha256,
+                                     portable_host=args.portable_host)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             parser.exit(1, f"portable inspection: {exc}\n")
         print(json.dumps(result, indent=2, sort_keys=True))

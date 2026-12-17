@@ -29,6 +29,12 @@ from claudna.session_store.fsio import atomic_write_json  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 ARCHIVE = "package.tar.gz"
 MODES = {"100644": 0o644, "100755": 0o755}
+# Project-relative discovery roots. These are output layouts, never owner identities.
+PORTABLE_PLUGIN = "claudna-portable"
+PORTABLE_ROOTS = {
+    "grok-build": ".grok",
+    "antigravity-cli": f".agents/plugins/{PORTABLE_PLUGIN}",
+}
 
 
 class PackageError(ValueError):
@@ -151,9 +157,12 @@ def write_payload(output: Path, files: dict[str, tuple[str, bytes]]) -> dict:
 
 
 def build(root: Path, ref: str, output: Path, *, qualify: bool = False, portable: bool = False,
+          portable_host: str | None = None,
           owner: release_toolchain.MaintainerPaths | None = None, session: str | None = None,
           host: str | None = None, standalone: bool = False) -> dict:
     require(bool(ref), "an explicit Git ref is required")
+    if portable_host is not None:
+        require(portable and portable_host in PORTABLE_ROOTS, "invalid portable host selection")
     # Resolve once; every subsequent Git object read uses this immutable value.
     commit = git(root, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}").decode().strip()
     require(re.fullmatch(r"[0-9a-f]{40}", commit) is not None, "expected a full SHA-1 commit")
@@ -176,9 +185,10 @@ def build(root: Path, ref: str, output: Path, *, qualify: bool = False, portable
     if portable:
         from portable_skills import project, portable_receipt
         child = output / "portable"
-        selected = project(output / "package", receipt)
+        selected = project(output / "package", receipt, portable_host=portable_host)
         payload = write_payload(child, selected)
-        write_json(child / "receipt.json", portable_receipt(receipt, parent_pin, selected, payload))
+        child_receipt = portable_receipt(receipt, parent_pin, selected, payload, portable_host=portable_host)
+        write_json(child / "receipt.json", child_receipt)
         extra["portable_receipt_sha256"] = digest((child / "receipt.json").read_bytes())
     atomic_write_json(owner.artifacts / f"package-{uuid.uuid4().hex}.json",
                       {"schema": "claudna.maintainer-export/1", "kind": "package", "status": "built",
@@ -197,13 +207,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, required=True, help="New directory in an existing parent")
     parser.add_argument("--qualify", action="store_true", help="Run staged local fixture qualification")
     parser.add_argument("--portable", action="store_true", help="Also export the reviewed skills-only subset")
+    parser.add_argument("--portable-host", choices=PORTABLE_ROOTS,
+                        help="Use the project layout for Grok Build Terminal UI or Antigravity CLI")
     parser.add_argument("--session")
     parser.add_argument("--host", choices=("claude", "codex", "cursor"))
     parser.add_argument("--standalone", action="store_true")
     args = parser.parse_args(argv)
+    if args.portable_host is not None and not args.portable:
+        parser.error("--portable-host requires --portable")
     try:
         receipt = build(ROOT, args.ref, args.output.absolute(), qualify=args.qualify, portable=args.portable,
-                        session=args.session, host=args.host, standalone=args.standalone)
+                        portable_host=args.portable_host, session=args.session, host=args.host,
+                        standalone=args.standalone)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"package release: {exc}\n")
     print(f"package release: {receipt['commit']} {receipt['archive']['sha256']}")
