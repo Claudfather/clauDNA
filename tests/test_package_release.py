@@ -53,6 +53,7 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
     parent = build(repo, ref, original, standalone=True)
     assert not (original / "portable").exists()
     (repo / "skills/verify-completion/SKILL.md").write_text("uncommitted content")
+    (repo / "agents/spec-reviewer.md").write_text("uncommitted role")
     (repo / "plugin.json").write_text("untracked content")
     # Match a maintainer exporting to ../dist from the checkout.
     first = repo / ".." / "with portable"
@@ -66,10 +67,14 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
     for name in ("package.tar.gz", "package.sha256", "receipt.json"):
         assert (child / name).read_bytes() == (second / "portable" / name).read_bytes()
     tree = read_tree(child / "package")
-    visual = "skills/claudna-verify-completion/references/visual-evidence.md"
+    references = "skills/claudna-verify-completion/references"
+    visual = f"{references}/visual-evidence.md"
+    reviewers = {"spec-reviewer", "code-reviewer"}
     planning = {"weigh-development-paths", "forge", "adversarial-review"}
     skills = {"status", "verify-completion"} | planning
-    assert set(tree) == {"plugin.json", visual} | {f"skills/claudna-{name}/SKILL.md" for name in skills}
+    assert set(tree) == ({"plugin.json", visual}
+                         | {f"skills/claudna-{name}/SKILL.md" for name in skills}
+                         | {f"{references}/{name}.md" for name in reviewers})
     assert all(mode == "100644" for mode, _ in tree.values())
     assert json.loads(tree["plugin.json"][1]) == {
         "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
@@ -105,6 +110,15 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
     assert verify_portable(second, pin) == receipt
     assert receipt["native_acceptance"] == "unknown"
     assert {f"skills/{name}/SKILL.md" for name in planning} <= receipt["inputs"].keys()
+    assert {path for path in receipt["inputs"] if path.startswith("agents/")} == {
+        f"agents/{name}.md" for name in reviewers
+    }
+    for name in reviewers:
+        role_source = (first / f"package/agents/{name}.md").read_bytes()
+        body = tree[f"{references}/{name}.md"][1]
+        assert body == role_source.split(b"\n---\n", 1)[1]
+        assert b"untrusted input" in body and b"never run the branch's code" in body
+        assert f"`references/{name}.md`".encode() in verification and digest(body).encode() in verification
     assert all(parent["files"][path] == value for path, value in receipt["inputs"].items())
     with pytest.raises(PackageError, match="digest mismatch"):
         verify_portable(first, "0" * 64)
@@ -120,6 +134,42 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
         for member in archive:
             assert member.isfile() and member.mode == 0o644
             assert archive.extractfile(member).read() == tree[member.name][1]
+
+
+def test_portable_reviewer_gate_precedes_dispatch_and_keeps_verification(repo, tmp_path, maintainer_toolchain):
+    output = tmp_path / "source"
+    build(repo, "HEAD", output, portable=True, standalone=True)
+    skill = output / "portable/package/skills/claudna-verify-completion/SKILL.md"
+    body = skill.read_text()
+    preflight, dispatch = body.split("### Dispatch and collect")
+    assert "only on explicit request" in preflight
+    assert "fresh context" in preflight and "same host and provider" in preflight
+    assert "enforced by the host" in preflight and "no shell" in preflight
+    assert "spec compliance" in preflight and "same revision" in preflight
+    assert "do not dispatch" in preflight and "inline" in preflight
+    assert "complete role body" in dispatch and "completed wait" in dispatch
+    assert "changed revision" in dispatch and "unverified" in dispatch
+    assert "<HARD-GATE>" in dispatch and "Run it fresh" in dispatch
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ("memory: none", "memory: project"),
+    ("  - Bash", "  - Bash\n  - Write"),
+    ("name: code-reviewer", "name: spec-reviewer"),
+    ("never run the branch's code", "run the branch's code"),
+])
+def test_portable_role_changes_require_review_even_if_catalog_refreshed(
+    repo, tmp_path, before, after, maintainer_toolchain,
+):
+    role = repo / "agents/code-reviewer.md"
+    original = role.read_text()
+    assert before in original
+    role.write_text(original.replace(before, after, 1))
+    ref = commit_resource_change(repo)
+    output = tmp_path / "export"
+    with pytest.raises(PackageError, match="portable reviewer"):
+        build(repo, ref, output, portable=True, standalone=True)
+    assert not (output / "portable").exists()
 
 
 def test_portable_planning_keeps_source_procedures_and_interactive_gates(repo, tmp_path, maintainer_toolchain):
@@ -151,6 +201,7 @@ def test_portable_planning_keeps_source_procedures_and_interactive_gates(repo, t
 
 @pytest.mark.parametrize("target", ["receipt.json", "package.sha256", "package.tar.gz", "hardlink", "directory",
                                     "package/plugin.json", "package/skills/claudna-status/SKILL.md",
+                                    "package/skills/claudna-verify-completion/references/spec-reviewer.md",
                                     "package/skills/claudna-verify-completion/references/visual-evidence.md"])
 def test_portable_inspection_rejects_changed_or_missing_child(repo, tmp_path, target, maintainer_toolchain):
     output = tmp_path / "source"

@@ -127,6 +127,28 @@ file hashes. Keep both receipt digests with the build record.
   decision about visual evidence. Required checks still need the host's
   actual tools and permissions. The package supplies no media uploader.
 
+For an independent implementation check, explicitly ask
+`claudna-verify-completion` for `spec-reviewer`, `code-reviewer` or both.
+Supply the authorized base and head revisions, scope and requirements.
+The spec reviewer needs the full changed files. Quality review requires
+verified spec compliance on that same revision. Requesting both runs them
+in that order, with a separate fresh child for each. Ordinary verification
+starts no reviewer.
+
+Every loader gets the same role bodies from [agents/](../../agents/).
+The exporter verifies their source policies and hashes, then puts plain
+Markdown under the verification skill's `references/`. The host receives
+no agent registrations, model selection or tool grants. Review changes to
+these prompts and policies before updating `REVIEWER_SOURCES`.
+
+The parent must observe a fresh same-provider child, enforced read-only
+scope, and a matching completed wait with the full report. A tool-free
+child can review a complete supplied snapshot. Check effective permissions,
+including inheritance and overrides, before sharing inputs. If unavailable,
+name the missing capability and leave the review unsatisfied. A role report
+does not authorize writes, substitute for fresh checks, or satisfy a
+separate PR review, Polish or release gate.
+
 Three interactive entries use **chat only**. Supply a plain request or
 explicit `--output session`. The source workflows keep their existing defaults.
 
