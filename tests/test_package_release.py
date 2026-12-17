@@ -139,6 +139,7 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
 @pytest.mark.parametrize(("target", "prefix", "other"), [
     ("grok-build", ".grok/", "antigravity-cli"),
     ("antigravity-cli", ".agents/plugins/claudna-portable/", "grok-build"),
+    ("grok-build+antigravity-cli", ".grok/", "grok-build"),
 ])
 def test_portable_host_only_changes_layout(repo, tmp_path, target, prefix, other, maintainer_toolchain):
     default, output = tmp_path / "default", tmp_path / target
@@ -146,6 +147,14 @@ def test_portable_host_only_changes_layout(repo, tmp_path, target, prefix, other
     original = read_tree(default / "portable/package", exact=True)
     expected = {prefix + path: item for path, item in original.items()
                 if path.startswith("skills/") or target == "antigravity-cli"}
+    if target == "grok-build+antigravity-cli":
+        # Both hosts resolve the same files. Only this discovery entry gets a filter.
+        names = ["claudna-adversarial-review", "claudna-forge", "claudna-status",
+                 "claudna-verify-completion", "claudna-weigh-development-paths"]
+        assert all(f".grok/skills/{name}/SKILL.md" in expected for name in names)
+        manifest = {"entries": [{"path": ".grok/skills", "include_only": names}]}
+        data = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+        expected[".agents/skills.json"] = ("100644", data)
     assert len(expected) == (8 if target == "grok-build" else 9)
     assert build(repo, "HEAD", output, standalone=True, portable=True, portable_host=target) == parent
     assert (output / "receipt.json").read_bytes() == (default / "receipt.json").read_bytes()
@@ -164,6 +173,9 @@ def test_portable_host_only_changes_layout(repo, tmp_path, target, prefix, other
     for path, wrong in ((output, None), (output, other), (default, target)):
         with pytest.raises(PackageError, match="unexpected portable files"):
             verify_portable(path, pin, portable_host=wrong)
+    if target == "grok-build":
+        with pytest.raises(PackageError, match="unexpected portable files"):
+            verify_portable(output, pin, portable_host="grok-build+antigravity-cli")
     repeat = tmp_path / "repeat"
     subprocess.run([sys.executable, "-B", "scripts/package_release.py", "--ref", "HEAD", "--output", str(repeat),
                     "--standalone", "--portable", "--portable-host", target], cwd=repo, check=True)
@@ -173,6 +185,13 @@ def test_portable_host_only_changes_layout(repo, tmp_path, target, prefix, other
     assert json.loads(checked) == receipt
     for name in ("receipt.json", "package.tar.gz", "package.sha256"):
         assert (repeat / "portable" / name).read_bytes() == (output / "portable" / name).read_bytes()
+    if target == "grok-build+antigravity-cli":
+        discovery = repeat / "portable/package/.agents/skills.json"
+        discovery.chmod(0o644)
+        discovery.write_text('{"entries":[{"path":".grok/skills"}]}\n')
+        discovery.chmod(0o444)
+        with pytest.raises(PackageError, match="unexpected portable files"):
+            verify_portable(repeat, pin, portable_host=target)
     receipt["portable_host"] = other
     (output / "portable/receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     with pytest.raises(PackageError, match="unexpected portable receipt"):

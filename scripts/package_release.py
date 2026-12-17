@@ -31,9 +31,11 @@ ARCHIVE = "package.tar.gz"
 MODES = {"100644": 0o644, "100755": 0o755}
 # Project-relative discovery roots. These are output layouts, never owner identities.
 PORTABLE_PLUGIN = "claudna-portable"
+GROK_ANTIGRAVITY = "grok-build+antigravity-cli"
 PORTABLE_ROOTS = {
     "grok-build": ".grok",
     "antigravity-cli": f".agents/plugins/{PORTABLE_PLUGIN}",
+    GROK_ANTIGRAVITY: ".grok",
 }
 
 
@@ -208,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--qualify", action="store_true", help="Run staged local fixture qualification")
     parser.add_argument("--portable", action="store_true", help="Also export the reviewed skills-only subset")
     parser.add_argument("--portable-host", choices=PORTABLE_ROOTS,
-                        help="Use the project layout for Grok Build Terminal UI or Antigravity CLI")
+                        help="Stage a project for Grok Build Terminal UI, Antigravity CLI or both")
     parser.add_argument("--session")
     parser.add_argument("--host", choices=("claude", "codex", "cursor"))
     parser.add_argument("--standalone", action="store_true")

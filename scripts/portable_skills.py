@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from package_release import PORTABLE_PLUGIN, PORTABLE_ROOTS, digest, file_receipt, require
+from package_release import GROK_ANTIGRAVITY, PORTABLE_PLUGIN, PORTABLE_ROOTS, digest, file_receipt, require
 from discovery_fixture import ANTIGRAVITY_BODY_BYTES, require_status_route
 from skill_frontmatter import parse_frontmatter_text
 from claudna.package_support.catalog import bundled, load
@@ -286,6 +286,10 @@ Phase 5 is for a separate review panel and is unavailable here.
 """)
 
 
+def manifest_bytes(value: dict) -> bytes:
+    return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
+
+
 def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> dict[str, tuple[str, bytes]]:
     """Use the same catalog and selection checks as the packaged doctor."""
     require(stage.is_dir() and not stage.is_symlink(), "missing or linked source tree")
@@ -327,7 +331,7 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
                                   catalog["skills"]["verify-completion"]["description"], roles)
     manifest = {"$schema": SCHEMA, "name": PORTABLE_PLUGIN, "version": parent["version"]}
     files = {
-        "plugin.json": (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode(),
+        "plugin.json": manifest_bytes(manifest),
         "skills/claudna-status/SKILL.md": availability(texts["skills/claudron/SKILL.md"],
                                                        texts["skills/claudron/status.md"]),
         "skills/claudna-verify-completion/SKILL.md": verify,
@@ -337,18 +341,21 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
         "skills/claudna-forge/SKILL.md": forge(texts["skills/forge/SKILL.md"]),
         "skills/claudna-adversarial-review/SKILL.md": adversarial_review(texts["skills/adversarial-review/SKILL.md"]),
     }
+    if portable_host is not None:
+        require(portable_host in PORTABLE_ROOTS, "unknown portable host")
+        if portable_host in ("grok-build", GROK_ANTIGRAVITY):
+            del files["plugin.json"]
+        root = PORTABLE_ROOTS[portable_host]
+        files = {f"{root}/{path}": data for path, data in files.items()}
+        if portable_host == GROK_ANTIGRAVITY:
+            # Point Antigravity at the same five directories Grok discovers.
+            names = sorted(Path(path).parent.name for path in files if path.endswith("/SKILL.md"))
+            discovery = {"entries": [{"path": f"{root}/skills", "include_only": names}]}
+            files[".agents/skills.json"] = manifest_bytes(discovery)
     for data in files.values():
         require(len(data) <= 45 * 1024 and len(data.splitlines()) <= 800, "portable file exceeds read limit")
         require(all(marker not in data for marker in (b"../", b"/claudna:", b"$ARGUMENTS", b"`/verify`")),
                 "unresolved portable reference")
-    if portable_host is not None:
-        require(portable_host in PORTABLE_ROOTS, "unknown portable host")
-        # Grok's Terminal UI discovers individual skills. Antigravity CLI
-        # discovers the complete Agent Plugins directory, including plugin.json.
-        if portable_host == "grok-build":
-            del files["plugin.json"]
-        root = PORTABLE_ROOTS[portable_host]
-        files = {f"{root}/{path}": data for path, data in files.items()}
     return {name: ("100644", data) for name, data in files.items()}
 
 

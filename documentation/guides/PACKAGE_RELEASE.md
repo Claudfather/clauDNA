@@ -4,7 +4,7 @@ type: knowledge
 status: current
 owner: claudna
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-17
 ---
 
 # Exact-commit package qualification
@@ -195,14 +195,23 @@ above. The separate `--host` option still identifies the maintainer session.
 
 | Target | Root inside `portable/package.tar.gz` | Discovery contract |
 |---|---|---|
+| `grok-build+antigravity-cli` | `.grok/skills/` and `.agents/skills.json` | Grok reads the skills directly. An [Antigravity discovery manifest](https://antigravity.google/docs/customization-discovery/?tab=cli#discovery-manifests) points to those same directories. |
 | `grok-build` | `.grok/skills/` | [Grok Build Terminal UI](https://docs.grok.com/build/features/skills-plugins-marketplaces) reads individual skill directories. This layout omits `plugin.json`. |
 | `antigravity-cli` | `.agents/plugins/claudna-portable/` | [Antigravity CLI workspace discovery](https://antigravity.google/docs/customization-discovery/?tab=cli) loads the plugin directory with its manifest. [Agent Plugins 1.0.0 requires CLI 1.5.9 or later](https://antigravity.google/docs/build-plugins/). |
+
+For a shared project, use the combined target. It stores each skill and
+reference once, without links or a plugin wrapper. The manifest resolves
+`.grok/skills` from the project root. Its `include_only` lists the five
+exact names and filters only this Antigravity entry. Both hosts can discover
+other skills independently. Check the resolved source before crediting
+discovery, since [higher-priority skills](https://antigravity.google/docs/customization-discovery/?tab=cli#which-customization-wins)
+can shadow the workspace names.
 
 Choose one target and a fresh output directory. Use the same target at
 inspection time and supply the independently retained source receipt digest.
 
 ```sh
-target=grok-build  # or antigravity-cli
+target=grok-build+antigravity-cli
 out="../new-$target"
 python3 -B scripts/package_release.py --ref HEAD --output "$out" --standalone \
   --portable --portable-host "$target"
@@ -213,10 +222,11 @@ python3 -B scripts/qualify_package.py --package "$out" --inspect-portable \
 The child receipt records `portable_host`. Inspection reconstructs the
 requested layout from the pinned source and rejects a mismatched or omitted
 target. For file review, unpack only `portable/package.tar.gz` into a new
-empty directory outside any active project. Preserve its hidden directory.
-Avoid combining discovery routes or extracting over an existing installation.
+empty directory outside any active project. Preserve all hidden directories.
+Never overwrite an existing `.agents/skills.json` or combine the shared
+layout with either single-host export.
 
-Neither layout establishes native acceptance or grants reviewer permissions.
+These layouts establish no native acceptance or reviewer permissions.
 The [Grok Terminal UI documentation](https://docs.grok.com/build/features/subagents)
 and [source guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/16-subagents.md)
 disagree on shell access for Explore. [Antigravity subagents](https://antigravity.google/docs/subagents/)
