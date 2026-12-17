@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-17
 ### Changed
 - `/polish` and `/deliver` now target two review rounds per slice. From that round onward, only High and Critical findings trigger further fixes by default. Use `--review-target` and `--continue-above-target` to tune the policy. `--rounds` remains a hard limit when specified.
 - `/review-work` rates findings Critical, High, Medium or Low by demonstrated impact. Polish checks ratings against the evidence and carries deferred findings into the handoff. Independent approval and required checks still apply.
