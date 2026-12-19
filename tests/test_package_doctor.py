@@ -73,7 +73,7 @@ def test_real_directory_cli_defaults_to_loaded_package_not_cwd_or_env(package, t
     assert result["schema"] == "claudna.package-doctor/1"
     assert result["package_version"] == json.loads((package / CATALOG).read_text())["package_version"]
     assert rows(result)["package.integrity"]["status"] == "pass"
-    assert "36 skills and 0 hook handlers" in rows(result)["package.selection"]["summary"]
+    assert "37 skills and 0 hook handlers" in rows(result)["package.selection"]["summary"]
     assert result["pipeline_health"] is None
     for state in ("installed", "discovered", "trusted", "executed"):
         assert rows(result)[f"native.{state}"]["status"] == "unknown"

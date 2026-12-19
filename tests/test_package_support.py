@@ -37,12 +37,16 @@ def test_current_projection_and_host_boundaries():
     assert support.generate(ROOT, check=True) == []
     catalog = support.build_catalog(ROOT)
     assert {name: host["skill_count"] for name, host in catalog["hosts"].items()} == {
-        "claude-code": 41, "cursor": 36, "codex": 38,
+        "claude-code": 42, "cursor": 37, "codex": 39,
     }
     assert catalog["hosts"]["cursor"]["hooks"]["handler_count"] == 0
     assert catalog["hosts"]["codex"]["hooks"]["handler_count"] == 6
     assert catalog["skills"]["promotion-intake"]["requires_context"] == "repo-clone"
     assert "promotion-intake" not in catalog["hosts"]["codex"]["skills"]
+    assert all("synthesize" in host["skills"] for host in catalog["hosts"].values())
+    synthesize, _ = support.parse_frontmatter(ROOT / catalog["skills"]["synthesize"]["path"])
+    assert synthesize["user-invocable"] is True
+    assert synthesize["disable-model-invocation"] is True
     for relative, digest in catalog["sources"].items():
         assert not Path(relative).is_absolute()
         assert hashlib.sha256((ROOT / relative).read_bytes()).hexdigest() == digest

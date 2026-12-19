@@ -123,6 +123,13 @@ Retry each failed lens **once**, as a fresh `general-purpose` subagent on the sa
 
 Read every `<scratch>/lenses/<lens>/result.md`. Deduplicate: findings sharing the same file/line and the same concern collapse to one, keeping the higher severity and noting both contributing lenses. Preserve lens attribution. Sort findings into sections in this order — **Blockers, Risks, Gaps, Questions, Observations** — and omit any empty section.
 
+**Optional presentation pass.** After Phase 6 is settled and the ordinary aggregation is
+complete, use [the Synthesize handoff](synthesis-handoff.md) once for the immutable panel
+packet, only on a host with a verified separate read-only worker. No pass in single-lens
+mode or on a hold that already stops the run. Keep the overview private in the calling
+session, outside the canonical report, publication edition, and automatic result. Use the
+originals and ordinary aggregation for Phases 8–10 regardless of the pass outcome.
+
 ### Phase 8: Post the aggregated comment
 
 Retain and verify the sanitized canonical report first, then preflight the existing private current-owner publication receipt. Validate the exact canonical report path and owner before reading it, record its hash, and render only its body (strip the YAML frontmatter without changing the body) to an exact private edition file under the caller's supplied `<scratch>`, such as `<scratch>/post/00_CYCLE_<cycle>_IRONCLAD_REVIEW.md`; record the edition hash. Post a **single** aggregated comment to the target (Issue or PR). A PR comment is an issue comment in GitHub's API; pass the rendered edition with `-F body=@<edition-file>` so multi-line markdown stays intact. Never pass the canonical YAML file as the comment body:

@@ -54,7 +54,7 @@
           "reason": "Baseline health diagnostic for Node workflows; not a hook gate"
         }
       ],
-      "skill_count": 41,
+      "skill_count": 42,
       "skills": [
         "adversarial-review",
         "audit",
@@ -92,6 +92,7 @@
         "ship",
         "skill-scaffold",
         "sync-branches",
+        "synthesize",
         "using-claudna",
         "vercel",
         "verify-completion",
@@ -134,7 +135,7 @@
           "reason": "Repository workflows and startup context"
         }
       ],
-      "skill_count": 38,
+      "skill_count": 39,
       "skills": [
         "adversarial-review",
         "audit",
@@ -169,6 +170,7 @@
         "session",
         "ship",
         "sync-branches",
+        "synthesize",
         "using-claudna",
         "vercel",
         "verify-completion",
@@ -189,7 +191,7 @@
       "marketplace": ".cursor-plugin/marketplace.json",
       "runtime_platforms": [],
       "runtime_prerequisites": [],
-      "skill_count": 36,
+      "skill_count": 37,
       "skills": [
         "adversarial-review",
         "audit",
@@ -223,6 +225,7 @@
         "session",
         "ship",
         "sync-branches",
+        "synthesize",
         "vercel",
         "verify-completion",
         "weigh-development-paths",
@@ -735,6 +738,17 @@
       "requires": [],
       "requires_context": null
     },
+    "synthesize": {
+      "description": "Use when you have substantial gathered research and need a reusable answer organized around a question. For independent review, use /claudna:review-work.",
+      "hosts": [
+        "claude-code",
+        "codex",
+        "cursor"
+      ],
+      "path": "skills/synthesize/SKILL.md",
+      "requires": [],
+      "requires_context": null
+    },
     "using-claudna": {
       "description": "Use to verify clauDNA installation is healthy — hooks, skills and capture — or orient at conversation start and choose an installed skill for a task. For discovering third-party skills from the public ecosystem, use /claudna:find-skills. Replaces /skill-health.",
       "hosts": [
@@ -804,9 +818,9 @@
     ".agents/plugins/marketplace.json": "b537c39cf727d44c93da3c55892daf382394e163dd26f3aeabcc12d21d36163e",
     ".claude-plugin/marketplace.json": "951282634d5c2369fcd5b1904c45821ac5a0dfcd365377074fd34f706018d6d1",
     ".claude-plugin/plugin.json": "9fd492395aedec5592f58dce101c9d7dbb3e233cc0dc7bcba6c08e644cfa3c2f",
-    ".codex-plugin/plugin.json": "6013ac2c814463ab7006ca982e80537a035d2dfe5fb0b6078b3a648bb793b4b2",
+    ".codex-plugin/plugin.json": "1809a129ae0caefa5c65f9ded934e739fcce48f11f1941a5e0e481f2504ad950",
     ".cursor-plugin/marketplace.json": "bf37d8df35f18fcdb1d6b677a7ac5551d1873a378603ad649da97a2d3495e852",
-    ".cursor-plugin/plugin.json": "098dc3cf71f699723a32856a54b975f1ccccc38d103c239d307c037f4a16a33c",
+    ".cursor-plugin/plugin.json": "50b36c6156a57f76011d681ec98a6843bfa139fb1795d4d6090df26b46f38efa",
     "agents/checkout-editor.md": "bbb1bc5d63adf224f6019eeb852b11f79b5329a699461e83e67848d34daef21e",
     "agents/code-reviewer.md": "b7d5159100f8bba6e407406e439c743c69cd3154abcb1533759d761a49e0b15d",
     "agents/dbt-engineer.md": "2da6b34c832287e1f2a92f8e5fc7472ecdc798d44b221c22812e7eb747637a64",
@@ -977,13 +991,14 @@
     "skills/investigate-app/evidence-gathering-checklist.md": "99a8a4dd92c29e33d3523be65c08f42f65e92b543ec802b4640065bc4ed7727d",
     "skills/investigate-app/platform-detection-reference.md": "df098450b23fd332316648514b91451c960ccd4671cb4738af88bc2540462bff",
     "skills/investigate-app/root-cause-tracing.md": "740672e25ef480e907bd2599210877f3a91cbf00ee75f838dbdafa9e2411721e",
-    "skills/ironclad/SKILL.md": "fcd9e6b0fac05752828ff7972f05ca55b9b06cfa1f67db20499b6f70446fbf29",
+    "skills/ironclad/SKILL.md": "5422056e7830d65054520146246418d5a375ffb0ecd816f89dfbe929207dc634",
     "skills/ironclad/lenses/align-to-mission.md": "ab62e9cf77c26338f3e89acfef52751d4093109a00388e32537f3423d2bfda04",
     "skills/ironclad/lenses/cost-benefit.md": "879fcc03b19c00b012d57c88f3f55351f306ae7e77ea544229a17f41a97367fc",
     "skills/ironclad/lenses/extension-check.md": "442b4a288c60f4a38b57073167504a581fb03b1442997213ec4229155d8132de",
     "skills/ironclad/lenses/first-principles.md": "1ce409973b429cc03fe5bedcde00f0358ae624e435f8aa82c373986f07336592",
     "skills/ironclad/lenses/plan-health-audit.md": "450e55e6707e8c411cadf6702c69cf87863e3372e5f61a8c2a93031841ae6609",
     "skills/ironclad/lenses/precedent-check.md": "b1a78bb8286abe0bd13f9709d5b3fc65d0af087221f5aa118ee9393e49fbc843",
+    "skills/ironclad/synthesis-handoff.md": "6105070c0f49568f1fc02732bb69f37323712a15b20d6ecdec33bd0c24999582",
     "skills/kindle/SKILL.md": "a99316bfa2a466471c76cf3009d3ea07cd5bf032ad1691a3ffde0b5cd9dc41fe",
     "skills/modal/SKILL.md": "b9c311218b1cee1ee9d6d28c240193bb2c49261b80b0b1f502f64a92caa59917",
     "skills/modal/deploy.md": "ca592ed19df7fd329a2c6f4f2b7b6355ef68cff4617c2e4f34a81161c7a91fef",
@@ -1026,6 +1041,7 @@
     "skills/ship/SKILL.md": "ae225ff6651779fd9303b35bf22479a063042f7df9de6459e5cef2d66bd61888",
     "skills/skill-scaffold/SKILL.md": "8b1e355533f37d73903a912fd20b59807d72416490e2219ad9417620e3d1e6b0",
     "skills/sync-branches/SKILL.md": "ee239925a37a71936497a6043b3c15e605037e9838baa37c319e25953f66aa04",
+    "skills/synthesize/SKILL.md": "77e19ce5c40396eba97a05b0ac4bc5d36c3ff310851e3ed750efd6456cae9b5a",
     "skills/using-claudna/SKILL.md": "5630efe67a502c02f90374fb3577a459a150589fb0f02e8eaa125e4de4b8aa98",
     "skills/vercel/SKILL.md": "60c4641a94c521c4975d1c95db6af7a9715cd792aea3d8c887c59a7c361766fb",
     "skills/vercel/deploy.md": "55b4060b19c20896f1db9c79b72eb52d3f971404482434771453e2511ade4449",

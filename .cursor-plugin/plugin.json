@@ -55,6 +55,7 @@
     "./skills/session/",
     "./skills/ship/",
     "./skills/sync-branches/",
+    "./skills/synthesize/",
     "./skills/vercel/",
     "./skills/verify-completion/",
     "./skills/weigh-development-paths/",
