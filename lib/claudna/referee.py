@@ -978,18 +978,19 @@ def replay_outcome(
             or redact_text(raw_reply) != raw_reply
         ):
             return hold("unsafe or oversized reply")
-        # JSON escapes can hide sensitive strings from a raw-text check.
-        decoded = decode_reply(raw_reply)
-        if redact_strings(decoded) != decoded:
-            return hold("unsafe or oversized reply")
+        # Walk decoded strings only after the shallow reply shape is validated.
         packet_obj = decode_reply(packet.payload.decode("utf-8"))
         if plan.action == "adjudicate" and isinstance(packet, AdjudicationPacket):
             if packet_obj.get("mode") != "adjudicate" or plan.dispute_id is None:
                 return hold("adjudication packet conflict")
             allowed = [anchor["id"] for anchor in packet_obj["evidence"]]
             reply = validate_reply("adjudicate", settlement.raw_reply, allowed)
+            if redact_strings(reply) != reply:
+                return hold("unsafe or oversized reply")
+            disputed = next(row for row in state.findings if row.finding_id == plan.dispute_id)
             if reply["decision"] == "refuted":
-                disputed = next(row for row in state.findings if row.finding_id == plan.dispute_id)
+                if not disputed.validity_disputed:
+                    return hold("rating-only dispute cannot refute validity")
                 if settlement.full_refutation_verified is not True:
                     return hold("complete refutation proof unavailable")
                 if disputed.prior_unclosed is not None:
@@ -1001,6 +1002,8 @@ def replay_outcome(
                 )
             if reply["decision"] != "rated":
                 return hold("inconclusive ruling")
+            if disputed.validity_disputed and reply["severity"] != disputed.ratings[0]:
+                return hold("validity-only dispute cannot change severity")
             updated = tuple(
                 replace(row, ratings=(reply["severity"],), validity_disputed=False)
                 if row.finding_id == plan.dispute_id else row
@@ -1016,6 +1019,8 @@ def replay_outcome(
         if packet_obj.get("mode") != "convergence" or allowed != plan.advisory:
             return hold("convergence slate changed")
         reply = validate_reply("convergence", settlement.raw_reply, allowed)
+        if redact_strings(reply) != reply:
+            return hold("unsafe or oversized reply")
         if any(not isinstance(value, str) for value in proof_ready) or len(proof_ready) != len(set(proof_ready)):
             return hold("invalid proof inventory")
         if not set(proof_ready) <= set(allowed):

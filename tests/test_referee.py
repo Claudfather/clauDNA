@@ -701,3 +701,48 @@ def test_terminal_safety_rejects_changed_or_oversized_reply(
     assert result.plan.reason == "unsafe or oversized reply"
     assert not result.applied_rating and not result.refuted
     assert "fixture-secret" not in repr(result)
+
+
+@pytest.mark.parametrize(("ratings", "validity_disputed", "reply", "reason"), [
+    (("Critical",), True,
+     {"decision": "rated", "severity": "Medium", "evidence": ["E1"], "reason": "But less severe."},
+     "validity-only dispute cannot change severity"),
+    (("High", "Medium"), False,
+     {"decision": "refuted", "evidence": ["E1"], "reason": "Positive contradiction."},
+     "rating-only dispute cannot refute validity"),
+])
+def test_adjudication_cannot_change_outside_dispute_kind(
+    slate, adjudication_packet_inputs, ratings, validity_disputed, reply, reason,
+):
+    subject, rows, options = adjudication_packet_inputs
+    packet = project_adjudication(subject, rows, **options)
+    state = replace(slate, findings=(SlateFinding("F7", ratings, validity_disputed=validity_disputed),))
+    intent, settled = settlement_for(packet, reply)
+    settled = replace(settled, full_refutation_verified=True)
+    result = replay_outcome(state, intent, intent, packet, settled, already_applied=False)
+    assert result.plan.action == "hold" and result.plan.reason == reason
+    assert not result.refuted and not result.applied_rating
+
+
+def test_deep_untrusted_reply_holds_before_decoded_string_walk(slate, adjudication_packet_inputs):
+    subject, rows, options = adjudication_packet_inputs
+    packet = project_adjudication(subject, rows, **options)
+    state = replace(slate, findings=(SlateFinding("F7", ("High", "Medium")),))
+    intent, settled = settlement_for(
+        packet, {"decision": "rated", "severity": "Medium", "evidence": ["E1"], "reason": "Accepted insight."},
+    )
+    deep = '{"reason":' + "[" * 3000 + '"nested"' + "]" * 3000 + "}"
+    hold = replay_outcome(state, intent, intent, packet, replace(settled, raw_reply=deep), already_applied=False)
+    assert hold.plan.action == "hold"
+
+
+def test_confirmed_validity_keeps_original_critical_fix(slate, adjudication_packet_inputs):
+    subject, rows, options = adjudication_packet_inputs
+    packet = project_adjudication(subject, rows, **options)
+    state = replace(slate, findings=(SlateFinding("F7", ("Critical",), validity_disputed=True),))
+    intent, settled = settlement_for(
+        packet, {"decision": "rated", "severity": "Critical", "evidence": ["E1"], "reason": "Still mandatory."},
+    )
+    result = replay_outcome(state, intent, intent, packet, settled, already_applied=False)
+    assert result.applied_rating == "Critical" and not result.refuted
+    assert result.plan.action == "mandatory" and result.plan.required == ("F7",)

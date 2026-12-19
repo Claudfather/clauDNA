@@ -1,0 +1,5 @@
+Synthetic reviewer internal header. Do not send these reviewer fields.
+Reviewer identity: coordinator-only-marker.
+Initial assessment: Counter-assessment: both supported routes reject null before persistence.
+Import fixture: null returns Invalid and produces zero sink calls.
+The save sink accepts only the validated request variant.

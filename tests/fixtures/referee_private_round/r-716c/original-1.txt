@@ -1,0 +1,5 @@
+Synthetic reviewer internal header. Do not send these reviewer fields.
+Reviewer identity: coordinator-only-marker.
+Initial assessment: Potential violation: alternate import could bypass validation.
+Route inventory: submit and import are the only public request entry points.
+Submit fixture: null returns Invalid and produces zero sink calls.

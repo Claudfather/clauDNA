@@ -1,0 +1,46 @@
+{
+  "subject": {
+    "requirement": "A failure on the protected route must not submit a mutation.",
+    "exclusions": [
+      "Unsupported routes out of scope."
+    ],
+    "trigger": "One request fails while two routes share the counter.",
+    "expected": "No submit after a protected-route failure.",
+    "actual": "One failure and one submit are visible; route attribution is unavailable.",
+    "rubric": "Rate only demonstrated impact against the exact criterion."
+  },
+  "reports": [
+    {
+      "name": "original-1.txt",
+      "sha256": "964259dbcad5bf44741394a7dcf9fc50167e80ea7fb6c93c6a93108569f90c6b",
+      "anchors": [
+        {
+          "start": 209,
+          "size": 63,
+          "sha256": "0e4ac51a074cc0e6aea794abf46a941ce9e734fdf5db22b0ce498304a6476707"
+        },
+        {
+          "start": 273,
+          "size": 65,
+          "sha256": "4a4868ca408a97d44c77216f17aaa7a0e96fb632b56bccefa6c1d84fe916ee2f"
+        }
+      ]
+    },
+    {
+      "name": "original-2.txt",
+      "sha256": "f1281c5711364883ce0198845f83db292fcddacff905a064d0a3b9d22fca84a7",
+      "anchors": [
+        {
+          "start": 210,
+          "size": 44,
+          "sha256": "04537e6db698ad8b20cedbcb4bdcf6567a7b08ec0350e2a4434d9ee70f28f1db"
+        },
+        {
+          "start": 255,
+          "size": 58,
+          "sha256": "f562d040246a2aaddc317225b9d40b09b26f5f193e833347e12675eb76381c8c"
+        }
+      ]
+    }
+  ]
+}

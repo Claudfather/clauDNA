@@ -1,0 +1,46 @@
+{
+  "subject": {
+    "requirement": "A shared notification commit persists each item once.",
+    "exclusions": [
+      "Unsupported routes out of scope."
+    ],
+    "trigger": "Two handlers react to one notification ID.",
+    "expected": "One persisted item.",
+    "actual": "Both callbacks finish and the paired test records a committed write count.",
+    "rubric": "Rate only demonstrated impact against the exact criterion."
+  },
+  "reports": [
+    {
+      "name": "original-1.txt",
+      "sha256": "4d27c945015cdacc79c2a52f9743cf63e991c6e41ec6d1b63ebb054c613d549c",
+      "anchors": [
+        {
+          "start": 209,
+          "size": 73,
+          "sha256": "7ce65d89b45363ef6e94ad01519ac669dc2f82032020f3d789586f27d1c7ff45"
+        },
+        {
+          "start": 283,
+          "size": 50,
+          "sha256": "c06d0868a21bac9ae9bcfaa2582375e836313ca7f9f3230c561bed22cac07b89"
+        }
+      ]
+    },
+    {
+      "name": "original-2.txt",
+      "sha256": "28709a2e3e6a3b529b5976308791b6256408ab2a9d28a30e66860679ac90e426",
+      "anchors": [
+        {
+          "start": 208,
+          "size": 90,
+          "sha256": "c8a9788091add831231441bb976008e134ea9c333dc96db3c47f9308f9fe0a5f"
+        },
+        {
+          "start": 299,
+          "size": 64,
+          "sha256": "314d094bced685422eb71b2ff4d8d072c83f86d4bbbd072b479f080920103e0c"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+Synthetic reviewer internal header. Do not send these reviewer fields.
+Reviewer identity: coordinator-only-marker.
+Initial assessment: Counter-assessment: compare the complete transaction and exact readback.
+After both callbacks, the transaction log contains one insert and one duplicate-key no-op.
+Exact readback for the shared notification ID contains one item.

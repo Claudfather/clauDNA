@@ -1,0 +1,5 @@
+Synthetic reviewer internal header. Do not send these reviewer fields.
+Reviewer identity: coordinator-only-marker.
+Initial assessment: Potential violation: a protected failure might have submitted a mutation.
+Aggregate operation counter reports one failure and one submit.
+The legacy and protected routes share the same aggregate counter.
