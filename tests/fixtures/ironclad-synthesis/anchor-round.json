@@ -1,0 +1,9 @@
+{
+  "reviewed_head": "head-r2",
+  "findings": [
+    {"id": "R7", "title": "Fallback", "class": "required", "revision": "head-r2", "report": "individual-a-r2", "line": 4},
+    {"id": "A7", "title": "Fallback", "class": "advisory", "revision": "head-r2", "report": "joint-r2", "line": 9}
+  ],
+  "renamed": {"id": "R7", "title": "Rollback owner not assigned", "class": "required", "revision": "head-r2", "report": "individual-a-r2", "line": 4},
+  "stale": {"id": "R7", "title": "Fallback", "class": "required", "revision": "head-r1", "report": "individual-a-r1", "line": 4}
+}

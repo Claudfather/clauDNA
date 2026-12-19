@@ -22,7 +22,8 @@ and handoff decisions; a referee, if present, stays independent.
    replace originals with this index. If keeping accessible originals is not
    permitted, omit the presentation pass. Assign private stable IDs to every
    original finding, including dissent and blockers before deduplication. Bind
-   each ID to its original report and exact location. Missing reports have no
+   each ID to its accepted report digest, reviewed revision and exact original
+   location, never to a display title or heading. Missing reports have no
    invented findings and remain missing under the caller's original rules.
 2. **Dispatch at most once for the packet.** Use a versioned packet identity:
    SHA-256 of compact UTF-8 JSON with sorted object keys, no whitespace,

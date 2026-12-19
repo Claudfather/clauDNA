@@ -77,3 +77,35 @@ def test_review_work_finalizes_once_and_polish_owns_followup():
     assert "Polish does not launch a second synthesis" in view
     assert "Use only the original reports" in view
     assert "5. Select fixes" in owned and "Synthesize" not in owned
+
+
+def test_findings_anchor_by_stable_id_and_revision_not_display_title():
+    """Paper fixture: collisions and renames cannot merge or rehabilitate stale findings."""
+    data = json.loads((ROOT / "tests/fixtures/ironclad-synthesis/anchor-round.json").read_text())
+    accepted = {(f["id"], f["revision"]): (f["report"], f["line"], f["class"]) for f in data["findings"]}
+
+    def resolve(finding):
+        if finding["revision"] != data["reviewed_head"]:
+            return None
+        return accepted.get((finding["id"], finding["revision"]))
+
+    required, advisory = data["findings"]
+    assert required["title"] == advisory["title"]
+    assert resolve(required) == ("individual-a-r2", 4, "required")
+    assert resolve(advisory) == ("joint-r2", 9, "advisory")
+    assert data["renamed"]["title"] != required["title"]
+    assert resolve(data["renamed"]) == resolve(required)
+    assert resolve(data["stale"]) is None
+    handoff = (IRONCLAD / "synthesis-handoff.md").read_text()
+    assert "accepted report digest, reviewed revision and exact original" in handoff
+    assert "never to a display title or heading" in handoff
+
+
+def test_review_worker_blinding_does_not_erase_ratified_plan_history():
+    review = (ROOT / "skills/review-work/SKILL.md").read_text()
+    private = review.split("### Private reviewers for Polish", 1)[1].split("### Finalize", 1)[0]
+    assert "synthesized prior verdicts" in private and "Omit the round number" in private
+    assert "Supply prior failure cases without labels" in private
+    ironclad = (IRONCLAD / "SKILL.md").read_text()
+    plans = ironclad.split("## Private plans", 1)[1].split("## Automatic eligibility", 1)[0]
+    assert "verified private decision history for locks and reopens" in plans

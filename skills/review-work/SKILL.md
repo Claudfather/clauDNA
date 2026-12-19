@@ -49,7 +49,7 @@ For `pr` and `multi-pr`, `--private` takes an explicit selection with repo, PR n
 
 ### Private reviewers for Polish
 
-Give every individual and joint reviewer the [severity rubric](severity-categories.md) with the pinned evidence. Omit the round number, target, remaining budget, prior ratings and desired verdict from the assignment. Supply prior failure cases without labels for regression checks. Request evidence and a rating for each finding before the independent verdict. Return the original report unchanged. Polish checks the ratings and applies its round policy separately.
+Give every individual and joint reviewer the [severity rubric](severity-categories.md) with the pinned evidence. Omit the round number, target, remaining budget, prior ratings, synthesized prior verdicts and desired verdict from the assignment. Supply prior failure cases without labels for regression checks. Request evidence and a rating for each finding before the independent verdict. Return the original report unchanged. Polish checks the ratings and applies its round policy separately.
 
 On Codex dispatch fresh native workers. On Claude Code or the local Grok Build Agents Window use /claudna:delegate with `provider: codex`, `model: gpt-6.2-sol`, `read_only: true`. Pin one PR per new invocation and give a joint reviewer its own invocation. Serialize delegated calls in the shared slot. Never delegate a second coordinator or ask a worker to spawn reviewers.
 
