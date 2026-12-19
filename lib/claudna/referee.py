@@ -1,4 +1,4 @@
-"""Inert referee policy primitives. Inputs require caller-verified evidence."""
+"""Referee policy and internal offline-testable adapter; no registered live runner."""
 
 from __future__ import annotations
 
@@ -997,3 +997,76 @@ def replay_outcome(
         return OutcomeReplay(SlatePlan("advisory-fold", advisory=screened.optional), deferred=deferred)
     except (ReplyError, UnicodeError, KeyError, TypeError):
         return hold("malformed packet or reply")
+
+
+def run_pinned_round(
+    *, root, operation_id, round_id, report_pins, preflight, select_route,
+    transport, verify_settlement,
+) -> OutcomeReplay:
+    """Internal adapter; no registered transport or public attestation inputs.
+
+    The host must supply a private existing operation, the persisted canonical
+    round id, and accepted-reader report pins from the verified workflow.
+    Its preflight must project the packet from those exact original bytes and
+    validate all other round pins. Its route and settlement adapters must
+    provide independent observations, never assertions parsed from worker data.
+    Only the reservation is durable here. An interrupted or repeated attempt
+    holds, including if a completion was observed but not applied by Polish.
+    """
+    from dataclasses import asdict
+    from hashlib import sha256
+
+    from .session_store.fsio import atomic_write_json, exclusive_lock, read_json
+    from .session_store.paths import operation_path
+    from .session_store.review_snapshot import read_verified, require_sha256
+
+    def hold(reason):
+        return OutcomeReplay(SlatePlan("hold", reason=reason))
+
+    try:
+        require_sha256(round_id)
+        if not report_pins or transport is None:
+            return hold("originals or registered runner unavailable")
+        operation = operation_path(root, operation_id)
+        if operation.resolve(strict=True) != operation or not operation.is_dir():
+            return hold("private operation unavailable")
+        lock = operation / ("referee-" + round_id + ".lock")
+        journal = operation / ("referee-" + round_id + ".json")
+        if lock.is_symlink():
+            return hold("invalid attempt lock")
+
+        def evaluate():
+            originals = tuple(read_verified(root, locator, pin) for locator, pin in report_pins)
+            return preflight(originals)
+
+        with exclusive_lock(lock, blocking=False) as acquired:
+            if not acquired or journal.exists() or journal.is_symlink():
+                return hold("previous or concurrent referee attempt")
+            state, packet, snapshot_digest = evaluate()
+            plan = classify_slate(state)
+            if plan.action not in ("adjudicate", "convergence"):
+                return OutcomeReplay(plan)
+            packet_type = AdjudicationPacket if plan.action == "adjudicate" else ConvergencePacket
+            if not isinstance(packet, packet_type) or sha256(packet.payload).hexdigest() != packet.digest:
+                return hold("invalid packet")
+            require_sha256(snapshot_digest)
+            if select_route(state.preference, plan.action) != "candidate":
+                return hold("referee route not qualified")
+            intent = ReplayIntent(round_id, snapshot_digest, packet.digest)
+            record = asdict(intent)
+            atomic_write_json(journal, record, durable=True)
+            if read_json(journal) != record or evaluate() != (state, packet, snapshot_digest):
+                return hold("reservation or inputs changed")
+            if select_route(state.preference, plan.action) != "candidate":
+                return hold("referee route changed")
+            observed = transport(intent, packet.payload)
+            if read_json(journal) != record or evaluate() != (state, packet, snapshot_digest):
+                return hold("reservation or inputs changed after dispatch")
+            settlement, proof_ready = verify_settlement(intent, observed)
+            if read_json(journal) != record or evaluate() != (state, packet, snapshot_digest):
+                return hold("reservation or inputs changed during settlement verification")
+            return replay_outcome(
+                state, intent, intent, packet, settlement, already_applied=False, proof_ready=proof_ready,
+            )
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return hold("referee attempt unavailable or uncertain")

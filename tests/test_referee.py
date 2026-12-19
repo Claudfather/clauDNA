@@ -540,3 +540,76 @@ def test_common_late_high_hold_blocks_incidental_rating_call(slate):
     mandatory = classify_slate(with_critical)
     assert mandatory.action == "mandatory"
     assert mandatory.required == ("F3",) and mandatory.blocked_required == ("F1",)
+
+
+@pytest.mark.parametrize("scenario", ["success", "drift", "unsettled", "unqualified", "opt-out", "prior-intent"])
+def test_round_adapter_pins_originals_and_dispatches_at_most_once(
+    tmp_path, slate, convergence_inputs, scenario,
+):
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    from claudna.referee import run_pinned_round
+    from claudna.session_store.fsio import read_json
+
+    root = tmp_path.resolve()
+    operation_id = "op-8dad5fa961d14877909c4138e2032f53"
+    operation = root / "operations" / operation_id
+    operation.mkdir(parents=True)
+    report = operation / "original.md"
+    raw = b"accepted synthetic reviewer bytes"
+    report.write_bytes(raw)
+    round_id = "1" * 64
+    journal = operation / f"referee-{round_id}.json"
+    subject, advisories, excerpts, options = convergence_inputs
+    packet = project_convergence(subject, advisories, excerpts, **options)
+    state = replace(slate, findings=(SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Low", "Medium"))))
+    if scenario == "opt-out":
+        state = replace(state, preference=RefereePreference(False, "explicit"))
+    attempts = []
+    if scenario == "prior-intent":
+        # A partial or unparseable prior write still prevents dispatch.
+        journal.write_bytes(b"{")
+
+    def preflight(originals):
+        assert originals == (raw,)
+        return state, packet, sha256(raw).hexdigest()
+
+    def transport(intent, payload):
+        assert payload == packet.payload
+        assert read_json(journal)["packet_digest"] == packet.digest
+        attempts.append(intent)
+        if scenario == "drift":
+            report.write_bytes(b"different bytes")
+        return subprocess.run(
+            [sys.executable, "-I", "-c",
+             'import json, sys; assert json.load(sys.stdin)["mode"] == "convergence"; '
+             'print(json.dumps({"decision": "stop", "ids": [], "reason": "No value."}))'],
+            input=payload, capture_output=True, check=True,
+        )
+
+    def verify_settlement(intent, observed):
+        assert observed.returncode == 0 and not observed.stderr and intent == attempts[0]
+        return VerifiedSettlement(
+            intent, observed.stdout.decode(), "accepted", True, scenario != "unsettled", True,
+        ), ()
+
+    def call():
+        return run_pinned_round(
+            root=root, operation_id=operation_id, round_id=round_id,
+            report_pins=((Path(report.relative_to(root)), sha256(raw).hexdigest()),),
+            preflight=preflight,
+            select_route=lambda _preference, _mode: "unqualified" if scenario == "unqualified" else "candidate",
+            transport=transport, verify_settlement=verify_settlement,
+        )
+
+    result = call()
+    if scenario == "success":
+        assert result.deferred == ("F2", "F7")
+    elif scenario == "opt-out":
+        assert result.plan.action == "legacy"
+    else:
+        assert result.plan.action == "hold"
+    call()
+    assert len(attempts) == (1 if scenario in ("success", "drift", "unsettled") else 0)

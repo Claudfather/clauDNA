@@ -16,6 +16,14 @@ Targeted development and Python 3.9 tests exercise the default and opt-out choic
 
 The offline policy can classify a verified slate with at most one rating dispute, project an exact packet, and replay a supported settled outcome against current pins. It requires independent caller evidence for authorization, settlement, source coverage, and semantic support. It holds on rejected or uncertain replies rather than selecting a fallback itself. Interacting disputes, disputed validity, native receipt collection, workflow wiring, and release activation are outside this verifier.
 
+The private internal round adapter also has a synthetic subprocess test using
+session-store verified reads of actual report files, an exclusive lock and a
+durable reservation readback. It consumes independently supplied preflight,
+route and settlement adapters, none of which can be set by CLI flags or
+received from worker text. The packaged readiness command still reports
+runner unavailable: the skills do not register a native adapter, and the
+private Review Work handoff has no machine reader for the accepted bundle.
+
 ## 2. Synthetic native test
 
 Use the existing authorized Claude subscription and exact local CLI if suitable; a new API account is not a default requirement. Do not substitute a different account, transport, model, or weaker isolation to obtain a pass. Use a disposable empty workspace and inert fixtures only, with no real repo data, instructions, credentials, or parent transcript in the input. Keep a separate synthetic context marker outside all intended worker input. This test is distinct from the scored benchmark.
