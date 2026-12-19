@@ -65,7 +65,7 @@ def test_review_work_finalizes_once_and_polish_owns_followup():
     review = (ROOT / "skills/review-work/SKILL.md").read_text()
     bundle = review.split("### Finalize a private round for Polish", 1)[1].split("## Shared support files", 1)[0]
     for gate in ("individual and required joint results", "no existing hold",
-                 "original report locators", "at most once per immutable round packet",
+                 "original report locators", "at most once per logical review round",
                  "verified restricted route", "only to the calling session",
                  "No additional review, research, or retry"):
         assert gate in bundle

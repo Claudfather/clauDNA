@@ -76,7 +76,8 @@ Individual reviewers do not run the finalizer or dispatch more work.
 When multiple material findings, overlap, or dissent make navigation useful,
 the shared coordinator running this finalizer may add one private overview
 alongside the bundle. Use only the [shared Synthesize handoff](../ironclad/synthesis-handoff.md),
-at most once per immutable round packet, with a verified restricted route.
+at most once per logical review round, using its immutable packet and a
+verified restricted route.
 Skip the overview for a trivial single finding, an incomplete round, or an
 unavailable route. No additional review, research, or retry. Show an accepted
 view only to the calling session, outside public output or authoritative

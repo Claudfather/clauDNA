@@ -131,8 +131,8 @@ missing-evidence rules and omit the optional view if the accepted bytes
 cannot be verified. Deduplicate: findings sharing the same file/line and the same concern collapse to one, keeping the higher severity and noting both contributing lenses. Preserve lens attribution. Sort findings into sections in this order — **Blockers, Risks, Gaps, Questions, Observations** — and omit any empty section.
 
 **Optional presentation pass.** After Phase 6 is settled and the ordinary aggregation is
-complete, use [the Synthesize handoff](synthesis-handoff.md) once for the immutable panel
-packet, only on a host with a verified separate read-only worker. No pass in single-lens
+complete, use [the Synthesize handoff](synthesis-handoff.md) at most once per logical review
+round, using the immutable panel packet. Run it only on a host with a verified separate read-only worker. No pass in single-lens
 mode or on a hold that already stops the run. Keep the overview private in the calling
 session, outside the canonical report, publication edition, and automatic result. Use the
 originals and ordinary aggregation for Phases 8–10 regardless of the pass outcome.
