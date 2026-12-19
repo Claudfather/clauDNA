@@ -58,3 +58,26 @@ def test_expected_admission_for_competing_or_unverified_claims(claim, readback, 
     for gate in ("documented atomic exclusive claim", "independently read back",
                  "Only the observed winner may launch", "Do not clear, take over"):
         assert gate in handoff
+
+
+def test_round_claim_is_independent_of_changed_accepted_packet():
+    original = [("review-a", "completed", b"original", "scratch")]
+    changed = [("review-a", "completed", b"changed", "scratch"),
+               ("review-b", "missing", None, None)]
+    assert fixture_identity(original) != fixture_identity(changed)
+    claims = {}
+
+    def claim(round_id, packet):
+        key = ("ironclad", "original-owner", round_id)
+        if key in claims:
+            return False
+        claims[key] = fixture_identity(packet)
+        return True
+
+    assert claim("existing-round-1", original)
+    assert not claim("existing-round-1", changed)
+    assert claims[("ironclad", "original-owner", "existing-round-1")] == fixture_identity(original)
+    assert claim("fresh-round-2", changed)
+    handoff = (ROOT / "skills/ironclad/synthesis-handoff.md").read_text()
+    assert "at most once per logical review round" in handoff
+    assert "not in the claim key" in handoff and "never permit a second" in handoff

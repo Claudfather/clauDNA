@@ -25,7 +25,7 @@ and handoff decisions; a referee, if present, stays independent.
    each ID to its accepted report digest, reviewed revision and exact original
    location, never to a display title or heading. Missing reports have no
    invented findings and remain missing under the caller's original rules.
-2. **Dispatch at most once for the packet.** Use a versioned packet identity:
+2. **Dispatch at most once per logical review round.** Use a versioned packet identity:
    SHA-256 of compact UTF-8 JSON with sorted object keys, no whitespace,
    and arrays sorted by their stable identity. Include workflow kind, original
    owner binding (not a replacement worker), existing round identity, sorted
@@ -36,9 +36,11 @@ and handoff decisions; a referee, if present, stays independent.
    ID assigned on resume.
    Before any launch, require an existing authorized owner record with
    documented atomic exclusive claim (not read-then-write, atomic replace,
-   or a merely asserted single writer). Claim that stable packet identity
-   once and independently read back the exact owner, round, digest, and
-   attempt identity. Only the observed winner may launch, once. Skip on
+   or a merely asserted single writer). Claim the canonical workflow, original owner binding, and existing
+   logical round identity once. Store the accepted packet digest in the record,
+   not in the claim key. Before dispatch, independently read back the exact owner, round, digest,
+   and attempt identity. Changed report bytes or roster never permit a second
+   attempt for the same round. Only the observed winner may launch, once. Skip on
    prior/current duplicate, claim loss or contention, missing or uncertain
    readback, or an unavailable primitive. Do not clear, take over, or
    recreate a claim after interruption; no retry on an absent/invalid/unknown
