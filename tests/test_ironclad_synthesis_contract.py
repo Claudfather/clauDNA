@@ -22,10 +22,11 @@ def test_presentation_is_after_panel_and_outside_authority():
         assert guard in handoff
 
 
-@pytest.mark.parametrize("defect", [None, "no-return", "unknown-anchor", "omit-blocker", "invent-reviewer"])
-def test_frozen_panel_expected_outcomes(defect):
+@pytest.mark.parametrize("packet", ["panel", "polish-round"])
+@pytest.mark.parametrize("defect", [None, "no-return", "unknown-anchor", "omit-blocker", "roster-mismatch"])
+def test_frozen_panel_expected_outcomes(packet, defect):
     """Exercise the fixture's acceptance oracle without claiming model compliance."""
-    data = json.loads((ROOT / "tests/fixtures/ironclad-synthesis/panel.json").read_text())
+    data = json.loads((ROOT / f"tests/fixtures/ironclad-synthesis/{packet}.json").read_text())
     originals = {lens: contents.encode() for lens, contents in data["originals"].items()}
     pinned = dict(originals)
     roster_missing = set(data["expected"]) - set(originals)
@@ -41,8 +42,8 @@ def test_frozen_panel_expected_outcomes(defect):
         candidate["themes"][0]["ids"].append("unknown")
     elif defect == "omit-blocker":
         candidate["themes"][1]["ids"].clear()
-    elif defect == "invent-reviewer":
-        candidate["missing"].clear()
+    elif defect == "roster-mismatch":
+        candidate["missing"].append("not-on-roster")
 
     # The fixture oracle tests what a caller should accept; it does not dispatch.
     overview = None
@@ -58,3 +59,21 @@ def test_frozen_panel_expected_outcomes(defect):
                 if b"[blocker]" in pinned[lens].splitlines()[number]]
     assert {"converged": not blockers, "eligible": not blockers and not roster_missing,
             "blockers": blockers} == data["verdict"]
+
+
+def test_review_work_finalizes_once_and_polish_owns_followup():
+    review = (ROOT / "skills/review-work/SKILL.md").read_text()
+    bundle = review.split("### Finalize a private round for Polish", 1)[1].split("## Shared support files", 1)[0]
+    for gate in ("individual and required joint results", "no existing hold",
+                 "original report locators", "at most once per immutable round packet",
+                 "verified restricted route", "only to the calling session",
+                 "No additional review, research, or retry"):
+        assert gate in bundle
+
+    polish = (ROOT / "skills/polish/SKILL.md").read_text()
+    _, rest = polish.split("Only complete rounds on unchanged inputs count toward approval", 1)
+    view, owned = rest.split("4. Match findings by defect and requirement.", 1)
+    assert "private round finalizer" in view
+    assert "Polish does not launch a second synthesis" in view
+    assert "Use only the original reports" in view
+    assert "5. Select fixes" in owned and "Synthesize" not in owned

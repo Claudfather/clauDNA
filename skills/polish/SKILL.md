@@ -50,6 +50,13 @@ Use [private dispatch](../review-work/SKILL.md#private-reviewers-for-polish) for
 1. Read back the remote PR and compare the head to the tested commit. On mismatch hold for reconciliation. Pin the base, merge base, diff, spec and any combined inputs. Start **fresh independent** `gpt-6.2-sol` reviewers through /claudna:review-work with explicit `pr --private` for one or `multi-pr --private` for several in the same repo. Group by repository. Give each reviewer its requirements, exclusions and verification evidence. Require actual completed waits. If dispatch or the requested model is unavailable, report the gap. Inline fallback (§14 of `../_shared/orchestration-guide.md`) cannot replace independence.
 2. For interacting changes also assign a fresh Sol reviewer all relevant pinned diffs, integration checks and each proposed intermediate landing, including across repositories. Require a joint verdict. Renew affected individual and joint reviews after any material change. Summaries cannot establish compatibility.
 3. Recheck the inputs. Only complete rounds on unchanged inputs count toward approval. Trace each individual and joint finding against the source and apply [Review Work's rubric](../review-work/severity-categories.md) before considering the round. Record both ratings and evidence for any disagreement, rejection or change. Hold the affected chain if a dispute changes the next action. Preserve the original verdict.
+   **Private round handoff.** After independent individual and required joint
+   reviews have returned verified originals for this unchanged private round,
+   and no existing hold stops the round, call Review Work's
+   [private round finalizer](../review-work/SKILL.md#finalize-a-private-round-for-polish)
+   once. It returns the original bundle and may supply a private navigation view.
+   Polish does not launch a second synthesis. Use only the original reports
+   and existing evidence for the decisions below. Missing evidence stays missing.
 4. Match findings by defect and requirement. Reuse the original ID even if the reviewer renamed it. Escalate if a required defect reopens or a round of required fixes resolves none of them. Check related branches for the same defect and return scope decisions to their owners.
 5. Select fixes by the round just completed, subject to the [review settings](#review-settings). Apply this default table to each confirmed in-scope finding, even with a mix of severities or an early approval.
 

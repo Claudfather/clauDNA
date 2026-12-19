@@ -1,12 +1,14 @@
 # Private panel presentation pass
 
-Use this only at Ironclad Phase 7. This is a rendering aid, not another lens,
-review, or authority. The implementation-readiness lens remains independent
-and mandatory wherever required. Run ordinary aggregation and apply existing
-holds before considering this pass.
+Use this only at Ironclad Phase 7 or from the private Review Work → Polish
+round handoff. This is a rendering aid, not another lens, review, referee, or
+authority. In Ironclad, the implementation-readiness lens remains independent
+and mandatory wherever required. Apply the caller's ordinary checks and holds
+before considering this pass. Polish alone owns fix selection, fold, review,
+and handoff decisions; a referee, if present, stays independent.
 
 1. **Freeze the packet.** In the existing private owner scratch, record the
-   exact reviewed revision, expected and observed lens roster (including failed,
+   exact reviewed revisions and input pins, expected and observed reviewer roster (including failed,
    blocked and missing lenses), and each available original's byte digest and
    owner-accessible locator. Keep each original in full, byte for byte, under
    the existing private access boundary. Retain a private index and exact copies
@@ -16,7 +18,7 @@ holds before considering this pass.
    permitted, omit the presentation pass. Assign private stable IDs to every
    original finding, including dissent and blockers before deduplication. Bind
    each ID to its original report and exact location. Missing reports have no
-   invented findings and remain missing under Ironclad's original rules.
+   invented findings and remain missing under the caller's original rules.
 2. **Dispatch at most once for the packet.** Bind a private attempt marker to
    the immutable packet digest using the existing owner record before launching.
    If that record cannot establish no earlier attempt, skip; never retry a
@@ -33,9 +35,9 @@ holds before considering this pass.
    Return the packet digest, an overview and topic sections referencing the
    supplied finding IDs, and the original missing/failed/blocked roster.
    Include every original ID at least once, keep dissent distinct, and state
-   which expected lenses returned no usable report. Any reference that would
+   which expected reviewers returned no usable report. Any reference that would
    require access beyond the packet is a gap, not a research request. Do not
-   launch another skill or worker, re-enter Ironclad, change or invent a
+   launch another skill or worker, re-enter the caller, change or invent a
    finding, re-rate or dispose of it, infer consensus from silence, or state an
    eligibility, convergence or approval decision. Return text only to the
    calling session; write no files.
@@ -48,7 +50,7 @@ holds before considering this pass.
    links, or content that cannot be checked. If unsafe, invalid, absent or
    uncertain, omit the overview and report its unavailability privately; do not
    re-poll or stop valid original-based work. An original changed or missing
-   after launch is handled under Ironclad's existing evidence rules, never
+   after launch is handled under the caller's existing evidence rules, never
    restored from worker text. On success show the additive private overview and
    finding links in the calling session only. Keep the canonical review,
    publication, verdict, follow-up and independent approval unchanged.

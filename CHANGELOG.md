@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Maintainers can export and inspect a separate Agent Plugins 1.0.0 package with completion verification and a shell check for Claudron availability. Existing marketplace selections and hooks are unchanged.
 - `/synthesize` organizes selected research into an answer, supporting reasons, and checkable evidence. Invoke it explicitly; it does not start new research or change existing workflows.
 - Ironclad can add a private Synthesize overview after a panel returns, without changing any original finding, hold, or decision.
+- Polish can add a private navigation view to substantial completed review rounds without changing any reviewer report or fix decision.
 
 ## [0.38.0] - 2026-12-17
 ### Changed

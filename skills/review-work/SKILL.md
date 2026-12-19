@@ -57,6 +57,28 @@ For this read-only route the coordinator performs the PR selection, provenance a
 
 When Polish requires independent Sol review, use actual fresh `gpt-6.2-sol` workers, one per PR. Provide the spec, exclusions and verification results with each assignment. Wait for completion. An inline pass cannot satisfy required independence (orchestration guide §14). For shared behavior require a separate **joint** verdict on all pinned diffs and combined checks. Polish owns the joint assignment across repositories. The summary table cannot replace it.
 
+### Finalize a private round for Polish
+
+Polish calls this handoff once after it receives the verified independent
+individual and required joint results for an unchanged private round, and only
+if no existing hold stops the round. Return the original report locators,
+verified digests, completion evidence, pinned inputs, and stable finding IDs
+with precise original locations. Keep individual and joint reports distinct;
+preserve overlaps, dissent, and verdict disagreements. A missing, failed, or
+blocked review remains explicit and cannot be replaced by this handoff.
+Individual reviewers do not run the finalizer or dispatch more work.
+
+When multiple material findings, overlap, or dissent make navigation useful,
+the shared coordinator running this finalizer may add one private overview
+alongside the bundle. Use only the [shared Synthesize handoff](../ironclad/synthesis-handoff.md),
+at most once per immutable round packet, with a verified restricted route.
+Skip the overview for a trivial single finding, an incomplete round, or an
+unavailable route. No additional review, research, or retry. Show an accepted
+view only to the calling session, outside public output or authoritative
+review records. Review Work supplies the bundle and optional view; neither
+changes the ordinary handoff, verdict, or any fix, fold, referee or approval
+decision. Ordinary one-off and public review modes are unchanged.
+
 ## Shared support files
 
 The three support files in this skill directory — `review-dimensions.md`, `severity-categories.md`, `red-flags-and-rationalizations.md` — are `pr.md`'s references and are shared by all modes: depth files and their subagents cite them by bare filename (same directory). Only the `pr` and `multi-pr` modes need `gh`; `changes` runs on git alone.
