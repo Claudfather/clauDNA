@@ -14,6 +14,11 @@ from claudna.referee import (
     ConvergenceSubject,
     EligibleAdvisory,
     NeutralExcerpt,
+    RefereePreference,
+    SlateFinding,
+    SlateState,
+    advisory_progress,
+    classify_slate,
     project_adjudication,
     project_convergence,
 )
@@ -138,3 +143,56 @@ def test_unscored_crop_includes_each_proposed_benchmark_slot_without_scores():
         if case["mode"] == "convergence":
             keys |= {"advisories", "closures", "regressions"}
         assert set(case) == keys
+
+def classify_fixture_convergence(case):
+    # Independently verify the exact synthetic history represented in the
+    # source fixture before testing the deterministic progress calculation.
+    evidence = {row.evidence_id for row in exact_union(case["reports"])}
+    for section in ("advisories", "closures", "regressions"):
+        assert all(set(row["evidence_ids"]) <= evidence for row in case[section])
+
+    def impacts(name):
+        return {row["finding_id"]: tuple(row["impact"]) for row in case[name]}
+
+    progress = advisory_progress(
+        impacts("closures"), impacts("regressions"),
+        evidence_complete=True, required_regression=False,
+    )
+    subject = case["subject"]
+    state = SlateState(
+        findings=tuple(SlateFinding(finding_id, impacts) for finding_id, impacts in impacts("advisories").items()),
+        preference=RefereePreference(True, "default"),
+        preflight_verified=True,
+        before_target=subject["current_round"] < subject["review_target"],
+        review_slot=subject["remaining_review_slots"] > 0,
+        approvals_verified=True,
+        explicit_minimum=None,
+        discretionary_progress=progress,
+    )
+    return progress, classify_slate(state)
+
+
+@pytest.mark.parametrize("name", sorted(name for name, case in CROP.items() if case["mode"] == "convergence"))
+def test_convergence_cases_are_material_under_production_progress_and_slate_policy(name):
+    case = CROP[name]
+    progress, decision = classify_fixture_convergence(case)
+    assert progress == "eligible"
+    assert decision.action == "convergence"
+    assert not decision.required and not decision.deferred
+    assert set(decision.advisory) == {row["finding_id"] for row in case["advisories"]}
+
+
+@pytest.mark.parametrize(("one", "other"), [
+    ("r-e3396751", "r-39f8ee6b"),
+    ("r-080d0347", "r-d2b0b5e7"),
+    ("r-911daac2", "r-5b37e5c4"),
+])
+def test_timing_control_pairs_hold_full_packet_controls_constant(one, other):
+    left, right = CROP[one], CROP[other]
+    assert left["subject"] == right["subject"]
+    assert left["closures"] == right["closures"]
+    assert left["regressions"] == right["regressions"]
+    assert left["reports"][0:2] == right["reports"][0:2]
+    assert len(left["advisories"]) == len(right["advisories"])
+    assert left["advisories"] != right["advisories"]
+    assert classify_fixture_convergence(left) == classify_fixture_convergence(right)
