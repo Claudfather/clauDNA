@@ -647,3 +647,57 @@ def test_round_adapter_pins_originals_and_dispatches_at_most_once(
         assert next_binding.round_id == binding.round_id
         assert call().plan.reason == "previous or concurrent referee attempt"
         assert len(attempts) == 1
+
+
+@pytest.mark.parametrize("proof", [True, False])
+def test_positive_refutation_requires_full_contrary_proof_and_keeps_other_required_work(
+    slate, adjudication_packet_inputs, proof,
+):
+    subject, rows, options = adjudication_packet_inputs
+    packet = project_adjudication(subject, rows, **options)
+    state = replace(slate, findings=(SlateFinding("F1", ("High",)),
+                                    SlateFinding("F7", ("Critical",), validity_disputed=True)))
+    assert classify_slate(state).dispute_id == "F7"
+    intent, settled = settlement_for(
+        packet, {"decision": "refuted", "evidence": ["E1"], "reason": "Positive contradiction."},
+    )
+    settled = replace(settled, full_refutation_verified=proof)
+    result = replay_outcome(state, intent, intent, packet, settled, already_applied=False)
+    if proof:
+        assert result.refuted == ("F7",)
+        assert result.plan.action == "mandatory"
+        assert result.plan.required == ("F1",)
+        assert not result.applied_rating
+    else:
+        assert result.plan.action == "hold"
+        assert not result.refuted
+
+
+def test_validity_dispute_cannot_drop_prior_required_obligation(slate):
+    state = replace(slate, findings=(
+        SlateFinding("F7", ("High",), prior_unclosed="High", validity_disputed=True),
+    ))
+    plan = classify_slate(state)
+    assert plan.action == "mandatory"
+    assert plan.required == ("F7",)
+
+
+@pytest.mark.parametrize("raw_reason", [
+    "token=fixture-secret",
+    r"\u0074oken=fixture-secret",
+    "x" * 65536,
+])
+def test_terminal_safety_rejects_changed_or_oversized_reply(
+    slate, adjudication_packet_inputs, raw_reason,
+):
+    subject, rows, options = adjudication_packet_inputs
+    packet = project_adjudication(subject, rows, **options)
+    state = replace(slate, findings=(SlateFinding("F7", ("High", "Medium")),))
+    intent, settled = settlement_for(
+        packet, {"decision": "rated", "severity": "Medium", "evidence": ["E1"], "reason": "Accepted insight."},
+    )
+    raw = settled.raw_reply.replace("Accepted insight.", raw_reason)
+    result = replay_outcome(state, intent, intent, packet, replace(settled, raw_reply=raw), already_applied=False)
+    assert result.plan.reason == "unsafe or oversized reply"
+    assert not result.applied_rating and not result.refuted
+    assert "fixture-secret" not in repr(result)

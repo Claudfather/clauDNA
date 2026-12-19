@@ -834,7 +834,7 @@
     "lib/claudna/delegation.py": "f6cab2aa95c7484e9da0b368ab073d927f00e908c955f7c6926ead52cbeba293",
     "lib/claudna/package_support/host-policy.json": "595056dad19cd8181e7ef69bd6ad67c9ebcbcb0d1578f4fb5532d95242418c51",
     "lib/claudna/redact.py": "5d6bd49696b23e9398c39c0a7f9cf8bf273c4d99f11f73d4358804155b60961f",
-    "lib/claudna/referee.py": "d11bf7d0074c721e803fa5c6129d43a0dd58871b9ddc08041a01eea55221e5f6",
+    "lib/claudna/referee.py": "d5976f623875769e297b589dd0eba77a44c9dfacb06362d055ac708bdeabd503",
     "lib/claudna/release_notice.py": "6b54d3821a0ad87f15a3e47821190339bcbf2055af207ccc5eb76a35a7f67b9f",
     "lib/claudna/screen.py": "faabb030f03657572bb7d761aa693f889657624998e73af440436c60534006c5",
     "lib/claudna/session_store/__init__.py": "7492f9c91d4e9a0de270de23429e295b735f74334fdf029787025df41bc55de1",

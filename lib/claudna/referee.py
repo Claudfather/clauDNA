@@ -730,6 +730,7 @@ class SlateFinding:
     verification_possible: bool = True
     unchanged_failed_remedy: bool = False
     prior_unclosed: Literal["High", "Critical"] | None = None
+    validity_disputed: bool = False
 
 
 @dataclass(frozen=True)
@@ -763,12 +764,12 @@ class SlatePlan:
 
 
 def classify_slate(state: SlateState) -> SlatePlan:
-    """Offline pre-call selection for the verified single-rating-dispute subset.
+    """Offline pre-call selection for one independently identified material dispute.
 
     The caller must independently check exact immutable inputs, complete reports,
     authority, previous intent, equivalent finding identity and prior required
-    progress. A false or absent preflight holds. Interacting disputes and claims
-    disputing validity (as opposed to severity) are intentionally unsupported.
+    progress. A false or absent preflight holds. Interacting disputes are
+    intentionally unsupported, including a disputed validity with two ratings.
     Suggestions are never dispatch, approval, settlement or proof of eligibility.
     """
     if state.preflight_verified is not True:
@@ -798,11 +799,13 @@ def classify_slate(state: SlateState) -> SlatePlan:
             or type(row.verification_possible) is not bool
             or type(row.unchanged_failed_remedy) is not bool
             or row.prior_unclosed not in (None, "High", "Critical")
+            or type(row.validity_disputed) is not bool
+            or (row.validity_disputed and len(row.ratings) != 1)
         ):
             return SlatePlan("hold", reason="invalid or duplicate finding")
         seen.add(row.finding_id)
     findings = sorted(state.findings, key=lambda row: row.finding_id)
-    disputes = [row for row in findings if len(row.ratings) == 2]
+    disputes = [row for row in findings if len(row.ratings) == 2 or row.validity_disputed]
     if len(disputes) > 1:
         return SlatePlan("hold", reason="interacting disputes not supported")
     if not state.review_slot and (
@@ -817,9 +820,11 @@ def classify_slate(state: SlateState) -> SlatePlan:
             prior_unclosed=row.prior_unclosed,
         )
 
-    def partition(dispute_rating=None):
+    def partition(dispute_rating=None, *, refuted_id=None):
         required, blocked, advisory, deferred, ranges, unprovable = [], [], [], [], [], []
         for row in findings:
+            if row.finding_id == refuted_id and row.prior_unclosed is None:
+                continue
             rating = dispute_rating if len(row.ratings) > 1 and dispute_rating is not None else row.ratings[0]
             disposition = gate(row, rating)
             if disposition.required_closure and (not row.verification_possible or row.unchanged_failed_remedy):
@@ -859,7 +864,10 @@ def classify_slate(state: SlateState) -> SlatePlan:
 
     if disputes:
         disputed = disputes[0]
-        first, second = map(partition, disputed.ratings)
+        if disputed.validity_disputed:
+            first, second = partition(), partition(refuted_id=disputed.finding_id)
+        else:
+            first, second = map(partition, disputed.ratings)
         common_blocked = tuple(sorted(set(first.blocked_required) & set(second.blocked_required)))
         invariant_unprovable = tuple(sorted(set(first.unprovable_required) & set(second.unprovable_required)))
         if first.action == second.action == "hold" and common_blocked:
@@ -900,6 +908,9 @@ class VerifiedSettlement:
     authorization_verified: bool
     settlement_verified: bool
     semantic_support_verified: bool
+    # This must attest independently checked positive contradiction of every
+    # supported material trigger, not just complete packet coverage.
+    full_refutation_verified: bool = False
 
 
 @dataclass(frozen=True)
@@ -907,6 +918,7 @@ class OutcomeReplay:
     plan: SlatePlan
     applied_rating: FindingSeverity | None = None
     deferred: tuple[str, ...] = ()
+    refuted: tuple[str, ...] = ()
 
 
 def replay_outcome(
@@ -927,6 +939,8 @@ def replay_outcome(
     Originals remain immutable. This module does not verify receipts itself.
     """
     from hashlib import sha256
+
+    from .redact import redact_strings, redact_text
 
     def hold(reason):
         return OutcomeReplay(SlatePlan("hold", reason=reason))
@@ -957,16 +971,39 @@ def replay_outcome(
 
     plan = classify_slate(state)
     try:
+        raw_reply = settlement.raw_reply
+        if (
+            not isinstance(raw_reply, str)
+            or len(raw_reply.encode("utf-8")) > 65536
+            or redact_text(raw_reply) != raw_reply
+        ):
+            return hold("unsafe or oversized reply")
+        # JSON escapes can hide sensitive strings from a raw-text check.
+        decoded = decode_reply(raw_reply)
+        if redact_strings(decoded) != decoded:
+            return hold("unsafe or oversized reply")
         packet_obj = decode_reply(packet.payload.decode("utf-8"))
         if plan.action == "adjudicate" and isinstance(packet, AdjudicationPacket):
             if packet_obj.get("mode") != "adjudicate" or plan.dispute_id is None:
                 return hold("adjudication packet conflict")
             allowed = [anchor["id"] for anchor in packet_obj["evidence"]]
             reply = validate_reply("adjudicate", settlement.raw_reply, allowed)
+            if reply["decision"] == "refuted":
+                disputed = next(row for row in state.findings if row.finding_id == plan.dispute_id)
+                if settlement.full_refutation_verified is not True:
+                    return hold("complete refutation proof unavailable")
+                if disputed.prior_unclosed is not None:
+                    return hold("prior closure obligation is independent of refutation")
+                remaining = tuple(row for row in state.findings if row.finding_id != plan.dispute_id)
+                return OutcomeReplay(
+                    classify_slate(replace(state, findings=remaining)),
+                    refuted=(plan.dispute_id,),
+                )
             if reply["decision"] != "rated":
-                return hold("inconclusive or unsupported validity change")
+                return hold("inconclusive ruling")
             updated = tuple(
-                replace(row, ratings=(reply["severity"],)) if row.finding_id == plan.dispute_id else row
+                replace(row, ratings=(reply["severity"],), validity_disputed=False)
+                if row.finding_id == plan.dispute_id else row
                 for row in state.findings
             )
             return OutcomeReplay(
