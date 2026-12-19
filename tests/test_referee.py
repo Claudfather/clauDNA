@@ -724,14 +724,22 @@ def test_adjudication_cannot_change_outside_dispute_kind(
     assert not result.refuted and not result.applied_rating
 
 
-def test_deep_untrusted_reply_holds_before_decoded_string_walk(slate, adjudication_packet_inputs):
+@pytest.mark.parametrize("depth", [100, 3000])
+def test_deep_untrusted_reply_holds_before_decoded_string_walk(
+    slate, adjudication_packet_inputs, monkeypatch, depth,
+):
+    import claudna.redact as redaction
+
     subject, rows, options = adjudication_packet_inputs
     packet = project_adjudication(subject, rows, **options)
     state = replace(slate, findings=(SlateFinding("F7", ("High", "Medium")),))
     intent, settled = settlement_for(
         packet, {"decision": "rated", "severity": "Medium", "evidence": ["E1"], "reason": "Accepted insight."},
     )
-    deep = '{"reason":' + "[" * 3000 + '"nested"' + "]" * 3000 + "}"
+    deep = '{"reason":' + "[" * depth + '"nested"' + "]" * depth + "}"
+    if depth == 100:
+        assert isinstance(json.loads(deep)["reason"], list)
+    monkeypatch.setattr(redaction, "redact_strings", lambda _value: pytest.fail("malformed reply walked"))
     hold = replay_outcome(state, intent, intent, packet, replace(settled, raw_reply=deep), already_applied=False)
     assert hold.plan.action == "hold"
 
