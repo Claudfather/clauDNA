@@ -860,13 +860,16 @@ def classify_slate(state: SlateState) -> SlatePlan:
     if disputes:
         disputed = disputes[0]
         first, second = map(partition, disputed.ratings)
-        invariant = tuple(sorted(set(first.unprovable_required) & set(second.unprovable_required)))
-        if invariant:
+        common_blocked = tuple(sorted(set(first.blocked_required) & set(second.blocked_required)))
+        invariant_unprovable = tuple(sorted(set(first.unprovable_required) & set(second.unprovable_required)))
+        if first.action == second.action == "hold" and common_blocked:
             # Other required work remains descriptive only on the hold; no
             # referee, approval, or fold is authorized by this result.
             return SlatePlan(
-                "hold", blocked_required=tuple(sorted(set(first.blocked_required) & set(second.blocked_required))),
-                reason="invariant required remedy not verifiable", unprovable_required=invariant,
+                "hold", blocked_required=common_blocked,
+                reason=("invariant required remedy not verifiable" if invariant_unprovable
+                        else "invariant required obligation holds"),
+                unprovable_required=invariant_unprovable,
                 independent_required=tuple(sorted(set(first.independent_required) & set(second.independent_required))),
                 deferred=tuple(sorted(set(first.deferred) & set(second.deferred))),
             )

@@ -522,3 +522,21 @@ def test_convergence_stop_transition_preserves_independent_recheck(
     assert result.plan.action == ("independent-recheck" if needs_recheck else "check_approval")
     assert result.deferred == ("F2", "F7")
     assert result.plan.advisory == result.plan.required == ()
+
+
+def test_common_late_high_hold_blocks_incidental_rating_call(slate):
+    late = replace(
+        slate, before_target=False, explicit_minimum="Critical", review_slot=True,
+        findings=(SlateFinding("F1", ("High",)), SlateFinding("F2", ("High", "Medium"))),
+    )
+    outcome = classify_slate(late)
+    assert outcome.action == "hold" and outcome.dispute_id is None
+    assert outcome.blocked_required == ("F1",) and not outcome.unprovable_required
+    assert not outcome.required and not outcome.advisory
+
+    # The optimization applies only when both branches really hold:
+    # independently eligible Critical work still goes first.
+    with_critical = replace(late, findings=(late.findings[0], SlateFinding("F3", ("Critical",))))
+    mandatory = classify_slate(with_critical)
+    assert mandatory.action == "mandatory"
+    assert mandatory.required == ("F3",) and mandatory.blocked_required == ("F1",)
