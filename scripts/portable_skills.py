@@ -55,9 +55,12 @@ def split_once(text: str, marker: str) -> tuple[str, str]:
     return before, after
 
 
-def entry(name: str, description: str, body: str) -> bytes:
+def entry(name: str, description: str, body: str, *, explicit_only: bool = False) -> bytes:
     require(0 < len(description.strip()) <= 1024, "invalid portable description")
-    header = f"---\nname: {name}\ndescription: {json.dumps(description, ensure_ascii=False)}\n---\n"
+    header = f"---\nname: {name}\ndescription: {json.dumps(description, ensure_ascii=False)}\n"
+    if explicit_only:
+        header += "disable-model-invocation: true\n"
+    header += "---\n"
     require(len(body.encode()) <= ANTIGRAVITY_BODY_BYTES, "portable instructions exceed preload limit")
     return (header + body).encode()
 
@@ -350,6 +353,7 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
             "Use only when the user explicitly requests Synthesize to organize selected research in this chat.",
             "Run only when directly requested by the user. Do not invoke implicitly or as another workflow's step.\n\n"
             + texts["skills/synthesize/SKILL.md"],
+            explicit_only=portable_host in PORTABLE_ROOTS,
         ),
         "skills/claudna-adversarial-review/SKILL.md": adversarial_review(texts["skills/adversarial-review/SKILL.md"]),
     }

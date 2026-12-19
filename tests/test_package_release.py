@@ -150,12 +150,18 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
     ("antigravity-cli", ".agents/plugins/claudna-portable/", "grok-build"),
     ("grok-build+antigravity-cli", ".grok/", "grok-build"),
 ])
-def test_portable_host_only_changes_layout(repo, tmp_path, target, prefix, other, maintainer_toolchain):
+def test_portable_host_projects_layout_and_synthesize_invocation_policy(repo, tmp_path, target, prefix, other, maintainer_toolchain):
     default, output = tmp_path / "default", tmp_path / target
     parent = build(repo, "HEAD", default, standalone=True, portable=True)
     original = read_tree(default / "portable/package", exact=True)
     expected = {prefix + path: item for path, item in original.items()
                 if path.startswith("skills/") or target == "antigravity-cli"}
+    synthesize = "skills/claudna-synthesize/SKILL.md"
+    mode, generic_body = original[synthesize]
+    generic_header, body = generic_body.split(b"\n---\n", 1)
+    assert b"disable-model-invocation" not in generic_header
+    assert b"Run only when directly requested by the user." in body
+    expected[prefix + synthesize] = (mode, generic_header + b"\ndisable-model-invocation: true\n---\n" + body)
     if target == "grok-build+antigravity-cli":
         # Both hosts resolve the same files. Only this discovery entry gets a filter.
         names = ["claudna-adversarial-review", "claudna-forge", "claudna-status", "claudna-synthesize",

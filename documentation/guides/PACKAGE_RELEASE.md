@@ -191,11 +191,16 @@ to describe the three existing distributions.
 ### Stage a project layout for review
 
 The optional `--portable-host` selects a project-relative layout for the
-same six skills and three references. The portable Synthesize entry carries its
-direct-request gate in the instructions; automatic invocation blocking is not a
-qualified host capability. Ironclad is not exported because its independent review
-workers are not qualified on these hosts. Leave it off for the generic plugin
-above. The separate `--host` option still identifies the maintainer session.
+same six skills and three references. The Grok Build Terminal UI and Antigravity
+CLI layouts add `disable-model-invocation: true` only to Synthesize, as documented
+for [Grok Build Terminal UI](https://docs.grok.com/build/features/skills-plugins-marketplaces)
+and the [Antigravity skill frontmatter](https://antigravity.google/docs/build-plugins/#agent-skills).
+The combined layout still uses one physical copy. The generic Agent Plugins
+layout keeps its original frontmatter and direct-request instruction. This is
+a packaging assertion, not native confirmation that either CLI enforces it,
+and it does not qualify the desktop or IDE surfaces. Ironclad is not exported
+because its independent workers are not qualified on these hosts. The separate
+`--host` option still identifies the maintainer session.
 
 | Target | Root inside `portable/package.tar.gz` | Discovery contract |
 |---|---|---|

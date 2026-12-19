@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Polish can add a private navigation view to substantial completed review rounds without changing any reviewer report or fix decision.
 
 - Private Synthesize views use the exact original bytes accepted by review and skip unless the caller can prove an exclusive one-time attempt.
+- The Grok Build Terminal UI and Antigravity CLI project exports mark Synthesize as explicit-only in host frontmatter. The generic export remains unchanged.
 
 ## [0.38.0] - 2026-12-17
 ### Changed
