@@ -65,7 +65,7 @@ Use [private dispatch](../review-work/SKILL.md#private-reviewers-for-polish) for
 4. Match findings by defect and requirement. Reuse the original ID even if the reviewer renamed it. Escalate if a required defect reopens or a round of required fixes resolves none of them. Check related branches for the same defect and return scope decisions to their owners.
    Before selecting fixes, apply the [private referee handoff](../_shared/contracts/referee-handoff.md)
    to the accepted round. Polish alone owns this step. Use the existing decision
-   rules on a skipped check; never use the referee or the Synthesize view as a
+   rules on a skipped check; never use the referee or the optional navigation view as a
    substitute for independent approval.
 5. Select fixes by the round just completed, subject to the [review settings](#review-settings). Apply this default table to each confirmed in-scope finding, even with a mix of severities or an early approval.
 
