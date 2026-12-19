@@ -1,3 +1,11 @@
+---
+title: "Referee verification checklist"
+type: knowledge
+status: current
+owner: claudna
+created: 2026-12-19
+---
+
 # Referee verification checklist
 
 Referee is intended to default on for qualified routes on new runs. Explicit opt-out wins, recorded choices survive resume, and pre-feature runs retain legacy behavior unless the owner explicitly opts in. An unqualified route must not launch or silently fall back to another model. This checklist is not activation or launch authority.
