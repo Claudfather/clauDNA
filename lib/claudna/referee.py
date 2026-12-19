@@ -1135,7 +1135,9 @@ def read_private_review_round(store, *, owner, host, scope, manifest, digest):
             raise ValueError("accepted originals exceed round input limit")
         pins[relative] = row["sha256"]
 
-    identity = (owner, obj["scope"], operation, obj["slice"], obj["round"])
+    # Transfer of private custody on resume must not reset the attempt.
+    # Likewise, changed snapshot/report bytes must not mint a new attempt.
+    identity = (operation, obj["slice"], obj["round"])
     round_id = sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return PrivateReviewRound(operation, round_id, obj["snapshot"], tuple(sorted(pins.items())))
 

@@ -629,3 +629,21 @@ def test_round_adapter_pins_originals_and_dispatches_at_most_once(
         assert result.plan.action == "hold"
     call()
     assert len(attempts) == (1 if scenario in ("success", "drift", "unsettled") else 0)
+
+    if scenario == "success":
+        # Independently validated successor custody cannot repeat this same
+        # operation's original slice and round.
+        successor = "review-successor"
+        monkeypatch.setenv("CLAUDE_SESSION_ID", successor)
+        destination = store.session(successor).paths.artifacts
+        destination.mkdir(parents=True)
+        write_context(store, current_sid=successor, host=host, scope=scope, privacy="private")
+        next_original = destination / report.name
+        next_original.write_bytes(raw)
+        next_manifest = destination / manifest.name
+        next_manifest.write_bytes(manifest.read_bytes())
+        binding_args.update(owner=successor, manifest=next_manifest)
+        next_binding = read_private_review_round(store, **binding_args)
+        assert next_binding.round_id == binding.round_id
+        assert call().plan.reason == "previous or concurrent referee attempt"
+        assert len(attempts) == 1
