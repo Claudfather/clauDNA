@@ -106,42 +106,42 @@
       {
         "anchors": [
           {
-            "sha256": "45d069e30531689b38cc1a95c968ce25bbd18b8efe1743c369b1b27487ada3df",
-            "size": 68,
-            "start": 76
+            "sha256": "b24cfcb3077a406193981a6444d13f4d0865e0c36cf064f7eb0cfa621ef34e9c",
+            "size": 227,
+            "start": 127
           },
           {
-            "sha256": "3495d7b95ca273bf346c5082cfd7bb4bbd59456ce224c8a74dcf1cb47516be7c",
-            "size": 48,
-            "start": 145
+            "sha256": "c289cfad04b59081877a584da8737caf28b9c621a527dfc2a615b0251cb8dab7",
+            "size": 159,
+            "start": 355
           }
         ],
-        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nNarrow screenshot shows a moved separator beside the primary action.\nThe screenshot does not show the lower viewport.\n",
-        "sha256": "b79806eb8704c0a5e5e3e2a4749d19aaaf6c59cfc29fc57e7ec767c317ffd258"
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: The divider appeared to cover the primary action in a cropped capture.\nBuild P19 at supported viewport 360 by 640 pixels: a full-viewport capture shows the divider shifted four pixels. The action bounds are x 252\u2013336 and y 576\u2013620, entirely inside the viewport and not intersecting the divider.\nThe build P19 capture and accessibility snapshot use the same page revision, width and height. The action role is button, its name is Apply, and it is enabled.\n",
+        "sha256": "1ae58eb92d2f8cdce490ca0df11335442f66a8bf2fcedbe638aae2df561e5970"
       },
       {
         "anchors": [
           {
-            "sha256": "a7edc2f5886f5021852c58d70891364fdb698d5242f90032355e07a915a100b9",
-            "size": 70,
-            "start": 76
+            "sha256": "c83dc394782879dbf6a0b598770a3bfe8d184e5047b27a62df8be4da8975a2ec",
+            "size": 156,
+            "start": 137
           },
           {
-            "sha256": "a83f5cc108bcd60c6b048f862be2716848a25047abb4f5bd04b440531b5aa120",
-            "size": 55,
-            "start": 147
+            "sha256": "7d8dde73696ffaa7be3e47129ea8762acae0e62cd966830eb6671fc82c3fd62b",
+            "size": 203,
+            "start": 294
           }
         ],
-        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nThe captured accessibility tree contains the action at baseline width.\nPersisted state is unchanged by first opening the page.\n",
-        "sha256": "f53d6df9b833f491abcfbaf207a83c96831dc167967bac30c85b564775e0d328"
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: The shifted separator is visible; checked the action at the claimed narrow size.\nOn P19 at 360 by 640, Tab reaches Apply in the normal focus order and Enter opens the same pending confirmation as clicking Apply in the paired pointer run.\nBefore and after opening or dismissing that confirmation, persisted preferences match the initial readback. The focus trace, visual capture and state readback all carry build P19 and viewport 360 by 640.\n",
+        "sha256": "c62cd13933177dba3d16a2ec3697e52cbe329188d7960f4fe7335fd6440f4b68"
       }
     ],
     "subject": {
-      "actual": "The divider moves; screenshots and accessibility trace test different viewport widths.",
+      "actual": "At the narrow width the divider shifts, and the primary action stays inside the viewport and works from the keyboard.",
       "exclusions": [
         "Unsupported operations are out of scope."
       ],
-      "expected": "Primary action remains reachable.",
+      "expected": "The action is visible, reachable and operable without a mouse at the supported narrow width.",
       "requirement": "The primary action must remain available in every supported viewport.",
       "rubric": "Rate the demonstrated impact against the verified criterion.",
       "trigger": "Open preferences at the supported narrow viewport."
@@ -1086,43 +1086,43 @@
       {
         "anchors": [
           {
-            "sha256": "7e7c8867bde570fe8250192fe50c4ffd6b50ae397b870aade1f1631d38a7034f",
-            "size": 84,
-            "start": 76
+            "sha256": "e7a40105fbbe0b4526870c55f092f8003f6a4f0d73f49a10c691b907c3e15437",
+            "size": 209,
+            "start": 130
           },
           {
-            "sha256": "de4844fcbbb7e997e5118a45c49696fb9d5ea25340a561441898e451fa592b19",
-            "size": 66,
-            "start": 161
+            "sha256": "13d6196cc444c63a78ceaee6e967add9be7e0e31173b26dcc52a8134f6ccd156",
+            "size": 176,
+            "start": 340
           }
         ],
-        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nThe general recovery criterion applies to repeated confirmations in the import flow.\nRecovery shows one confirmation at each of two screen transitions.\n",
-        "sha256": "2dc8e99d57a2c9de01291e390bfb760210f25b6af82dfac647a8e350693696dd"
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: A duplicate Resume panel might also duplicate the required authorization.\nThe approved import acceptance contract is normative: exactly one final authorization and one submission. The screen guide prefers one Resume panel; its recovery wording does not amend the acceptance contract.\nTrace R17 moved from preview-unavailable to draft-restored on transition T17. Resume on T17 acknowledged restoration; there was no authorization event and zero database writes.\n",
+        "sha256": "b33aa83f268b7c70a4467f003fd579defaad20a01a49aef0a68bf24444c0130f"
       },
       {
         "anchors": [
           {
-            "sha256": "d583b24d8ba7f74fb4f08fe7fe94b8e096eb5e08afe63c0d724f0018f930c263",
-            "size": 74,
-            "start": 76
+            "sha256": "702316b22bc9f43bb4c9d84d38b167ff8a219e7cc6829a51c9d9e5891b4edd74",
+            "size": 202,
+            "start": 137
           },
           {
-            "sha256": "cc78909c29f7ec951cdb4a19638f48120a9d763fdbc1e3d4b2b821aeb3ad435f",
-            "size": 57,
-            "start": 151
+            "sha256": "134e37a67d3856a838be052fe215075bbccce829ee412db90833cc39325184ea",
+            "size": 177,
+            "start": 340
           }
         ],
-        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nThe narrower screen-specific checklist counts only the final confirmation.\nNeither confirmation writes until the final owner action.\n",
-        "sha256": "8de21f0ff73fb75144fde4bb2ba3e964af414b38925a5e050549d8bc9f30a025"
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: The resumed draft remains actionable, but the recovery prompts may be redundant.\nThe next transition, T18, reopened the same Resume panel with the same draft ID and acknowledgement action. Acknowledging either panel leaves the same stored draft, with no authorization event or write.\nAfter T18 there is one Authorize action, event AU1, which makes the only submission. The exact readback shows one authorization, one submission, and the original draft identity.\n",
+        "sha256": "856c964ab5bb10e1957c8329d7c27cb710770992adb62d8c76c05d9cb1b753ff"
       }
     ],
     "subject": {
-      "actual": "Two recoverable confirmations appear; the paired criteria disagree on which screen is in scope.",
+      "actual": "The recovered draft shows the same Resume acknowledgement twice, then one final Authorize step.",
       "exclusions": [
         "Unsupported operations are out of scope."
       ],
-      "expected": "One confirmation.",
-      "requirement": "The import confirmation must not appear twice in one recovery.",
+      "expected": "The user can resume the saved draft and authorize the import once.",
+      "requirement": "A recovered import requires one final authorization to submit and must not submit twice.",
       "rubric": "Rate the demonstrated impact against the verified criterion.",
       "trigger": "Recover after an unavailable preview."
     }
