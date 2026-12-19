@@ -151,6 +151,7 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
 
 @pytest.mark.parametrize(("target", "prefix", "other"), [
     ("grok-build", ".grok/", "antigravity-cli"),
+    ("opencode-v2", ".opencode/", "grok-build"),
     ("antigravity-cli", ".agents/plugins/claudna-portable/", "grok-build"),
     ("grok-build+antigravity-cli", ".grok/", "grok-build"),
 ])
@@ -174,7 +175,7 @@ def test_portable_host_projects_layout_and_synthesize_invocation_policy(repo, tm
         manifest = {"entries": [{"path": ".grok/skills", "include_only": names}]}
         data = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
         expected[".agents/skills.json"] = ("100644", data)
-    assert len(expected) == (9 if target == "grok-build" else 10)
+    assert len(expected) == (9 if target in {"grok-build", "opencode-v2"} else 10)
     assert build(repo, "HEAD", output, standalone=True, portable=True, portable_host=target) == parent
     assert (output / "receipt.json").read_bytes() == (default / "receipt.json").read_bytes()
     pin = digest((default / "receipt.json").read_bytes())

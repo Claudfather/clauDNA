@@ -365,7 +365,7 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
     }
     if portable_host is not None:
         require(portable_host in PORTABLE_ROOTS, "unknown portable host")
-        if portable_host in ("grok-build", GROK_ANTIGRAVITY):
+        if portable_host in ("grok-build", "opencode-v2", GROK_ANTIGRAVITY):
             del files["plugin.json"]
         root = PORTABLE_ROOTS[portable_host]
         files = {f"{root}/{path}": data for path, data in files.items()}

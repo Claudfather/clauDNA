@@ -34,6 +34,7 @@ PORTABLE_PLUGIN = "claudna-portable"
 GROK_ANTIGRAVITY = "grok-build+antigravity-cli"
 PORTABLE_ROOTS = {
     "grok-build": ".grok",
+    "opencode-v2": ".opencode",
     "antigravity-cli": f".agents/plugins/{PORTABLE_PLUGIN}",
     GROK_ANTIGRAVITY: ".grok",
 }

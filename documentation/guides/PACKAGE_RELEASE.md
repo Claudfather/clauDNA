@@ -207,14 +207,19 @@ because its independent workers are not qualified on these hosts. The separate
 | `grok-build+antigravity-cli` | `.grok/skills/` and `.agents/skills.json` | Grok reads the skills directly. An [Antigravity discovery manifest](https://antigravity.google/docs/customization-discovery/?tab=cli#discovery-manifests) points to those same directories. |
 | `grok-build` | `.grok/skills/` | [Grok Build Terminal UI](https://docs.grok.com/build/features/skills-plugins-marketplaces) reads individual skill directories. This layout omits `plugin.json`. |
 | `antigravity-cli` | `.agents/plugins/claudna-portable/` | [Antigravity CLI workspace discovery](https://antigravity.google/docs/customization-discovery/?tab=cli) loads the plugin directory with its manifest. [Agent Plugins 1.0.0 requires CLI 1.5.9 or later](https://antigravity.google/docs/build-plugins/). |
+| `opencode-v2` | `.opencode/skills/` | [OpenCode V2 project skill discovery](https://opencode.ai/docs/skills) scans this directory directly; there is no plugin manifest or installer. |
 
-For a shared project, use the combined target. It stores each skill and
+For a shared Grok Build and Antigravity project, use the combined target. It stores each skill and
 reference once, without links or a plugin wrapper. The manifest resolves
 `.grok/skills` from the project root. Its `include_only` lists the six
 exact names and filters only this Antigravity entry. Both hosts can discover
 other skills independently. Check the resolved source before crediting
 discovery, since [higher-priority skills](https://antigravity.google/docs/customization-discovery/?tab=cli#which-customization-wins)
 can shadow the workspace names.
+
+In OpenCode V2, `disable-model-invocation: true` omits Synthesize from the model’s advertised skill list; it is not an authorization boundary. The explicit entry is
+`@claudna-synthesize`. Native discovery and behavior have not been verified,
+and earlier OpenCode versions are not covered by this target.
 
 Choose one target and a fresh output directory. Use the same target at
 inspection time and supply the independently retained source receipt digest.

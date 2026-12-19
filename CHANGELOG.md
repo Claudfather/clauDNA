@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Maintainers can build and inspect an OpenCode V2 project-skill export from the same portable sources. Native behavior remains unverified.
 - The portable package includes standalone Synthesize for explicitly requested, read-only synthesis of selected research. Ironclad stays in the full package.
 - Maintainers can stage and verify one copy of six portable skills for Grok Build Terminal UI and Antigravity CLI together. Single-host project layouts are also available.
 - Portable completion checks can request an independent spec or code review using the shared reviewer prompts. Dispatch requires fresh, restricted children and observed completion. Ordinary verification starts no agents.
