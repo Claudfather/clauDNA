@@ -167,6 +167,11 @@
       "expect": "sync-branches"
     },
     {
+      "id": "coverage-synthesize",
+      "utterance": "Run $claudna:synthesize on these selected research notes. What did the trials show?",
+      "expect": "synthesize"
+    },
+    {
       "id": "coverage-using-claudna",
       "utterance": "Check the clauDNA installation health.",
       "expect": "using-claudna"
