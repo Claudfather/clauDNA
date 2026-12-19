@@ -24,9 +24,10 @@ REVIEWER_SOURCES = {
     "spec-reviewer": "27422c452fe226bf12c00a83b5337d0d836697c3e0ec44c1fcb8bec959607185",
     "code-reviewer": "b7d5159100f8bba6e407406e439c743c69cd3154abcb1533759d761a49e0b15d",
 }
+SYNTHESIZE_SOURCE = "77e19ce5c40396eba97a05b0ac4bc5d36c3ff310851e3ed750efd6456cae9b5a"
 INPUTS = ("skills/claudron/SKILL.md", "skills/claudron/status.md",
           "skills/verify-completion/SKILL.md", "skills/_shared/visual-evidence.md",
-          *(f"skills/{name}/SKILL.md" for name in PLANNING_SOURCES),
+          *(f"skills/{name}/SKILL.md" for name in PLANNING_SOURCES), "skills/synthesize/SKILL.md",
           *(f"agents/{name}.md" for name in REVIEWER_SOURCES))
 
 CHAT_ONLY = """
@@ -295,7 +296,7 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
     require(stage.is_dir() and not stage.is_symlink(), "missing or linked source tree")
     stage = stage.resolve(strict=True)
     catalog = load(stage)
-    names = {"claudron", "verify-completion", *PLANNING_SOURCES}
+    names = {"claudron", "verify-completion", "synthesize", *PLANNING_SOURCES}
     require(all(names.issubset(host["skills"]) for host in catalog["hosts"].values()),
             "portable source outside shared scope")
     texts = {}
@@ -314,10 +315,13 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
         meta, body = parse_frontmatter_text(data.decode(), unique=True) or ({}, "")
         record = catalog["skills"][skill]
         allowed = {"name", "description", "user-invocable"}
-        if skill in PLANNING_SOURCES or skill == "claudron":
+        if skill in PLANNING_SOURCES or skill in {"claudron", "synthesize"}:
             allowed.add("argument-hint")
         if skill == "claudron":
             allowed.add("requires")
+        if skill == "synthesize":
+            allowed.add("disable-model-invocation")
+            require(meta.get("disable-model-invocation") is True, "review portable invocation policy")
         require(set(meta) == allowed and meta.get("user-invocable") is True and meta["name"] == skill
                 and record["requires_context"] is None
                 and meta["description"] == record["description"] and meta.get("requires", []) == record["requires"]
@@ -325,6 +329,8 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
                     ["claudron>=0.2"] if skill == "claudron" else []), "review portable invocation policy")
         if skill in PLANNING_SOURCES:
             require(digest(data) == PLANNING_SOURCES[skill], f"review portable planning source: {skill}")
+        if skill == "synthesize":
+            require(digest(data) == SYNTHESIZE_SOURCE, "review portable synthesize source")
         texts[path] = body
     verify, visual = verification(texts["skills/verify-completion/SKILL.md"],
                                   texts["skills/_shared/visual-evidence.md"],
@@ -339,6 +345,12 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
         **{f"skills/claudna-verify-completion/{path}": data for path, data in roles.items()},
         "skills/claudna-weigh-development-paths/SKILL.md": weigh(texts["skills/weigh-development-paths/SKILL.md"]),
         "skills/claudna-forge/SKILL.md": forge(texts["skills/forge/SKILL.md"]),
+        "skills/claudna-synthesize/SKILL.md": entry(
+            "claudna-synthesize",
+            "Use only when the user explicitly requests Synthesize to organize selected research in this chat.",
+            "Run only when directly requested by the user. Do not invoke implicitly or as another workflow's step.\n\n"
+            + texts["skills/synthesize/SKILL.md"],
+        ),
         "skills/claudna-adversarial-review/SKILL.md": adversarial_review(texts["skills/adversarial-review/SKILL.md"]),
     }
     if portable_host is not None:
@@ -348,7 +360,7 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
         root = PORTABLE_ROOTS[portable_host]
         files = {f"{root}/{path}": data for path, data in files.items()}
         if portable_host == GROK_ANTIGRAVITY:
-            # Point Antigravity at the same five directories Grok discovers.
+            # Point Antigravity at the same skill directories Grok discovers.
             names = sorted(Path(path).parent.name for path in files if path.endswith("/SKILL.md"))
             discovery = {"entries": [{"path": f"{root}/skills", "include_only": names}]}
             files[".agents/skills.json"] = manifest_bytes(discovery)

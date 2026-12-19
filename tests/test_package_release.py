@@ -71,7 +71,7 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
     visual = f"{references}/visual-evidence.md"
     reviewers = {"spec-reviewer", "code-reviewer"}
     planning = {"weigh-development-paths", "forge", "adversarial-review"}
-    skills = {"status", "verify-completion"} | planning
+    skills = {"status", "verify-completion", "synthesize"} | planning
     assert set(tree) == ({"plugin.json", visual}
                          | {f"skills/claudna-{name}/SKILL.md" for name in skills}
                          | {f"{references}/{name}.md" for name in reviewers})
@@ -95,6 +95,15 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
             for marker in ("--auto", "--dispatch", "--reforge", "--output github", "<scratch>", "<artifacts>",
                            "EnterPlanMode", "ExitPlanMode", "AskUserQuestion", "subagent", "`/", "## Autonomous Mode"):
                 assert marker not in raw
+    synthesis = tree["skills/claudna-synthesize/SKILL.md"][1]
+    assert b"Run only when directly requested by the user" in synthesis
+    assert b"Do not invoke implicitly" in synthesis
+    assert b"commission or perform new research" in synthesis
+    assert b"Do not write, publish or transfer" in synthesis
+    assert synthesis.split(b"\n---\n", 1)[1].strip().endswith(
+        (first / "package/skills/synthesize/SKILL.md").read_bytes().split(b"\n---\n", 1)[1].strip()
+    )
+    assert all("claudna-ironclad" not in path for path in tree)
     status = tree["skills/claudna-status/SKILL.md"][1]
     assert b"command -v claudron" in status and b"Claudron unavailable (absent)" in status
     assert b"claudron status" not in status and b"claudron init" not in status
@@ -149,13 +158,13 @@ def test_portable_host_only_changes_layout(repo, tmp_path, target, prefix, other
                 if path.startswith("skills/") or target == "antigravity-cli"}
     if target == "grok-build+antigravity-cli":
         # Both hosts resolve the same files. Only this discovery entry gets a filter.
-        names = ["claudna-adversarial-review", "claudna-forge", "claudna-status",
+        names = ["claudna-adversarial-review", "claudna-forge", "claudna-status", "claudna-synthesize",
                  "claudna-verify-completion", "claudna-weigh-development-paths"]
         assert all(f".grok/skills/{name}/SKILL.md" in expected for name in names)
         manifest = {"entries": [{"path": ".grok/skills", "include_only": names}]}
         data = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
         expected[".agents/skills.json"] = ("100644", data)
-    assert len(expected) == (8 if target == "grok-build" else 9)
+    assert len(expected) == (9 if target == "grok-build" else 10)
     assert build(repo, "HEAD", output, standalone=True, portable=True, portable_host=target) == parent
     assert (output / "receipt.json").read_bytes() == (default / "receipt.json").read_bytes()
     pin = digest((default / "receipt.json").read_bytes())
@@ -326,6 +335,9 @@ def test_portable_inspection_rejects_changed_or_missing_child(repo, tmp_path, ta
 
 
 @pytest.mark.parametrize(("file", "before", "after", "message"), [
+    ("synthesize/SKILL.md", "disable-model-invocation: true", "disable-model-invocation: false",
+     "invocation policy"),
+    ("synthesize/SKILL.md", "Do not broaden the search", "Broaden the search", "review portable synthesize"),
     ("forge/SKILL.md", "user-invocable: true", "user-invocable: false", "invocation policy"),
     ("forge/SKILL.md", "in chat only, with no files", "after writing a file", "review portable planning"),
     ("weigh-development-paths/SKILL.md", "all 7 dimensions", "only three dimensions", "review portable planning"),

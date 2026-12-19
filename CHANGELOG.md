@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Maintainers can stage and verify one copy of five portable skills for Grok Build Terminal UI and Antigravity CLI together. Single-host project layouts are also available.
+- The portable package includes standalone Synthesize for explicitly requested, read-only synthesis of selected research. Ironclad stays in the full package.
+- Maintainers can stage and verify one copy of six portable skills for Grok Build Terminal UI and Antigravity CLI together. Single-host project layouts are also available.
 - Portable completion checks can request an independent spec or code review using the shared reviewer prompts. Dispatch requires fresh, restricted children and observed completion. Ordinary verification starts no agents.
 - The optional portable package can compare development paths, draft a phased Forge plan and run a single adversarial plan review in chat. These read-only entries leave publication and independent review to the full workflows.
 - Maintainers can export and inspect a separate Agent Plugins 1.0.0 package with completion verification and a shell check for Claudron availability. Existing marketplace selections and hooks are unchanged.

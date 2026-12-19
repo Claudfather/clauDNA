@@ -157,6 +157,7 @@ explicit `--output session`. The source workflows keep their existing defaults.
 |---|---|---|
 | `claudna-weigh-development-paths` | A development decision and relevant code | Seven-dimension comparison, tradeoffs and recommendation |
 | `claudna-forge` | A new workstream and constraints | Phased draft with evidence, open decisions, risks, tests and a structural check |
+| `claudna-synthesize` | An explicit request, question, and selected sources | A layered answer in chat without new research or delegation |
 | `claudna-adversarial-review` | The complete plan in chat and its supporting evidence | One review covering the pre-mortem, seven lenses, alternatives and verdict |
 
 These entries need authorized read-only project access or equivalent supplied
@@ -190,7 +191,10 @@ to describe the three existing distributions.
 ### Stage a project layout for review
 
 The optional `--portable-host` selects a project-relative layout for the
-same five skills and three references. Leave it off for the generic plugin
+same six skills and three references. The portable Synthesize entry carries its
+direct-request gate in the instructions; automatic invocation blocking is not a
+qualified host capability. Ironclad is not exported because its independent review
+workers are not qualified on these hosts. Leave it off for the generic plugin
 above. The separate `--host` option still identifies the maintainer session.
 
 | Target | Root inside `portable/package.tar.gz` | Discovery contract |
@@ -201,7 +205,7 @@ above. The separate `--host` option still identifies the maintainer session.
 
 For a shared project, use the combined target. It stores each skill and
 reference once, without links or a plugin wrapper. The manifest resolves
-`.grok/skills` from the project root. Its `include_only` lists the five
+`.grok/skills` from the project root. Its `include_only` lists the six
 exact names and filters only this Antigravity entry. Both hosts can discover
 other skills independently. Check the resolved source before crediting
 discovery, since [higher-priority skills](https://antigravity.google/docs/customization-discovery/?tab=cli#which-customization-wins)
