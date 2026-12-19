@@ -21,8 +21,10 @@ session-store verified reads of actual report files, an exclusive lock and a
 durable reservation readback. It consumes independently supplied preflight,
 route and settlement adapters, none of which can be set by CLI flags or
 received from worker text. The packaged readiness command still reports
-runner unavailable: the skills do not register a native adapter, and the
-private Review Work handoff has no machine reader for the accepted bundle.
+runner unavailable: the skills do not register a native adapter. The private round custody reader
+is used both by the packaged read-only command and by the synthetic round
+adapter. It checks exact original bytes and current-owner scope, but does not
+authenticate workflow completion or native route claims.
 
 ## 2. Synthetic native test
 

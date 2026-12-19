@@ -544,24 +544,40 @@ def test_common_late_high_hold_blocks_incidental_rating_call(slate):
 
 @pytest.mark.parametrize("scenario", ["success", "drift", "unsettled", "unqualified", "opt-out", "prior-intent"])
 def test_round_adapter_pins_originals_and_dispatches_at_most_once(
-    tmp_path, slate, convergence_inputs, scenario,
+    tmp_path, slate, convergence_inputs, scenario, monkeypatch,
 ):
-    from pathlib import Path
     import subprocess
     import sys
 
-    from claudna.referee import run_pinned_round
+    from claudna.referee import read_private_review_round, run_private_review_round
+    from claudna.session_store.continuity import canonical_scope, write_context
+    from claudna.session_store.store import SessionStore
     from claudna.session_store.fsio import read_json
 
     root = tmp_path.resolve()
     operation_id = "op-8dad5fa961d14877909c4138e2032f53"
     operation = root / "operations" / operation_id
     operation.mkdir(parents=True)
-    report = operation / "original.md"
+    owner, host, scope = "review-owner", "claude", "runtime:isolated"
+    monkeypatch.setenv("CLAUDE_SESSION_ID", owner)
+    store = SessionStore(root)
+    artifacts = store.session(owner).paths.artifacts
+    artifacts.mkdir(parents=True)
+    write_context(store, current_sid=owner, host=host, scope=scope, privacy="private")
+    report = artifacts / "original.md"
     raw = b"accepted synthetic reviewer bytes"
     report.write_bytes(raw)
-    round_id = "1" * 64
-    journal = operation / f"referee-{round_id}.json"
+    snapshot = sha256(raw).hexdigest()
+    manifest = artifacts / "round.json"
+    manifest.write_text(json.dumps({
+        "version": 1, "scope": canonical_scope(scope), "operation": operation_id,
+        "slice": "1" * 64, "round": 1, "snapshot": snapshot,
+        "reports": [{"name": report.name, "sha256": snapshot}],
+    }))
+    binding_args = dict(owner=owner, host=host, scope=scope, manifest=manifest,
+                        digest=sha256(manifest.read_bytes()).hexdigest())
+    binding = read_private_review_round(store, **binding_args)
+    journal = operation / f"referee-{binding.round_id}.json"
     subject, advisories, excerpts, options = convergence_inputs
     packet = project_convergence(subject, advisories, excerpts, **options)
     state = replace(slate, findings=(SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Low", "Medium"))))
@@ -572,7 +588,8 @@ def test_round_adapter_pins_originals_and_dispatches_at_most_once(
         # A partial or unparseable prior write still prevents dispatch.
         journal.write_bytes(b"{")
 
-    def preflight(originals):
+    def preflight(accepted, originals):
+        assert accepted == binding
         assert originals == (raw,)
         return state, packet, sha256(raw).hexdigest()
 
@@ -596,9 +613,8 @@ def test_round_adapter_pins_originals_and_dispatches_at_most_once(
         ), ()
 
     def call():
-        return run_pinned_round(
-            root=root, operation_id=operation_id, round_id=round_id,
-            report_pins=((Path(report.relative_to(root)), sha256(raw).hexdigest()),),
+        return run_private_review_round(
+            store, **binding_args,
             preflight=preflight,
             select_route=lambda _preference, _mode: "unqualified" if scenario == "unqualified" else "candidate",
             transport=transport, verify_settlement=verify_settlement,

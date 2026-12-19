@@ -1164,3 +1164,66 @@ def test_legacy_v2_copies_workflow_marker_examples(tmp_path, example):
     content = handoff(str(tmp_path)) + "\n## Activity\n\n" + example + "\n"
     assert continuity.write_legacy_copy(content, env={})["status"] == "written"
     assert legacy.read_text() == content
+
+
+@pytest.mark.parametrize("case", ["valid", "drift", "other-owner", "other-scope", "public", "symlink", "extra-field"])
+def test_private_referee_reader_packaged_command(store, tmp_path, monkeypatch, case):
+    from claudna.referee import run_private_review_round
+
+    identity(monkeypatch, "owner")
+    scope = "runtime:referee-test"
+    artifacts = store.session("owner").paths.artifacts
+    artifacts.mkdir(parents=True)
+    original = artifacts / "original.md"
+    original.write_bytes(b"synthetic accepted bytes")
+    write_context(store, current_sid="owner", host="claude", scope=scope,
+                  privacy="public" if case == "public" else "private")
+    manifest = artifacts / "review-round.json"
+    data = {
+        "version": 1,
+        "scope": canonical_scope(scope),
+        "operation": "op-" + "e" * 32,
+        "slice": "1" * 64,
+        "round": 2,
+        "snapshot": "2" * 64,
+        "reports": [{"name": original.name, "sha256": hashlib.sha256(original.read_bytes()).hexdigest()}],
+    }
+    (store.root / "operations" / data["operation"]).mkdir(parents=True)
+    if case == "extra-field":
+        data["qualified"] = True
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+    digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    if case == "drift":
+        original.write_bytes(b"changed")
+    if case == "symlink":
+        target = artifacts / "real.md"
+        original.rename(target)
+        original.symlink_to(target)
+    args = {
+        "owner": "other" if case == "other-owner" else "owner",
+        "host": "claude",
+        "scope": "runtime:unrelated" if case == "other-scope" else scope,
+        "manifest": manifest, "digest": digest,
+    }
+    cli = Path(__file__).resolve().parents[1] / "lib" / "claudna" / "session_store"
+    command = [
+        sys.executable, "-B", str(cli), "referee-round-read", "--root", str(store.root),
+        "--session", args["owner"], "--host", args["host"], "--scope", args["scope"],
+        "--manifest", str(manifest), "--sha256", digest,
+    ]
+    before = {file.relative_to(store.root): file.read_bytes() for file in store.root.rglob("*") if file.is_file()}
+    result = subprocess.run(command, capture_output=True, text=True, cwd=tmp_path)
+    assert result.returncode == (0 if case == "valid" else 2), result.stderr
+    if case == "valid":
+        assert json.loads(result.stdout) == {"status": "custody-verified", "report_count": 1}
+    else:
+        assert not result.stdout
+    assert before == {file.relative_to(store.root): file.read_bytes() for file in store.root.rglob("*") if file.is_file()}
+
+    composed = run_private_review_round(
+        store, **args, preflight=None, select_route=None, transport=None, verify_settlement=None,
+    )
+    assert composed.plan.action == "hold"
+    assert composed.plan.reason == (
+        "originals or registered runner unavailable" if case == "valid" else "private round custody unavailable"
+    )

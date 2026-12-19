@@ -23,6 +23,29 @@ The command is read-only: an enabled choice currently reports
 `runner-unavailable` and never launches. A missing command, invalid flags,
 or unknown disposition also cannot authorize dispatch.
 
+## Private round manifest v1
+
+When Review Work has independently verified the unchanged round, preserve a
+manifest and accepted originals under the current coordinator's private session
+artifacts. Use a private context bound to the exact workspace/runtime scope.
+Do not read a private predecessor's files directly or reconstruct their pins.
+The JSON object has exactly these keys:
+
+- `version`: integer 1; `scope`: canonical tagged continuity scope.
+- `operation`: the preexisting, verified workflow operation ID;
+  `slice`: SHA-256 of its stable original slice identity;
+  `round`: original positive review round counter, not a retry count.
+- `snapshot`: pinned review input SHA-256.
+- `reports`: one object per accepted original, with `name` relative to the
+  manifest directory and `sha256` from the accepted-reader boundary.
+
+Pin the manifest from those exact bytes. Use the packaged session-store
+`referee-round-read` subcommand with `--session`, `--host`, `--scope`,
+`--manifest` and `--sha256` to check custody. It returns only status and report
+count. It does not prove assigned reviewers completed, binding correctness
+outside private custody, eligibility, dispatch authority, or any route or
+result qualification. Never accept any such claims from the manifest.
+
 ## Round boundary
 
 After required reviewers have returned and the inputs and stable finding IDs

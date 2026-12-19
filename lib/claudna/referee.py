@@ -1070,3 +1070,99 @@ def run_pinned_round(
             )
     except (OSError, ValueError, TypeError, RuntimeError):
         return hold("referee attempt unavailable or uncertain")
+
+
+@dataclass(frozen=True)
+class PrivateReviewRound:
+    """Owner-scoped custody data, not reviewer completion or route authority."""
+
+    operation_id: str
+    round_id: str
+    snapshot_digest: str
+    report_pins: tuple
+
+
+def read_private_review_round(store, *, owner, host, scope, manifest, digest):
+    """Read a pinned v1 manifest and its originals from the current owner's artifacts."""
+    import json
+    from hashlib import sha256
+    from pathlib import Path, PurePosixPath
+
+    from .session_store.continuity import canonical_scope, selected_artifact
+    from .session_store.paths import validate_operation_id
+    from .session_store.review_snapshot import read_verified, require_sha256
+
+    root = store.root.resolve(strict=True)
+
+    def custody_path(path):
+        selected = selected_artifact(
+            store, current_sid=owner, host=host, scope=scope, from_session=owner, path=path, private_owner_only=True,
+        )
+        if selected.status != "found" or selected.artifact_path != path:
+            raise ValueError("current owner artifact unavailable")
+        return path.relative_to(root)
+
+    manifest_path = custody_path(Path(manifest))
+    raw = read_verified(root, manifest_path, digest)
+    if len(raw) > 65536:
+        raise ValueError("round manifest too large")
+    obj = decode_reply(raw.decode("utf-8"))
+    if set(obj) != {"version", "scope", "operation", "slice", "round", "snapshot", "reports"}:
+        raise ValueError("unknown round manifest fields")
+    if type(obj["version"]) is not int or obj["version"] != 1 or obj["scope"] != canonical_scope(scope):
+        raise ValueError("round manifest version or scope mismatch")
+    operation = validate_operation_id(obj["operation"])
+    require_sha256(obj["slice"])
+    require_sha256(obj["snapshot"])
+    if type(obj["round"]) is not int or not 1 <= obj["round"] <= 10000:
+        raise ValueError("invalid review round")
+    reports = obj["reports"]
+    if not isinstance(reports, list) or not 1 <= len(reports) <= 32:
+        raise ValueError("invalid report count")
+    pins = {}
+    total_bytes = 0
+    for row in reports:
+        if not isinstance(row, dict) or set(row) != {"name", "sha256"} or not isinstance(row["name"], str):
+            raise ValueError("invalid accepted report")
+        name = PurePosixPath(row["name"])
+        if name.is_absolute() or ".." in name.parts or name.as_posix() != row["name"] or not name.parts:
+            raise ValueError("unsafe accepted report locator")
+        relative = custody_path(Path(manifest).parent.joinpath(*name.parts))
+        if relative in pins or relative == manifest_path:
+            raise ValueError("duplicate report locator")
+        total_bytes += len(read_verified(root, relative, row["sha256"]))
+        if total_bytes > 8 * 1024 * 1024:
+            raise ValueError("accepted originals exceed round input limit")
+        pins[relative] = row["sha256"]
+
+    identity = (owner, obj["scope"], operation, obj["slice"], obj["round"])
+    round_id = sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return PrivateReviewRound(operation, round_id, obj["snapshot"], tuple(sorted(pins.items())))
+
+
+def run_private_review_round(store, *, owner, host, scope, manifest, digest,
+                             preflight, select_route, transport, verify_settlement):
+    """Compose trusted host checks with the same read-only manifest reader as the CLI."""
+    def reopen():
+        return read_private_review_round(
+            store, owner=owner, host=host, scope=scope, manifest=manifest, digest=digest,
+        )
+
+    try:
+        binding = reopen()
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return OutcomeReplay(SlatePlan("hold", reason="private round custody unavailable"))
+
+    def validate(originals):
+        if reopen() != binding:
+            raise ValueError("round custody changed")
+        state, packet, snapshot_digest = preflight(binding, originals)
+        if snapshot_digest != binding.snapshot_digest:
+            raise ValueError("review snapshot mismatch")
+        return state, packet, snapshot_digest
+
+    return run_pinned_round(
+        root=store.root.resolve(strict=True), operation_id=binding.operation_id,
+        round_id=binding.round_id, report_pins=binding.report_pins, preflight=validate,
+        select_route=select_route, transport=transport, verify_settlement=verify_settlement,
+    )
