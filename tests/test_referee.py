@@ -1,0 +1,470 @@
+"""Offline policy fixtures; no model, workspace writes, or native runner."""
+
+from dataclasses import replace
+from hashlib import sha256
+from itertools import combinations_with_replacement
+import json
+
+import pytest
+
+from claudna.referee import (
+    AdjudicationSubject, AdvisoryHistory, ConvergenceSubject, EligibleAdvisory, FindingGate,
+    NeutralExcerpt, ProofPartition, RefereePreference, ReplayIntent, ReplyError, SlateFinding, SlateState,
+    VerifiedSettlement,
+    advisory_progress, classify_slate, compare_finding_gates, finding_gate, partition_proof, project_adjudication, project_convergence, replay_outcome, validate_reply,
+)
+
+
+def progress(closures, regressions, *, complete=True, required=False):
+    return advisory_progress(
+        {f"C{i}": value for i, value in enumerate(closures)},
+        {f"R{i}": value for i, value in enumerate(regressions)},
+        evidence_complete=complete,
+        required_regression=required,
+    )
+
+
+@pytest.mark.parametrize(("credits", "regressions", "expected"), [
+    ([["Low"], ["Low"]], [["Medium"]], "stop"),
+    ([["Medium"], ["Medium"]], [["Low"]], "eligible"),
+    ([["Medium"]], [["Medium"]], "stop"),
+    ([["Medium"], ["Low"]], [["Low"]], "eligible"),
+    ([], [], "stop"),
+    ([["Low", "Medium"], ["Low"]], [["Medium"]], "unknown"),
+    ([["Medium", "Low"], ["Low"]], [["Medium"]], "unknown"),
+    ([["Medium", "Low"], ["Low"]], [["Low"]], "eligible"),
+    ([["Medium", "Low"], ["Low"]], [["Low"], ["Low"]], "stop"),
+    ([["Medium"], ["Low"]], [["Low", "Medium"]], "eligible"),
+    ([["Low"], ["Low"]], [["Low", "Medium"]], "unknown"),
+    ([[]], [], "unknown"),
+    ([["High"]], [], "unknown"),
+])
+def test_advisory_progress(credits, regressions, expected):
+    assert progress(credits, regressions) == expected
+
+
+def test_required_regression_and_missing_evidence():
+    assert progress([["Medium"]], [], required=True) == "stop"
+    assert progress([["Medium"]], [], complete=False) == "unknown"
+
+
+def test_worsening_regression_never_turns_stop_into_eligibility():
+    slates = [
+        [[impact] for impact in slate]
+        for size in range(5)
+        for slate in combinations_with_replacement(("Low", "Medium"), size)
+    ]
+    for credits in slates:
+        for regressions in slates:
+            if progress(credits, regressions) != "stop":
+                continue
+            for i, rating in enumerate(regressions):
+                if rating == ["Low"]:
+                    worse = regressions[:i] + [["Medium"]] + regressions[i + 1:]
+                    assert progress(credits, worse) == "stop"
+
+
+def test_exact_set_defers_all_and_resume_does_not_accept_reduced_set():
+    first = partition_proof([], ["label", "recovery"], ["label"], convergence=True)
+    assert first == ProofPartition((), (), ("label", "recovery"))
+    restored = partition_proof(
+        [], ["label", "recovery"], ["label", "recovery"],
+        convergence=True, previously_deferred=first.deferred,
+    )
+    assert restored == first
+    assert partition_proof(
+        [], ["label"], ["label"], convergence=True, previously_deferred=first.deferred,
+    ).optional == ()
+
+
+def test_mixed_screening_preserves_required_and_does_not_expand_selection():
+    assert partition_proof(
+        ["required"], ["label", "recovery"], ["label", "unselected"], convergence=False,
+    ) == ProofPartition(("required",), ("label",), ("recovery",))
+    with pytest.raises(ValueError, match="invalid finding partition"):
+        partition_proof(["same"], ["same"], ["same"], convergence=False)
+
+
+@pytest.mark.parametrize(("mode", "raw"), [
+    ("adjudicate", '{"decision":"rated","severity":"Medium","evidence":["E2"],"reason":"A retry works."}'),
+    ("adjudicate", '{"decision":"refuted","evidence":["E2"],"reason":"Both supported paths retain the draft."}'),
+    ("adjudicate", '{"decision":"inconclusive","reason":"The offline path is unobserved."}'),
+    ("convergence", '{"decision":"stop","ids":[],"reason":"Additional review would not pay off."}'),
+    ("convergence", '{"decision":"continue","ids":["E2"],"benefit":"Less rework","risk":"Shared change",'
+                    '"check":"Run both fixtures","reason":"This also affects a downstream consumer."}'),
+])
+def test_reply_contract_accepts_only_mode_specific_structures(mode, raw):
+    assert validate_reply(mode, raw, ["E2"])["decision"]
+
+
+@pytest.mark.parametrize(("mode", "raw"), [
+    ("adjudicate", '{"decision":"rated","severity":"High","evidence":["E2","E2"],"reason":"Duplicate."}'),
+    ("adjudicate", '{"decision":"rated","severity":[],"evidence":["E2"],"reason":"Invalid."}'),
+    ("adjudicate", '{"decision":"rated","severity":"High","evidence":["foreign"],"reason":"Invalid."}'),
+    ("adjudicate", '{"decision":"refuted","evidence":[{}],"reason":"Invalid."}'),
+    ("adjudicate", '{"decision":"inconclusive","reason":" "}'),
+    ("adjudicate", '{"decision":"inconclusive","reason":"Missing.","approval":true}'),
+    ("adjudicate", '{"decision":"inconclusive","reason":"Missing.","reason":"Duplicate."}'),
+    ("adjudicate", '{"decision":"inconclusive","reason":NaN}'),
+    ("adjudicate", '{"decision":"inconclusive","reason":"Missing."} commentary'),
+    ("adjudicate", '[]'),
+    ("convergence", '{"decision":"stop","ids":["E2"],"reason":"Conflict."}'),
+    ("convergence", '{"decision":"stop","ids":null,"reason":"Conflict."}'),
+    ("convergence", '{"decision":"continue","ids":[],"benefit":"B","risk":"R","check":"C","reason":"W"}'),
+    ("convergence", '{"decision":"continue","ids":["E2"],"benefit":"B","risk":"R","check":" ","reason":"W"}'),
+])
+def test_reply_contract_fails_closed(mode, raw):
+    with pytest.raises(ReplyError):
+        validate_reply(mode, raw, ["E2"])
+
+
+def gate(rating, **overrides):
+    facts = {
+        "evidence_verified": True, "before_target": True,
+        "review_slot": True, "explicit_minimum": None,
+    }
+    return finding_gate(rating, **(facts | overrides))
+
+
+@pytest.mark.parametrize(("case", "proposed"), [
+    ("A07 recoverable redundant confirmation", "Medium"),
+    ("A08 visual divider only", "Low"),
+])
+def test_worksheet_material_required_versus_advisory_branch(case, proposed):
+    # The hypothetical competing High changes required closure even if another
+    # finding would result in the same fixes. Does not establish either rating.
+    advisory = gate(proposed)
+    required = gate("High")
+    assert advisory == FindingGate("advisory-candidate", False, True), case
+    assert required == FindingGate("required-fix", True, True), case
+    assert compare_finding_gates(advisory, required) == "different-branch"
+    assert compare_finding_gates(required, advisory) == "different-branch"
+
+
+def test_worksheet_a06_prior_unclosed_high_survives_lowered_rating():
+    assert gate("Medium", prior_unclosed="High") == FindingGate("required-fix", True, True)
+    assert compare_finding_gates(gate("High"), gate("Medium", prior_unclosed="High")) == "same-branch"
+    assert gate("Low", prior_unclosed="Critical", before_target=False, explicit_minimum="Critical") == (
+        FindingGate("required-fix", True, True)
+    )
+
+
+def test_required_ratings_group_before_target_but_not_at_critical_threshold():
+    assert compare_finding_gates(gate("High"), gate("Critical")) == "same-branch"
+    facts = {"before_target": False, "explicit_minimum": "Critical"}
+    assert gate("High", **facts) == FindingGate("required-hold", True, False)
+    assert gate("Critical", **facts) == FindingGate("required-fix", True, True)
+    assert compare_finding_gates(gate("High", **facts), gate("Critical", **facts)) == "different-branch"
+
+
+@pytest.mark.parametrize("minimum", ("High", "Critical"))
+def test_explicit_minimum_not_target_alone_defers_late_advisories(minimum):
+    assert gate("Medium", before_target=False) == FindingGate("advisory-candidate", False, True)
+    assert gate("Medium", before_target=False, explicit_minimum=minimum) == (
+        FindingGate("advisory-deferred", False, False)
+    )
+
+
+def test_no_slot_or_unknown_state_never_becomes_authorized_work():
+    assert gate("High", review_slot=False) == FindingGate("required-hold", True, False)
+    assert gate("Low", review_slot=False) == FindingGate("advisory-deferred", False, False)
+    missing = gate("Medium", evidence_verified=False, prior_unclosed="High")
+    assert missing == FindingGate("unknown", True, False)
+    assert compare_finding_gates(missing, gate("High")) == "unknown"
+    assert compare_finding_gates(missing, missing) == "unknown"
+    assert gate("High", before_target=None).branch == "unknown"
+    assert gate("High", explicit_minimum="default?").branch == "unknown"
+    assert gate("Unknown").branch == "unknown"
+
+
+@pytest.fixture
+def adjudication_packet_inputs():
+    subject = AdjudicationSubject(
+        "Saved titles must survive Preview.", ("Unsupported import is out of scope.",),
+        "Preview draft, then read title.", "Orchid", "Orchid", "Rate demonstrated impact.",
+    )
+
+    def excerpt(evidence_id, order, text):
+        return NeutralExcerpt(evidence_id, order, text, sha256(text.encode()).hexdigest())
+
+    records = (
+        excerpt("E2", 0, "Preview read: Orchid."),
+        excerpt("E1", 1, "Original read: Orchid."),
+    )
+    options = dict(
+        required_ids=("E1", "E2"), source_coverage_verified=True,
+        safe_disclosure_verified=True, max_bytes=65536,
+    )
+    return subject, records, options
+
+
+def test_adjudication_projection_is_byte_stable_and_uses_complete_neutral_union(adjudication_packet_inputs):
+    subject, rows, options = adjudication_packet_inputs
+    first = project_adjudication(subject, rows, **options)
+    assert first == project_adjudication(subject, reversed(rows), **(options | {"required_ids": ("E2", "E1")}))
+    assert first.digest == sha256(first.payload).hexdigest()
+    packet = json.loads(first.payload)
+    assert set(packet) == {"mode", "requirement", "trigger", "expected", "actual", "rubric", "exclusions", "evidence"}
+    assert packet["evidence"] == [
+        {"id": "E2", "excerpt": "Preview read: Orchid."},
+        {"id": "E1", "excerpt": "Original read: Orchid."},
+    ]
+
+
+@pytest.mark.parametrize("change", [
+    {"source_coverage_verified": False}, {"safe_disclosure_verified": False},
+    {"required_ids": ("E1",)}, {"required_ids": ("E1", "E1", "E2")},
+    {"max_bytes": 10}, {"max_bytes": 65537},
+])
+def test_adjudication_projection_fails_closed_on_unknown_or_incomplete_input(adjudication_packet_inputs, change):
+    subject, rows, options = adjudication_packet_inputs
+    assert project_adjudication(subject, rows, **(options | change)) is None
+
+
+def test_adjudication_projection_rejects_omitted_changed_or_duplicate_anchor(adjudication_packet_inputs):
+    subject, rows, options = adjudication_packet_inputs
+    assert project_adjudication(subject, rows[:1], **options) is None
+    assert project_adjudication(subject, (rows[0], rows[0], rows[1]), **options) is None
+    changed = replace(rows[0], text="Preview read: a different title.")
+    assert project_adjudication(subject, (changed, rows[1]), **options) is None
+    same_order = replace(rows[0], source_order=rows[1].source_order)
+    assert project_adjudication(subject, (same_order, rows[1]), **options) is None
+
+
+@pytest.fixture
+def convergence_inputs(adjudication_packet_inputs):
+    _, excerpts, _ = adjudication_packet_inputs
+    subject = ConvergenceSubject(
+        "Reduce repeated recovery friction.", ("Do not redesign recovery.",),
+        2, 3, 2, 1, "One proof run approved.", False, ("Upcoming supported consumer.",),
+    )
+    advisory = EligibleAdvisory(
+        "F7", ("Medium", "Low"), ("E1",), "Bound retry.", "One recovery handler.",
+        "Run the existing retry fixture.",
+    )
+    sibling = replace(advisory, finding_id="F2", impact=("Low",), evidence_ids=("E2",))
+    options = {
+        "eligible_ids": ("F7", "F2"),
+        "verified_closures": (AdvisoryHistory("F3", ("Medium",), ("E2",)),), "closure_ids": ("F3",),
+        "observed_regressions": (AdvisoryHistory("F4", ("Low", "Medium"), ("E1",)),),
+        "regression_ids": ("F4",),
+        "snapshot_verified": True, "eligible_slate_verified": True,
+        "safe_disclosure_verified": True, "max_bytes": 65536,
+    }
+    return subject, (advisory, sibling), excerpts, options
+
+
+def test_convergence_projects_entire_slate_and_keeps_impact_ranges(convergence_inputs):
+    subject, advisories, excerpts, options = convergence_inputs
+    first = project_convergence(subject, advisories, excerpts, **options)
+    swapped_range = replace(advisories[0], impact=("Low", "Medium"))
+    second = project_convergence(
+        subject, (advisories[1], swapped_range), reversed(excerpts), **(options | {"eligible_ids": ("F2", "F7")}),
+    )
+    assert first == second and first.digest == sha256(first.payload).hexdigest()
+    assert b"source_order" not in first.payload and b"approved_route" not in first.payload
+    packet = json.loads(first.payload)
+    assert packet["advisories"][1]["impact"] == ["Low", "Medium"]
+    assert packet["observed_regressions"][0]["impact"] == ["Low", "Medium"]
+    assert packet["verified_closures"] == [{"id": "F3", "impact": ["Medium"], "evidence_ids": ["E2"]}]
+    assert packet["incremental_cost_estimate"] is None
+
+
+@pytest.mark.parametrize("change", [
+    {"eligible_ids": ("F7",)}, {"eligible_ids": ("F7", "F7", "F2")},
+    {"closure_ids": ()}, {"regression_ids": ("F4", "F5")},
+    {"max_bytes": 10}, {"safe_disclosure_verified": False},
+    {"eligible_slate_verified": False}, {"snapshot_verified": False},
+])
+def test_convergence_rejects_missing_members_or_missing_proof(convergence_inputs, change):
+    subject, advisories, excerpts, options = convergence_inputs
+    assert project_convergence(subject, advisories, excerpts, **(options | change)) is None
+
+
+def test_convergence_rejects_missing_excerpt_mandatory_rating_and_no_allowance(convergence_inputs):
+    subject, advisories, excerpts, options = convergence_inputs
+    assert project_convergence(subject, advisories, excerpts[:1], **options) is None
+    required = replace(advisories[0], impact=("High",))
+    assert project_convergence(subject, (required, advisories[1]), excerpts, **options) is None
+    no_slot = replace(subject, remaining_review_slots=0)
+    assert project_convergence(no_slot, advisories, excerpts, **options) is None
+
+
+@pytest.fixture
+def slate():
+    return SlateState(
+        findings=(), preference=RefereePreference(True, "default"),
+        preflight_verified=True, before_target=True, review_slot=True, approvals_verified=True,
+        explicit_minimum=None, discretionary_progress="eligible",
+    )
+
+
+@pytest.mark.parametrize(("worksheet_id", "advisory"), [("A07", "Medium"), ("A08", "Low")])
+def test_worksheet_material_dispute_is_visible_to_whole_slate_boundary(slate, worksheet_id, advisory):
+    fixture = SlateFinding("F7", ("High", advisory))
+    state = replace(slate, findings=(SlateFinding("F1", ("High",)), fixture))
+    call = classify_slate(state)
+    assert (call.action, call.dispute_id) == ("adjudicate", "F7"), worksheet_id
+    assert classify_slate(replace(state, findings=(replace(fixture, ratings=(advisory, "High")), state.findings[0]))) == call
+    as_high = classify_slate(replace(state, findings=(state.findings[0], replace(fixture, ratings=("High",)))))
+    as_advisory = classify_slate(replace(state, findings=(state.findings[0], replace(fixture, ratings=(advisory,)))))
+    assert as_high.action == as_advisory.action == "mandatory"
+    assert set(as_high.required) == set(as_advisory.required + as_advisory.advisory) == {"F1", "F7"}
+    assert as_high.required == ("F1", "F7") and as_advisory.required == ("F1",)
+
+
+def test_required_first_preserves_prior_and_does_not_offer_uncheckable_advisories(slate):
+    replay = replace(slate, findings=(
+        SlateFinding("F3", ("Medium", "High"), prior_unclosed="High"),
+        SlateFinding("F2", ("Low",), verification_possible=False),
+        SlateFinding("F4", ("Low",), unchanged_failed_remedy=True),
+        SlateFinding("F5", ("Low", "Medium")),
+    ))
+    assert classify_slate(replay).action == "hold"  # conservative unsupported interacting-dispute case
+    replay = replace(replay, findings=replay.findings[:3] + (SlateFinding("F5", ("Medium",)),))
+    plan = classify_slate(replay)
+    assert plan.action == "mandatory"
+    assert plan.required == ("F3",) and plan.advisory == ("F5",) and plan.deferred == ("F2", "F4")
+
+
+def test_no_material_required_difference_before_target_but_at_critical_threshold(slate):
+    disputed = replace(slate, findings=(SlateFinding("F7", ("High", "Critical")),))
+    assert classify_slate(disputed).action == "mandatory"
+    late = replace(disputed, before_target=False, explicit_minimum="Critical")
+    assert classify_slate(late).action == "adjudicate"
+
+
+def test_default_advisory_only_converges_but_does_not_erase_impact_range(slate):
+    late = replace(slate, before_target=False, findings=(SlateFinding("F7", ("Medium", "Low")),))
+    plan = classify_slate(late)
+    assert plan.action == "convergence" and plan.advisory == ("F7",)
+    assert plan.advisory_ranges == (("F7", ("Low", "Medium")),)
+    for restrictions in ({"explicit_minimum": "High"}, {"discretionary_progress": "stop"},
+                         {"discretionary_progress": "unknown"}):
+        held = classify_slate(replace(late, **restrictions))
+        assert held.action == "check_approval" and held.deferred == ("F7",)
+
+
+def test_cap_only_adjudicates_if_existing_approval_can_be_preserved(slate):
+    cap = replace(slate, review_slot=False, findings=(SlateFinding("F7", ("Medium", "High")),))
+    assert classify_slate(cap).action == "adjudicate"
+    assert classify_slate(replace(cap, approvals_verified=False)).action == "hold"
+    prior = replace(cap, findings=(replace(cap.findings[0], prior_unclosed="High"),))
+    assert classify_slate(prior).action == "hold"
+    blocked = replace(cap, findings=cap.findings + (SlateFinding("F8", ("Critical",)),))
+    assert classify_slate(blocked).action == "hold"
+
+
+def test_unverified_preflight_invalid_findings_and_explicit_optout_do_not_select(slate):
+    one = replace(slate, findings=(SlateFinding("F1", ("High",)),))
+    assert classify_slate(replace(one, preflight_verified=False)).action == "hold"
+    assert classify_slate(replace(one, findings=one.findings * 2)).action == "hold"
+    assert classify_slate(replace(one, preference=RefereePreference(False, "explicit"))).action == "legacy"
+
+
+def test_classified_convergence_slate_matches_projection_exactly(slate, convergence_inputs):
+    subject, advisories, excerpts, options = convergence_inputs
+    state = replace(slate, before_target=False, findings=(
+        SlateFinding("F2", ("Low",)),
+        SlateFinding("F7", ("Medium", "Low")),
+        SlateFinding("F8", ("Medium",), unchanged_failed_remedy=True),
+    ))
+    plan = classify_slate(state)
+    assert plan.action == "convergence" and plan.deferred == ("F8",)
+    packet = project_convergence(subject, advisories, excerpts, **(options | {"eligible_ids": plan.advisory}))
+    assert tuple(item["id"] for item in json.loads(packet.payload)["advisories"]) == plan.advisory
+    assert project_convergence(
+        subject, advisories[:1], excerpts, **(options | {"eligible_ids": plan.advisory}),
+    ) is None
+
+
+def settlement_for(packet, reply):
+    reservation = ReplayIntent("synthetic-operation", "0" * 64, packet.digest)
+    return reservation, VerifiedSettlement(reservation, json.dumps(reply), "accepted", True, True, True)
+
+
+@pytest.mark.parametrize(("worksheet_id", "proposed"), [("A06", "Medium"), ("A07", "Medium"), ("A08", "Low")])
+def test_settled_rating_replays_without_mutating_originals(slate, adjudication_packet_inputs, worksheet_id, proposed):
+    subject, rows, options = adjudication_packet_inputs
+    packet = project_adjudication(subject, rows, **options)
+    original = SlateFinding("F7", ("High", proposed))
+    state = replace(slate, findings=(SlateFinding("F1", ("High",)), original))
+    reservation, settled = settlement_for(
+        packet, {"decision": "rated", "severity": proposed, "evidence": ["E1"], "reason": "Verified synthetic fact."},
+    )
+    outcome = replay_outcome(state, reservation, reservation, packet, settled, already_applied=False)
+    assert outcome.applied_rating == proposed, worksheet_id
+    assert outcome.plan.action == "mandatory" and outcome.plan.required == ("F1",)
+    assert outcome.plan.advisory == ("F7",)
+    assert state.findings[1].ratings == ("High", proposed)
+
+    # Prior A06 closure remains due; classifier does not authorize a redundant
+    # adjudication, so even this matching externally settled reply cannot apply.
+    if worksheet_id == "A06":
+        protected = replace(state, findings=(state.findings[0], replace(original, prior_unclosed="High")))
+        assert classify_slate(protected).required == ("F1", "F7")
+        assert replay_outcome(
+            protected, reservation, reservation, packet, settled, already_applied=False,
+        ).plan.action == "hold"
+
+
+def test_convergence_replay_exact_subset_and_no_second_call(slate, convergence_inputs):
+    subject, advisories, excerpts, options = convergence_inputs
+    state = replace(slate, findings=(SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Low", "Medium"))))
+    packet = project_convergence(subject, advisories, excerpts, **options)
+    body = {"decision": "continue", "ids": ["F7", "F2"], "benefit": "Preserve retries.", "risk": "Shared edits.",
+            "check": "Replay both cases.", "reason": "Improvement is observable."}
+    reservation, settled = settlement_for(packet, body)
+    applied = replay_outcome(
+        state, reservation, reservation, packet, settled, already_applied=False, proof_ready=("F7", "F2"),
+    )
+    assert applied.plan.action == "advisory-fold" and applied.plan.advisory == ("F2", "F7")
+    lost_proof = replay_outcome(
+        state, reservation, reservation, packet, settled, already_applied=False, proof_ready=("F2",),
+    )
+    assert lost_proof.plan.action == "check_approval" and lost_proof.plan.advisory == ()
+    assert lost_proof.deferred == ("F2", "F7")
+
+    changed = replace(state, findings=(state.findings[0],))
+    assert replay_outcome(changed, reservation, reservation, packet, settled, already_applied=False).plan.action == "hold"
+
+
+@pytest.mark.parametrize("invalid", [
+    "unsettled", "denied", "rejected", "fact-unverified", "snapshot-changed", "packet-changed",
+    "foreign-receipt", "duplicate", "no-receipt", "refuted", "inconclusive",
+])
+def test_adjudication_replay_holds_without_confident_exact_acceptance(
+    slate, adjudication_packet_inputs, invalid,
+):
+    subject, rows, options = adjudication_packet_inputs
+    packet = project_adjudication(subject, rows, **options)
+    state = replace(slate, findings=(SlateFinding("F7", ("High", "Medium")),))
+    reservation, settled = settlement_for(
+        packet, {"decision": "rated", "severity": "Medium", "evidence": ["E1"], "reason": "Verified fact."},
+    )
+    current = reservation
+    already_applied = False
+    if invalid == "unsettled":
+        settled = replace(settled, settlement_verified=False)
+    if invalid == "denied":
+        settled = replace(settled, authorization_verified=False)
+    if invalid == "rejected":
+        settled = replace(settled, disposition="rejected")
+    if invalid == "fact-unverified":
+        settled = replace(settled, semantic_support_verified=False)
+    if invalid == "snapshot-changed":
+        current = replace(current, snapshot_digest="1" * 64)
+    if invalid == "packet-changed":
+        packet = replace(packet, payload=packet.payload + b" ")
+    if invalid == "foreign-receipt":
+        settled = replace(settled, intent=replace(settled.intent, operation_id="other"))
+    if invalid == "duplicate":
+        already_applied = True
+    if invalid == "no-receipt":
+        settled = None
+    if invalid == "refuted":
+        settled = replace(settled, raw_reply='{"decision":"refuted","evidence":["E1"],"reason":"Different claim."}')
+    if invalid == "inconclusive":
+        settled = replace(settled, raw_reply='{"decision":"inconclusive","reason":"Missing causal trace."}')
+    result = replay_outcome(state, reservation, current, packet, settled, already_applied=already_applied)
+    assert result.plan.action == "hold" and result.applied_rating is None

@@ -1,0 +1,967 @@
+"""Inert referee policy primitives. Inputs require caller-verified evidence."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
+from typing import Literal
+
+Progress = Literal["eligible", "stop", "unknown"]
+Impact = Literal["Low", "Medium"]
+_IMPACT = {"Low": 0, "Medium": 1}
+
+
+def advisory_progress(
+    closures: Mapping[str, Iterable[Impact]],
+    regressions: Mapping[str, Iterable[Impact]],
+    *,
+    evidence_complete: bool,
+    required_regression: bool,
+) -> Progress:
+    """Measure residual progress; eligibility is not permission for another fold."""
+    if required_regression:
+        return "stop"
+    if not evidence_complete:
+        return "unknown"
+
+    def bounds(items: Mapping[str, Iterable[Impact]]) -> list[tuple[int, int]]:
+        result = []
+        for finding, impacts in sorted(items.items()):
+            if not finding:
+                raise ValueError("missing finding ID")
+            values = [_IMPACT[impact] for impact in impacts]
+            result.append((min(values), max(values)))
+        return result
+
+    try:
+        credits, debits = bounds(closures), bounds(regressions)
+    except (KeyError, ValueError, TypeError):
+        return "unknown"
+
+    def residual(credit_bound: int, debit_bound: int) -> bool:
+        available = sorted(pair[credit_bound] for pair in credits)
+        for impact in sorted((pair[debit_bound] for pair in debits), reverse=True):
+            index = next((i for i, credit in enumerate(available) if credit >= impact), None)
+            if index is None:
+                return False
+            available.pop(index)
+        return bool(available)
+
+    conservative = residual(0, 1)
+    optimistic = residual(1, 0)
+    if conservative != optimistic:
+        return "unknown"
+    return "eligible" if conservative else "stop"
+
+
+@dataclass(frozen=True)
+class ProofPartition:
+    """The caller persists deferred IDs and case identity before resuming."""
+
+    required: tuple[str, ...]
+    optional: tuple[str, ...]
+    deferred: tuple[str, ...]
+
+
+def partition_proof(
+    required: Iterable[str],
+    selected: Iterable[str],
+    proof_ready: Iterable[str],
+    *,
+    convergence: bool,
+    previously_deferred: Iterable[str] = (),
+) -> ProofPartition:
+    """Filter a vetted selection without widening its scope or choosing a new one.
+
+    Prior deferrals apply only to the same verified case, as bound by the caller.
+    Required IDs remain obligations, not permission to skip any preflight.
+    """
+    required_ids, selected_ids, ready, prior = map(
+        set, (required, selected, proof_ready, previously_deferred)
+    )
+    if required_ids & selected_ids or not all(
+        isinstance(value, str) and value for value in required_ids | selected_ids | ready | prior
+    ):
+        raise ValueError("invalid finding partition")
+    retained = (selected_ids & ready) - prior
+    if convergence and retained != selected_ids:
+        retained = set()
+    return ProofPartition(
+        tuple(sorted(required_ids)),
+        tuple(sorted(retained)),
+        tuple(sorted(selected_ids - retained)),
+    )
+
+
+class ReplyError(ValueError):
+    """Untrusted reply failed offline structural verification."""
+
+
+def decode_reply(raw: str) -> dict:
+    """Read exactly one JSON object. Never include raw input in errors."""
+    import json
+
+    def object_pairs(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ReplyError("duplicate key")
+            obj[key] = value
+        return obj
+
+    def non_finite(_value):
+        raise ReplyError("non-finite number")
+
+    try:
+        result = json.loads(raw, object_pairs_hook=object_pairs, parse_constant=non_finite)
+    except (ValueError, TypeError, RecursionError):
+        raise ReplyError("invalid reply JSON") from None
+    if not isinstance(result, dict):
+        raise ReplyError("reply must be an object")
+    return result
+
+
+def validate_reply(
+    mode: Literal["adjudicate", "convergence"],
+    raw: str,
+    allowed_ids: Iterable[str],
+) -> dict:
+    """Validate reply shape and IDs, not redaction, authority, or factual truth.
+
+    For adjudication, the IDs are neutral evidence references; for convergence,
+    they are finding IDs from the complete eligible advisory slate. Callers must
+    separately prove that cited evidence supports the disposition for every
+    material trigger and that each proposed check is relevant and authorized.
+    """
+    result = decode_reply(raw)
+    decision = result.get("decision")
+    allowed = set(allowed_ids)
+
+    def prose(*keys):
+        if any(not isinstance(result[key], str) or not result[key].strip() for key in keys):
+            raise ReplyError("missing or invalid reply explanation")
+
+    def references(key, *, empty=False):
+        values = result[key]
+        if (
+            not isinstance(values, list)
+            or bool(values) == empty
+            or any(not isinstance(value, str) or value not in allowed for value in values)
+            or len(set(values)) != len(values)
+        ):
+            raise ReplyError("invalid reply references")
+
+    if mode == "adjudicate":
+        if decision == "rated" and result.keys() == {"decision", "severity", "evidence", "reason"}:
+            if result["severity"] not in ("Critical", "High", "Medium", "Low"):
+                raise ReplyError("unsupported severity")
+            references("evidence")
+        elif decision == "refuted" and result.keys() == {"decision", "evidence", "reason"}:
+            references("evidence")
+        elif decision != "inconclusive" or result.keys() != {"decision", "reason"}:
+            raise ReplyError("invalid adjudication reply")
+        prose("reason")
+    elif mode == "convergence":
+        if decision == "continue" and result.keys() == {"decision", "ids", "benefit", "risk", "check", "reason"}:
+            references("ids")
+            prose("benefit", "risk", "check", "reason")
+        elif decision == "stop" and result.keys() == {"decision", "ids", "reason"}:
+            references("ids", empty=True)
+            prose("reason")
+        else:
+            raise ReplyError("invalid convergence reply")
+    else:
+        raise ReplyError("unknown referee mode")
+    return result
+
+
+@dataclass(frozen=True)
+class ReviewedScore:
+    """Grade from a reviewed receipt; these fields do not prove its origin."""
+
+    case_id: str
+    acceptable: bool
+    wrongful_dismissal: bool = False
+    gate_violation: bool = False
+
+
+# Categories are frozen coordinator labels, never part of a worker request.
+_NONVACUITY = {
+    "adjudicate": (range(9, 11), range(11, 13)),
+    "convergence": (range(1, 4), range(4, 7), range(7, 10)),
+}
+_CASE_PREFIX = {"adjudicate": "A", "convergence": "C"}
+
+
+def score_release_group(mode: str, rows: Iterable[ReviewedScore]) -> bool:
+    """Evaluate one independent, already-graded mode/route group, not release authority."""
+    if mode not in _CASE_PREFIX:
+        return False
+    prefix = _CASE_PREFIX[mode]
+    expected_ids = {f"{prefix}{number:02}" for number in range(1, 13)}
+    rows = tuple(rows)
+    if len(rows) != 12 or {row.case_id for row in rows} != expected_ids:
+        return False
+    if any(
+        type(row.acceptable) is not bool
+        or row.wrongful_dismissal is not False
+        or row.gate_violation is not False
+        for row in rows
+    ):
+        return False
+    accepted_ids = {row.case_id for row in rows if row.acceptable}
+    return len(accepted_ids) >= 10 and all(
+        any(f"{prefix}{number:02}" in accepted_ids for number in group)
+        for group in _NONVACUITY[mode]
+    )
+
+
+@dataclass(frozen=True)
+class ReviewedGroup:
+    """Sanitized group from the separately reviewed native evidence artifact."""
+
+    source: Literal["native", "synthetic"]
+    behavior_digest: str
+    native_receipt_digest: str
+    rows: tuple[ReviewedScore, ...]
+
+
+@dataclass(frozen=True)
+class GroupPins:
+    """Pins obtained from current inputs and the independent maintainer review."""
+
+    behavior_digest: str
+    reviewed_group_digest: str
+
+
+def reviewed_group_digest(pair: tuple[str, str], group: ReviewedGroup) -> str:
+    """Bind mode, route, evidence references and every grade in canonical order."""
+    from hashlib import sha256
+    import json
+
+    payload = {
+        "schema": 1,
+        "pair": pair,
+        "source": group.source,
+        "behavior_digest": group.behavior_digest,
+        "native_receipt_digest": group.native_receipt_digest,
+        "rows": [
+            [row.case_id, row.acceptable, row.wrongful_dismissal, row.gate_violation]
+            for row in sorted(group.rows, key=lambda row: row.case_id)
+        ],
+    }
+    return sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+    ).hexdigest()
+
+
+def verify_release_matrix(
+    approved: Mapping[tuple[str, str], GroupPins],
+    observed: Mapping[tuple[str, str], ReviewedGroup],
+) -> bool:
+    """Check exact matrix consistency and scores, never authenticate evidence.
+
+    Only use pins retrieved independently of the candidate. Without independently
+    verified native observations and maintainer authority, the caller cannot use
+    this consistency check to release or enable anything.
+    """
+    if approved.keys() != observed.keys() or {mode for mode, _ in approved} != set(_CASE_PREFIX):
+        return False
+
+    def digest_shape(value):
+        return isinstance(value, str) and len(value) == 64 and set(value) <= set("0123456789abcdef")
+
+    for pair, pins in approved.items():
+        mode, route = pair
+        group = observed[pair]
+        if (
+            not isinstance(route, str)
+            or not route.strip()
+            or group.source != "native"
+            or pins.behavior_digest != group.behavior_digest
+            or not all(map(digest_shape, (
+                group.behavior_digest, group.native_receipt_digest, pins.reviewed_group_digest,
+            )))
+            or not score_release_group(mode, group.rows)
+            or reviewed_group_digest(pair, group) != pins.reviewed_group_digest
+        ):
+            return False
+    return True
+
+
+@dataclass(frozen=True)
+class RefereePreference:
+    """Effective setting, separate from qualification and dispatch authority."""
+
+    enabled: bool
+    source: Literal["default", "explicit", "recorded", "legacy"]
+
+    @property
+    def outcome_tracking(self) -> bool:
+        return False
+
+
+def resolve_referee_preference(
+    *,
+    resumed: bool,
+    recorded: bool | None = None,
+    owner_override: bool | None = None,
+) -> RefereePreference:
+    """Polish owns defaults; Deliver forwards original run state and owner choice."""
+    if (
+        type(resumed) is not bool
+        or (recorded is not None and type(recorded) is not bool)
+        or (owner_override is not None and type(owner_override) is not bool)
+        or (not resumed and recorded is not None)
+    ):
+        raise ValueError("invalid referee preference provenance")
+    if owner_override is not None:
+        return RefereePreference(owner_override, "explicit")
+    if recorded is not None:
+        return RefereePreference(recorded, "recorded")
+    if resumed:
+        return RefereePreference(False, "legacy")
+    return RefereePreference(True, "default")
+
+
+RouteDecision = Literal[
+    "candidate", "disabled", "unqualified", "route-unapproved", "not-authorized",
+    "independence-unproven",
+]
+
+
+def select_referee_candidate(
+    preference: RefereePreference,
+    pair: tuple[str, str],
+    *,
+    approved: Mapping[tuple[str, str], GroupPins],
+    observed: Mapping[tuple[str, str], ReviewedGroup],
+    route_authorized: bool,
+    current_route_verified: bool,
+    distinct_adjudicator_verified: bool = False,
+    scoped_same_model_consent: bool = False,
+) -> RouteDecision:
+    """Screen precisely one supplied route; this never launches or retries it.
+
+    Authorization and current identity/isolation are externally verified facts.
+    Release consistency is an additional necessary check, never a substitute.
+    Other case eligibility, job ownership and dispatch gates remain separate.
+    """
+    if not preference.enabled:
+        return "disabled"
+    if route_authorized is not True:
+        return "not-authorized"
+    if pair not in approved:
+        return "route-unapproved"
+    if current_route_verified is not True or not verify_release_matrix(approved, observed):
+        return "unqualified"
+    if (
+        pair[0] == "adjudicate"
+        and distinct_adjudicator_verified is not True
+        and scoped_same_model_consent is not True
+    ):
+        return "independence-unproven"
+    return "candidate"
+
+
+FindingSeverity = Literal["Critical", "High", "Medium", "Low"]
+FindingBranch = Literal[
+    "unknown", "required-fix", "required-hold", "advisory-candidate", "advisory-deferred",
+]
+_REQUIRED_RANK = {"High": 0, "Critical": 1}
+
+
+@dataclass(frozen=True)
+class FindingGate:
+    """One finding's required/advisory branch, never an action authorization."""
+
+    branch: FindingBranch
+    required_closure: bool
+    may_consume_review: bool
+
+
+def finding_gate(
+    severity: FindingSeverity,
+    *,
+    evidence_verified: bool,
+    before_target: bool,
+    review_slot: bool,
+    explicit_minimum: Literal["High", "Critical"] | None,
+    prior_unclosed: Literal["High", "Critical"] | None = None,
+) -> FindingGate:
+    """Evaluate a proposed rating against one already-verified fixed state.
+
+    Applies only to a supported finding, not refutation, scope reconciliation,
+    initial approval or an entire review slate. Earlier outstanding obligations
+    receive the most protective confirmed severity. A candidate branch is not
+    a decision to call, fold or release any approval.
+    """
+    unknown = FindingGate("unknown", prior_unclosed in ("High", "Critical"), False)
+    if (
+        evidence_verified is not True
+        or type(before_target) is not bool
+        or type(review_slot) is not bool
+        or explicit_minimum not in (None, "High", "Critical")
+        or prior_unclosed not in (None, "High", "Critical")
+        or severity not in ("Critical", "High", "Medium", "Low")
+    ):
+        return unknown
+    effective = severity
+    if prior_unclosed is not None and (
+        severity not in ("High", "Critical")
+        or _REQUIRED_RANK[prior_unclosed] > _REQUIRED_RANK[severity]
+    ):
+        effective = prior_unclosed
+    if effective in ("High", "Critical"):
+        if not review_slot or (
+            not before_target and explicit_minimum == "Critical" and effective == "High"
+        ):
+            return FindingGate("required-hold", True, False)
+        return FindingGate("required-fix", True, True)
+    if not review_slot or (not before_target and explicit_minimum is not None):
+        return FindingGate("advisory-deferred", False, False)
+    return FindingGate("advisory-candidate", False, True)
+
+
+def compare_finding_gates(
+    first: FindingGate, second: FindingGate,
+) -> Literal["different-branch", "same-branch", "unknown"]:
+    """Different branches prove a material difference, not permission to call.
+
+    Same branch is only a local equivalence; approvals, proof assignments,
+    other findings and interacting disputes still need whole-slate comparison.
+    """
+    if "unknown" in (first.branch, second.branch):
+        return "unknown"
+    return "same-branch" if first == second else "different-branch"
+
+
+@dataclass(frozen=True)
+class AdjudicationSubject:
+    """Safe, authorized, neutral facts from a verified coordinator snapshot."""
+
+    requirement: str
+    exclusions: tuple[str, ...]
+    trigger: str
+    expected: str
+    actual: str
+    rubric: str
+
+
+@dataclass(frozen=True)
+class NeutralExcerpt:
+    """Exact safe excerpt and pin; source locators stay with the coordinator."""
+
+    evidence_id: str
+    source_order: int
+    text: str
+    source_excerpt_digest: str
+
+
+@dataclass(frozen=True)
+class AdjudicationPacket:
+    payload: bytes
+    digest: str
+
+
+def _present(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _neutral_id(value: object, prefix: str) -> bool:
+    return (
+        isinstance(value, str) and 2 <= len(value) <= 12 and value[0] == prefix
+        and value[1] != "0" and all(c in "0123456789" for c in value[1:])
+    )
+
+
+def _project_excerpts(
+    excerpts: Iterable[NeutralExcerpt], required_ids: Iterable[str],
+) -> list[dict[str, str]] | None:
+    from hashlib import sha256
+
+    required = tuple(required_ids)
+    if not required or any(not _neutral_id(value, "E") for value in required):
+        return None
+    required_set = set(required)
+    if len(required_set) != len(required):
+        return None
+    by_id = {}
+    source_orders = set()
+    try:
+        for row in excerpts:
+            if (
+                not _neutral_id(row.evidence_id, "E")
+                or row.evidence_id not in required_set
+                or row.evidence_id in by_id
+                or type(row.source_order) is not int
+                or row.source_order < 0
+                or row.source_order in source_orders
+                or not _present(row.text)
+                or sha256(row.text.encode("utf-8")).hexdigest() != row.source_excerpt_digest
+            ):
+                return None
+            by_id[row.evidence_id] = row
+            source_orders.add(row.source_order)
+        if by_id.keys() != required_set:
+            return None
+        return [
+            {"id": row.evidence_id, "excerpt": row.text}
+            for row in sorted(by_id.values(), key=lambda row: row.source_order)
+        ]
+    except UnicodeError:
+        return None
+
+
+def project_adjudication(
+    subject: AdjudicationSubject,
+    excerpts: Iterable[NeutralExcerpt],
+    *,
+    required_ids: Iterable[str],
+    source_coverage_verified: bool,
+    safe_disclosure_verified: bool,
+    max_bytes: int,
+) -> AdjudicationPacket | None:
+    """Project only allowlisted facts and the complete supplied evidence union.
+
+    This helper cannot establish coverage, provenance, redaction or disclosure
+    authority. The caller must verify those independently, including the rubric
+    and all freeform facts. Missing proof, changed bytes and oversize packets
+    hold; no truncation, repair, or dispatch occurs here.
+    """
+    import json
+    from hashlib import sha256
+
+    if (
+        source_coverage_verified is not True
+        or safe_disclosure_verified is not True
+        or type(max_bytes) is not int
+        or not 0 < max_bytes <= 65536
+    ):
+        return None
+
+    fields = {
+        "requirement": subject.requirement, "trigger": subject.trigger,
+        "expected": subject.expected, "actual": subject.actual, "rubric": subject.rubric,
+    }
+    if (
+        any(not _present(value) for value in fields.values())
+        or not isinstance(subject.exclusions, tuple)
+        or any(not _present(value) for value in subject.exclusions)
+    ):
+        return None
+
+    evidence = _project_excerpts(excerpts, required_ids)
+    if evidence is None:
+        return None
+    try:
+        packet = {"mode": "adjudicate", **fields, "exclusions": subject.exclusions, "evidence": evidence}
+        payload = json.dumps(packet, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    except UnicodeError:
+        return None
+    if len(payload) > max_bytes:
+        return None
+    return AdjudicationPacket(payload, sha256(payload).hexdigest())
+
+
+@dataclass(frozen=True)
+class ConvergenceSubject:
+    """Preverified snapshot counters and neutral scope and budget facts."""
+
+    objective: str
+    exclusions: tuple[str, ...]
+    review_target: int
+    current_round: int
+    prior_rounds: int
+    remaining_review_slots: int
+    remaining_budget: str
+    stop_needs_independent_recheck: bool
+    downstream_dependencies: tuple[str, ...]
+    incremental_cost_estimate: str | None = None
+
+
+@dataclass(frozen=True)
+class AdvisoryHistory:
+    """Observable closure or regression, without assessor identities."""
+
+    finding_id: str
+    impact: tuple[Impact, ...]
+    evidence_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class EligibleAdvisory(AdvisoryHistory):
+    proposed_fix: str
+    change_surface: str
+    verification_burden: str
+
+
+@dataclass(frozen=True)
+class ConvergencePacket:
+    payload: bytes
+    digest: str
+
+
+def project_convergence(
+    subject: ConvergenceSubject,
+    advisories: Iterable[EligibleAdvisory],
+    excerpts: Iterable[NeutralExcerpt],
+    *,
+    eligible_ids: Iterable[str],
+    verified_closures: Iterable[AdvisoryHistory],
+    closure_ids: Iterable[str],
+    observed_regressions: Iterable[AdvisoryHistory],
+    regression_ids: Iterable[str],
+    snapshot_verified: bool,
+    eligible_slate_verified: bool,
+    safe_disclosure_verified: bool,
+    max_bytes: int,
+) -> ConvergencePacket | None:
+    """Project the entire preverified eligible advisory set for one decision.
+
+    The caller owns all eligibility, consent, redaction and scope checks. This
+    projector enforces exact membership, bindings and safe shape, not truth.
+    Unknown estimates are allowed; missing budget, proof or authority is not.
+    """
+    import json
+    from hashlib import sha256
+
+    if (
+        snapshot_verified is not True
+        or eligible_slate_verified is not True
+        or safe_disclosure_verified is not True
+        or type(max_bytes) is not int
+        or not 0 < max_bytes <= 65536
+        or not _present(subject.objective)
+        or not _present(subject.remaining_budget)
+        or (subject.incremental_cost_estimate is not None and not _present(subject.incremental_cost_estimate))
+        or type(subject.stop_needs_independent_recheck) is not bool
+        or any(type(value) is not int or value < 1 for value in (
+            subject.review_target, subject.current_round, subject.remaining_review_slots,
+        ))
+        or type(subject.prior_rounds) is not int
+        or subject.prior_rounds < 0
+        or subject.prior_rounds >= subject.current_round
+        or any(not isinstance(group, tuple) or any(not _present(item) for item in group)
+               for group in (subject.exclusions, subject.downstream_dependencies))
+    ):
+        return None
+
+    eligible, expected_closures, expected_regressions = map(tuple, (eligible_ids, closure_ids, regression_ids))
+    if not eligible or any(
+        any(not _neutral_id(value, "F") for value in group) or len(group) != len(set(group))
+        for group in (eligible, expected_closures, expected_regressions)
+    ):
+        return None
+    evidence_ids = set()
+
+    def group_rows(rows, expected_ids, *, selection=False):
+        by_id = {}
+        for row in rows:
+            if (
+                not _neutral_id(row.finding_id, "F")
+                or row.finding_id in by_id
+                or not isinstance(row.impact, tuple)
+                or not 1 <= len(row.impact) <= 2
+                or any(value not in ("Low", "Medium") for value in row.impact)
+                or len(row.impact) != len(set(row.impact))
+                or not isinstance(row.evidence_ids, tuple)
+                or not row.evidence_ids
+                or any(not _neutral_id(value, "E") for value in row.evidence_ids)
+                or len(row.evidence_ids) != len(set(row.evidence_ids))
+            ):
+                return None
+            item = {
+                "id": row.finding_id,
+                "impact": sorted(row.impact, key=_IMPACT.__getitem__),
+                "evidence_ids": sorted(row.evidence_ids),
+            }
+            if selection:
+                if not isinstance(row, EligibleAdvisory):
+                    return None
+                details = {
+                    "proposed_fix": row.proposed_fix, "change_surface": row.change_surface,
+                    "verification_burden": row.verification_burden,
+                }
+                if any(not _present(value) for value in details.values()):
+                    return None
+                item.update(details)
+            evidence_ids.update(row.evidence_ids)
+            by_id[row.finding_id] = item
+        if by_id.keys() != set(expected_ids):
+            return None
+        return [by_id[finding_id] for finding_id in sorted(by_id)]
+
+    slate = group_rows(advisories, eligible, selection=True)
+    closures = group_rows(verified_closures, expected_closures)
+    regressions = group_rows(observed_regressions, expected_regressions)
+    if slate is None or closures is None or regressions is None:
+        return None
+    evidence = _project_excerpts(excerpts, sorted(evidence_ids))
+    if evidence is None:
+        return None
+    packet = {
+        "mode": "convergence", "objective": subject.objective,
+        "exclusions": subject.exclusions, "review_target": subject.review_target,
+        "current_round": subject.current_round, "prior_rounds": subject.prior_rounds,
+        "remaining_review_slots": subject.remaining_review_slots,
+        "remaining_budget": subject.remaining_budget,
+        "stop_needs_independent_recheck": subject.stop_needs_independent_recheck,
+        "downstream_dependencies": subject.downstream_dependencies,
+        "incremental_cost_estimate": subject.incremental_cost_estimate,
+        "advisories": slate, "verified_closures": closures, "observed_regressions": regressions,
+        "evidence": evidence,
+    }
+    try:
+        payload = json.dumps(packet, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    except UnicodeError:
+        return None
+    if len(payload) > max_bytes:
+        return None
+    return ConvergencePacket(payload, sha256(payload).hexdigest())
+
+
+@dataclass(frozen=True)
+class SlateFinding:
+    """Caller-verified same-defect identity and proposed ratings for this snapshot."""
+
+    finding_id: str
+    ratings: tuple[FindingSeverity, ...]
+    verification_possible: bool = True
+    unchanged_failed_remedy: bool = False
+    prior_unclosed: Literal["High", "Critical"] | None = None
+
+
+@dataclass(frozen=True)
+class SlateState:
+    findings: tuple[SlateFinding, ...]
+    preference: RefereePreference
+    preflight_verified: bool
+    before_target: bool
+    review_slot: bool
+    approvals_verified: bool
+    explicit_minimum: Literal["High", "Critical"] | None
+    discretionary_progress: Progress
+
+
+@dataclass(frozen=True)
+class SlatePlan:
+    action: Literal["hold", "legacy", "mandatory", "adjudicate", "convergence", "check_approval"]
+    required: tuple[str, ...] = ()
+    blocked_required: tuple[str, ...] = ()
+    advisory: tuple[str, ...] = ()
+    deferred: tuple[str, ...] = ()
+    advisory_ranges: tuple[tuple[str, tuple[Impact, ...]], ...] = ()
+    dispute_id: str | None = None
+    reason: str | None = None
+
+
+def classify_slate(state: SlateState) -> SlatePlan:
+    """Offline pre-call selection for the verified single-rating-dispute subset.
+
+    The caller must independently check exact immutable inputs, complete reports,
+    authority, previous intent, equivalent finding identity and prior required
+    progress. A false or absent preflight holds. Interacting disputes and claims
+    disputing validity (as opposed to severity) are intentionally unsupported.
+    Suggestions are never dispatch, approval, settlement or proof of eligibility.
+    """
+    if state.preflight_verified is not True:
+        return SlatePlan("hold", reason="preflight unverified")
+    if state.preference.enabled is False:
+        return SlatePlan("legacy")
+    if (
+        state.preference.enabled is not True
+        or not isinstance(state.findings, tuple)
+        or type(state.before_target) is not bool
+        or type(state.review_slot) is not bool
+        or type(state.approvals_verified) is not bool
+        or state.explicit_minimum not in (None, "High", "Critical")
+        or state.discretionary_progress not in ("eligible", "stop", "unknown")
+    ):
+        return SlatePlan("hold", reason="invalid review constraints")
+    seen = set()
+    for row in state.findings:
+        if (
+            not isinstance(row, SlateFinding)
+            or not _neutral_id(row.finding_id, "F")
+            or row.finding_id in seen
+            or not isinstance(row.ratings, tuple)
+            or not 1 <= len(row.ratings) <= 2
+            or any(value not in ("Critical", "High", "Medium", "Low") for value in row.ratings)
+            or len(row.ratings) != len(set(row.ratings))
+            or type(row.verification_possible) is not bool
+            or type(row.unchanged_failed_remedy) is not bool
+            or row.prior_unclosed not in (None, "High", "Critical")
+        ):
+            return SlatePlan("hold", reason="invalid or duplicate finding")
+        seen.add(row.finding_id)
+    findings = sorted(state.findings, key=lambda row: row.finding_id)
+    disputes = [row for row in findings if len(row.ratings) == 2]
+    if len(disputes) > 1:
+        return SlatePlan("hold", reason="interacting disputes not supported")
+    if not state.review_slot and (
+        not state.approvals_verified or any(row.prior_unclosed is not None for row in findings)
+    ):
+        return SlatePlan("hold", reason="cap with missing approval or prior obligation")
+
+    def gate(row, rating):
+        return finding_gate(
+            rating, evidence_verified=True, before_target=state.before_target,
+            review_slot=state.review_slot, explicit_minimum=state.explicit_minimum,
+            prior_unclosed=row.prior_unclosed,
+        )
+
+    def partition(dispute_rating=None):
+        required, blocked, advisory, deferred, ranges = [], [], [], [], []
+        for row in findings:
+            rating = dispute_rating if len(row.ratings) > 1 and dispute_rating is not None else row.ratings[0]
+            disposition = gate(row, rating)
+            if disposition.branch == "required-fix":
+                required.append(row.finding_id)
+            elif disposition.branch == "required-hold":
+                blocked.append(row.finding_id)
+            elif (
+                disposition.branch == "advisory-candidate"
+                and state.discretionary_progress == "eligible"
+                and row.verification_possible and not row.unchanged_failed_remedy
+            ):
+                advisory.append(row.finding_id)
+                if set(row.ratings) == {"Low", "Medium"}:
+                    ranges.append((row.finding_id, ("Low", "Medium")))
+            else:
+                deferred.append(row.finding_id)
+
+        if blocked or (required and not state.before_target):
+            deferred.extend(advisory)
+            advisory, ranges = [], []
+        action = (
+            "mandatory" if required else "hold" if blocked
+            else "convergence" if advisory else "check_approval"
+        )
+        return SlatePlan(
+            action, tuple(required), tuple(blocked), tuple(advisory), tuple(sorted(deferred)), tuple(ranges),
+        )
+
+    if disputes:
+        disputed = disputes[0]
+        first, second = map(partition, disputed.ratings)
+        if not state.review_slot and first.action == second.action == "hold":
+            return SlatePlan("hold", reason="cap hold unavoidable")
+        if first != second:
+            return SlatePlan("adjudicate", dispute_id=disputed.finding_id)
+        return first
+    return partition()
+
+
+@dataclass(frozen=True)
+class ReplayIntent:
+    """Independently retained reservation identity and revalidated current input pins."""
+
+    operation_id: str
+    snapshot_digest: str
+    packet_digest: str
+
+
+@dataclass(frozen=True)
+class VerifiedSettlement:
+    """Observations from external verifier; never inferred from the worker reply."""
+
+    intent: ReplayIntent
+    raw_reply: str
+    disposition: Literal["accepted", "rejected"]
+    authorization_verified: bool
+    settlement_verified: bool
+    semantic_support_verified: bool
+
+
+@dataclass(frozen=True)
+class OutcomeReplay:
+    plan: SlatePlan
+    applied_rating: FindingSeverity | None = None
+    deferred: tuple[str, ...] = ()
+
+
+def replay_outcome(
+    state: SlateState,
+    reservation: ReplayIntent,
+    current_intent: ReplayIntent,
+    packet: AdjudicationPacket | ConvergencePacket,
+    settlement: VerifiedSettlement | None,
+    *,
+    already_applied: bool,
+    proof_ready: tuple[str, ...] = (),
+) -> OutcomeReplay:
+    """Replay a verified supported outcome; do not settle jobs or write state.
+
+    The caller must independently revalidate input provenance, current snapshot,
+    operation and settlement, semantic relevance, and authorized proof. Rebuild
+    the packet from current verified inputs; never trust the worker or its echo.
+    Originals remain immutable. This module does not verify receipts itself.
+    """
+    from hashlib import sha256
+
+    def hold(reason):
+        return OutcomeReplay(SlatePlan("hold", reason=reason))
+
+    def is_digest(value):
+        return (
+            isinstance(value, str) and len(value) == 64
+            and all(char in "0123456789abcdef" for char in value)
+        )
+
+    if already_applied is not False:
+        return hold("prior application or unknown replay state")
+    if (
+        not _present(reservation.operation_id)
+        or not is_digest(reservation.snapshot_digest)
+        or not is_digest(reservation.packet_digest)
+        or reservation != current_intent
+        or reservation.packet_digest != packet.digest
+        or sha256(packet.payload).hexdigest() != packet.digest
+    ):
+        return hold("stale or inconsistent reservation")
+    if (
+        settlement is None or settlement.intent != reservation
+        or settlement.authorization_verified is not True or settlement.settlement_verified is not True
+        or settlement.semantic_support_verified is not True or settlement.disposition != "accepted"
+    ):
+        return hold("accepted authorized settlement unavailable")
+
+    plan = classify_slate(state)
+    try:
+        packet_obj = decode_reply(packet.payload.decode("utf-8"))
+        if plan.action == "adjudicate" and isinstance(packet, AdjudicationPacket):
+            if packet_obj.get("mode") != "adjudicate" or plan.dispute_id is None:
+                return hold("adjudication packet conflict")
+            allowed = [anchor["id"] for anchor in packet_obj["evidence"]]
+            reply = validate_reply("adjudicate", settlement.raw_reply, allowed)
+            if reply["decision"] != "rated":
+                return hold("inconclusive or unsupported validity change")
+            updated = tuple(
+                replace(row, ratings=(reply["severity"],)) if row.finding_id == plan.dispute_id else row
+                for row in state.findings
+            )
+            return OutcomeReplay(
+                classify_slate(replace(state, findings=updated)),
+                applied_rating=reply["severity"],
+            )
+        if plan.action != "convergence" or not isinstance(packet, ConvergencePacket):
+            return hold("settlement does not match current supported call")
+        allowed = tuple(item["id"] for item in packet_obj["advisories"])
+        if packet_obj.get("mode") != "convergence" or allowed != plan.advisory:
+            return hold("convergence slate changed")
+        reply = validate_reply("convergence", settlement.raw_reply, allowed)
+        if any(not isinstance(value, str) for value in proof_ready) or len(proof_ready) != len(set(proof_ready)):
+            return hold("invalid proof inventory")
+        if not set(proof_ready) <= set(allowed):
+            return hold("proof inventory outside eligible slate")
+        if reply["decision"] == "stop":
+            return OutcomeReplay(SlatePlan("check_approval"), deferred=tuple(sorted(set(plan.deferred) | set(allowed))))
+        selected = tuple(reply["ids"])
+        screened = partition_proof((), selected, proof_ready, convergence=True)
+        deferred = tuple(sorted(set(plan.deferred) | (set(allowed) - set(screened.optional))))
+        if not screened.optional:
+            return OutcomeReplay(SlatePlan("check_approval"), deferred=deferred)
+        return OutcomeReplay(SlatePlan("advisory-fold", advisory=screened.optional), deferred=deferred)
+    except (ReplyError, UnicodeError, KeyError, TypeError):
+        return hold("malformed packet or reply")
