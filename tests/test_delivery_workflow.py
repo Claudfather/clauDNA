@@ -138,3 +138,17 @@ def test_polish_ratings_are_checked_before_round_policy_and_cannot_override_verd
     assert "Medium/High" in contract and "unchanged evidence" in contract
     assert "follow-ups" in contract and "REQUEST_CHANGES" in contract
     assert "closure evidence" in contract and "joint approval" in contract
+
+
+def test_referee_handoff_has_one_owner_after_verified_reviews():
+    deliver = skill("deliver")
+    polish = skill("polish")
+    contract = text("_shared/contracts/referee-handoff.md")
+    assert "Deliver never dispatches referee itself" in deliver
+    assert "pass its verified value and provenance to each Polish handoff" in deliver
+    assert polish.index("private round finalizer") < polish.index(
+        "Before selecting fixes, apply"
+    ) < polish.index("5. Select fixes")
+    assert "Polish alone owns this step" in polish
+    assert "without launching" in contract
+    assert "never approves a round" in contract

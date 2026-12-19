@@ -15,7 +15,7 @@ argument-hint: "<goal | plan | --resume selected-run> [--review-target N] [--con
 
 Confirm the objective, repositories, exclusions, acceptance checks, decision owners and authority for each action. Preserve previous instructions. `--auto` skips prompts and reports unresolved decisions. `--merge` authorizes ordinary landing within scope. `--admin` requires explicit scoped admin authority and retains Ship's gates. Neither implies deployment. Check [Polish’s required routes](../polish/SKILL.md#procedure) before promising unattended completion. In the local Grok Build Agents Window check both worker routes independently. Keep other chains moving and hand off only an unavailable operation with its evidence.
 
-Before dispatch, apply [Polish's review settings](../polish/SKILL.md#review-settings) and defaults to code review only. Restore saved settings on resume.
+Before dispatch, apply [Polish's review settings](../polish/SKILL.md#review-settings) and defaults to code review only. Restore saved settings on resume. Resolve the [referee preference](../_shared/contracts/referee-handoff.md) once for this Deliver run and pass its verified value and provenance to each Polish handoff. Deliver never dispatches referee itself.
 
 ### Select the work
 
