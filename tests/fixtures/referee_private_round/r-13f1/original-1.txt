@@ -1,0 +1,5 @@
+Synthetic reviewer internal header. Do not send these reviewer fields.
+Reviewer identity: coordinator-only-marker.
+Initial assessment: Potential violation: the unassigned writer could have saved the row.
+Shared trace reports one successful save for the selected row.
+The assigned and unassigned writer actions overlapped this trace.

@@ -52,6 +52,8 @@ RUNTIME_TEST_HELPERS = {
     "test_crawl_page.py",
     "test_env_from_file.py",
     "test_resolve_memory_dir.py",
+    "test_referee.py",
+    "test_referee_eval.py",
     "test_skill_usefulness.py",
     "test_host_context_scoping.py",
     "test_worktree_prune.py",

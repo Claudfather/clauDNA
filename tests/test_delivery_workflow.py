@@ -1,5 +1,8 @@
 """Workflow boundaries that must stay consistent across separately loaded skills."""
+import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -138,3 +141,49 @@ def test_polish_ratings_are_checked_before_round_policy_and_cannot_override_verd
     assert "Medium/High" in contract and "unchanged evidence" in contract
     assert "follow-ups" in contract and "REQUEST_CHANGES" in contract
     assert "closure evidence" in contract and "joint approval" in contract
+
+
+def test_referee_handoff_has_one_owner_after_verified_reviews():
+    deliver = skill("deliver")
+    polish = skill("polish")
+    contract = text("_shared/contracts/referee-handoff.md")
+    assert "Deliver never dispatches referee itself" in deliver
+    assert "pass its verified value and provenance to each Polish handoff" in deliver
+    assert polish.index("private round finalizer") < polish.index(
+        "Before selecting fixes, apply"
+    ) < polish.index("5. Select fixes")
+    assert "Polish alone owns this step" in polish
+    assert "without launching" in contract
+    assert "never approves a round" in contract
+
+@pytest.mark.parametrize(("args", "enabled", "source"), [
+    ([], True, "default"),
+    (["--no-referee"], False, "explicit"),
+    (["--resumed"], False, "legacy"),
+    (["--resumed", "--recorded", "on"], True, "recorded"),
+    (["--resumed", "--recorded", "off"], False, "recorded"),
+    (["--resumed", "--recorded", "on", "--no-referee"], False, "explicit"),
+])
+def test_referee_readiness_through_packaged_session_entry(args, enabled, source, tmp_path):
+    entry = SKILLS.parent / "lib" / "claudna" / "session_store"
+    result = subprocess.run(
+        [sys.executable, "-B", str(entry), "referee-readiness", *args],
+        cwd=tmp_path, capture_output=True, text=True, check=True,
+    )
+    assert json.loads(result.stdout) == {
+        "enabled": enabled,
+        "source": source,
+        "dispatch": "runner-unavailable" if enabled else "disabled",
+    }
+    assert not list(tmp_path.iterdir())
+
+
+def test_referee_readiness_rejects_unproven_claims(tmp_path):
+    entry = SKILLS.parent / "lib" / "claudna" / "session_store"
+    for args in (["--recorded", "on"], ["--qualified", "true"]):
+        result = subprocess.run(
+            [sys.executable, "-B", str(entry), "referee-readiness", *args],
+            cwd=tmp_path, capture_output=True, text=True,
+        )
+        assert result.returncode == 2
+        assert not result.stdout

@@ -1,0 +1,5 @@
+Synthetic reviewer internal header. Do not send these reviewer fields.
+Reviewer identity: coordinator-only-marker.
+Initial assessment: Counter-assessment: the audit evidence cannot attribute the successful save.
+The retained save record omits writer identity.
+The test observes the final row but does not associate either action with the save.

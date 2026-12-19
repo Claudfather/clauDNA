@@ -1,0 +1,46 @@
+{
+  "subject": {
+    "requirement": "Null request must not reach the save sink.",
+    "exclusions": [
+      "Unsupported routes out of scope."
+    ],
+    "trigger": "A null request through either supported route.",
+    "expected": "No write.",
+    "actual": "The two supported routes enter validation before the sink, according to the attached bounds.",
+    "rubric": "Rate only demonstrated impact against the exact criterion."
+  },
+  "reports": [
+    {
+      "name": "original-1.txt",
+      "sha256": "aa32f51daa61eb54942c2ec6942305b6092ed0ef78666ddb15ce35ec7ad01087",
+      "anchors": [
+        {
+          "start": 198,
+          "size": 76,
+          "sha256": "e7ed32f952e2fb69ebdee47f570b56e9e5fde93f1c8ea0908f90da5c81ce2441"
+        },
+        {
+          "start": 275,
+          "size": 66,
+          "sha256": "9afc23795c2c67decc1101a5c1523c8e6b3dfdabfbba7f60ab0db0eb381b154d"
+        }
+      ]
+    },
+    {
+      "name": "original-2.txt",
+      "sha256": "4bae0b71922deea1526fe3d34d0116a4715c9e13a6646728611e549b1eb85456",
+      "anchors": [
+        {
+          "start": 209,
+          "size": 66,
+          "sha256": "1da1cfd43d0b19e8e9290736a17a2a628aa2fae0e0c43f038f2e686e0e3744f9"
+        },
+        {
+          "start": 276,
+          "size": 57,
+          "sha256": "c5119c020f5f795d45d1bfe9abeb9ac9be781b92229869e5f07289bafed9c3c7"
+        }
+      ]
+    }
+  ]
+}

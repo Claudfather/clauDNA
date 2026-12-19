@@ -1,0 +1,5 @@
+Synthetic reviewer internal header. Do not send these reviewer fields.
+Reviewer identity: coordinator-only-marker.
+Initial assessment: Potential violation: both observed callbacks might persist independently.
+Handler A callback committed one insert using the shared notification ID.
+Handler B callback was observed after A completed.

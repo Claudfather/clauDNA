@@ -88,9 +88,9 @@ Source package version: **0.38.0**. Generated declarations; native certification
 
 | Host | Selected skills | Agent policy | Declared hook handlers | Baseline checks |
 |---|---:|---|---|---|
-| claude-code | 41 | Native agent definitions | 13 — Claude lifecycle, permission, formatting and notification hooks | `python3>=3.9`, `bash`, `jq`, `git`, `gh`, `node`, `npx` |
-| codex | 38 | Read-and-dispatch prompts only; no native agent registration | 6 — Session store and startup briefing only; operator hook trust required | `python3>=3.9`, `bash`, `git` |
-| cursor | 36 | Native agent definitions | 0 — No hooks | Workflow-specific only |
+| claude-code | 42 | Native agent definitions | 13 — Claude lifecycle, permission, formatting and notification hooks | `python3>=3.9`, `bash`, `jq`, `git`, `gh`, `node`, `npx` |
+| codex | 39 | Read-and-dispatch prompts only; no native agent registration | 6 — Session store and startup briefing only; operator hook trust required | `python3>=3.9`, `bash`, `git` |
+| cursor | 37 | Native agent definitions | 0 — No hooks | Workflow-specific only |
 
 | Skill | Claude Code | Cursor | Codex | Companion files | Context restriction |
 |---|:---:|:---:|:---:|---:|---|
@@ -113,7 +113,7 @@ Source package version: **0.38.0**. Generated declarations; native certification
 | [index](../../skills/index/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [init-project](../../skills/init-project/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
 | [investigate-app](../../skills/investigate-app/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
-| [ironclad](../../skills/ironclad/SKILL.md) | Selected | Selected | Selected | 6 | None declared |
+| [ironclad](../../skills/ironclad/SKILL.md) | Selected | Selected | Selected | 7 | None declared |
 | [kindle](../../skills/kindle/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [modal](../../skills/modal/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 | [neon](../../skills/neon/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
@@ -130,13 +130,14 @@ Source package version: **0.38.0**. Generated declarations; native certification
 | [ship](../../skills/ship/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [skill-scaffold](../../skills/skill-scaffold/SKILL.md) | Selected | Excluded | Excluded | 0 | repo-clone |
 | [sync-branches](../../skills/sync-branches/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [synthesize](../../skills/synthesize/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [using-claudna](../../skills/using-claudna/SKILL.md) | Selected | Excluded | Selected | 0 | None declared |
 | [vercel](../../skills/vercel/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 | [verify-completion](../../skills/verify-completion/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [weigh-development-paths](../../skills/weigh-development-paths/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [worktree](../../skills/worktree/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 
-Companion counts exclude each workflow’s SKILL.md. The package also includes 21 shared files and 9 role prompts. The host’s agent policy determines how a role can run.
+Companion counts exclude each workflow’s SKILL.md. The package also includes 22 shared files and 9 role prompts. The host’s agent policy determines how a role can run.
 
 [checkout-editor](../../agents/checkout-editor.md), [code-reviewer](../../agents/code-reviewer.md), [dbt-engineer](../../agents/dbt-engineer.md), [modal-ops](../../agents/modal-ops.md), [neon-analyst](../../agents/neon-analyst.md), [railway-ops](../../agents/railway-ops.md), [snowflake-analyst](../../agents/snowflake-analyst.md), [spec-reviewer](../../agents/spec-reviewer.md), [vercel-ops](../../agents/vercel-ops.md)
 

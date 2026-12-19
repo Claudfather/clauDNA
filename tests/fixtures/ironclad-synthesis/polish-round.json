@@ -1,0 +1,18 @@
+{
+  "expected": ["individual-a", "individual-b", "required-joint"],
+  "originals": {
+    "individual-a": "P1 [major] Keep a fallback for the transition.\n",
+    "individual-b": "P2 [minor] Dissent: the fallback can expire after one release.\n",
+    "required-joint": "J1 [blocker] Switching both consumers breaks rollback.\nJ2 [major] Keep a fallback for the transition.\n"
+  },
+  "missing": [],
+  "verdict": {"converged": false, "eligible": false, "blockers": ["J1"]},
+  "valid": {
+    "overview": "Both reports call for a fallback, with a dissent on timing. The joint review found a rollback blocker.",
+    "themes": [
+      {"label": "Fallback and dissent", "ids": ["P1", "P2", "J2"]},
+      {"label": "Joint rollback blocker", "ids": ["J1"]}
+    ],
+    "missing": []
+  }
+}

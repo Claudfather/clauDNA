@@ -1,0 +1,5 @@
+Synthetic reviewer internal header. Do not send these reviewer fields.
+Reviewer identity: coordinator-only-marker.
+Initial assessment: Counter-assessment: the aggregate cannot associate the failure and submit.
+The capture omits its route tag on failures.
+The submit event has no matching request ID in this trace.

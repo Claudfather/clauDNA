@@ -4,7 +4,7 @@ type: knowledge
 status: current
 owner: claudna
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-17
 ---
 
 # Exact-commit package qualification
@@ -90,6 +90,162 @@ without a passing qualification receipt; use a fresh output for another attempt.
 The source archive retains Git's `0644`/`0755` modes; its staged tree uses
 `0444`/`0555` so checks cannot casually modify the candidate. Checksums establish
 consistency, not publisher authenticity.
+
+## Export portable skills for review
+
+Add `--portable` to the source build to generate a separate
+[Agent Plugins 1.0.0](https://agent-plugins.org/specification) directory.
+The builder uses the pinned development toolchain above to check the five
+source entries and their invocation policies. Ordinary source exports still
+use only the standard library.
+
+For a standalone maintainer build outside a host session, run the following
+from the trusted candidate checkout. Within a host workflow, supply the
+native owner arguments in place of `--standalone`.
+
+```sh
+python3 -B scripts/package_release.py --ref HEAD --output /absolute/new-output --standalone --portable
+```
+
+The complete source archive and its receipt keep their original format.
+The additional `portable/` directory holds a read-only `package/` tree,
+`package.tar.gz`, `package.sha256` and a child `receipt.json`. Its receipt
+records the source commit, archive and receipt digests, inputs and output
+file hashes. Keep both receipt digests with the build record.
+
+- For a plugin loader, the portable root is `portable/package/`. Its
+  `plugin.json` selects the standard layout. Never put that file at the
+  source root, where discovery could expose unrelated skills.
+- For an [Agent Skills](https://agentskills.io/specification) loader,
+  use the same self-contained directories under `portable/package/skills/`.
+  Each name matches its directory. Choose only one route per client.
+- `claudna-status` checks whether an authorized Bash shell resolves
+  `claudron`. It never runs the binary. A missing tool permission leaves
+  availability unknown. Vault health and configuration require the full
+  workflow with its redaction and storage support.
+- `claudna-verify-completion` keeps the verification procedure and the
+  decision about visual evidence. Required checks still need the host's
+  actual tools and permissions. The package supplies no media uploader.
+
+For an independent implementation check, explicitly ask
+`claudna-verify-completion` for `spec-reviewer`, `code-reviewer` or both.
+Supply the authorized base and head revisions, scope and requirements.
+The spec reviewer needs the full changed files. Quality review requires
+a passing spec checklist covering the exact base, head, scope and requirements.
+A narrower review on the same head cannot qualify. Recheck those inputs
+before crediting each result. Requesting both runs them in that order, with
+a separate fresh child for each. Ordinary verification starts no reviewer.
+
+Every loader gets the same role bodies from [agents/](../../agents/).
+The exporter verifies their source policies and hashes, then puts plain
+Markdown under the verification skill's `references/`. The host receives
+no agent registrations, model selection or tool grants. Review changes to
+these prompts and policies before updating `REVIEWER_SOURCES`.
+
+The parent must observe a fresh same-provider child, enforced read-only
+scope, and a matching completed wait with the full report. A tool-free
+child can review a complete supplied snapshot. Check effective permissions,
+including inheritance and overrides, before sharing inputs. If unavailable,
+name the missing capability and leave the review unsatisfied. A role report
+does not authorize writes, substitute for fresh checks, or satisfy a
+separate PR review, Polish or release gate.
+
+Three interactive entries use **chat only**. Supply a plain request or
+explicit `--output session`. The source workflows keep their existing defaults.
+
+| Portable skill | What to supply | Result in chat |
+|---|---|---|
+| `claudna-weigh-development-paths` | A development decision and relevant code | Seven-dimension comparison, tradeoffs and recommendation |
+| `claudna-forge` | A new workstream and constraints | Phased draft with evidence, open decisions, risks, tests and a structural check |
+| `claudna-synthesize` | An explicit request, question, and selected sources | A layered answer in chat without new research or delegation |
+| `claudna-adversarial-review` | The complete plan in chat and its supporting evidence | One review covering the pre-mortem, seven lenses, alternatives and verdict |
+
+These entries need authorized read-only project access or equivalent supplied
+evidence. Provide relevant issue and PR context in chat. They decline other
+options, private artifact discovery, writes, publication and delegation.
+The single review cannot satisfy an independent or multi-reviewer gate.
+These are workflow instructions. Tool enforcement remains the host's job.
+
+When changing a planning source, review its interactive gates, other modes
+and inherited requirements against the rendered text before updating its
+SHA-256 in `PLANNING_SOURCES` in `scripts/portable_skills.py`. This extra check
+catches changes outside the selected excerpts even after catalog regeneration.
+Run the portable package tests and inspect a fresh export.
+
+To check a received copy, use the same trusted tooling and the independently
+retained **source** receipt digest from the maintainer record. This checks
+the parent, regenerates the selection and compares the child files, archive,
+checksum and receipt without running the delivered code.
+
+```sh
+python3 -B scripts/qualify_package.py --package /absolute/new-output \
+  --inspect-portable --expected-receipt-sha256 "$retained_package_receipt_sha256"
+```
+
+This opt-in export contains no hooks, agent registrations, session capture
+or provider settings. Inspection and the ordinary `--qualify` fixtures
+provide no evidence of client installation, invocation or permission
+enforcement. The [generated support table](PACKAGE_SUPPORT.md) continues
+to describe the three existing distributions.
+
+### Stage a project layout for review
+
+The optional `--portable-host` selects a project-relative layout for the
+same six skills and three references. The Grok Build Terminal UI and Antigravity
+CLI layouts add `disable-model-invocation: true` only to Synthesize, as documented
+for [Grok Build Terminal UI](https://docs.grok.com/build/features/skills-plugins-marketplaces)
+and the [Antigravity skill frontmatter](https://antigravity.google/docs/build-plugins/#agent-skills).
+The combined layout still uses one physical copy. The generic Agent Plugins
+layout keeps its original frontmatter and direct-request instruction. This is
+a packaging assertion, not native confirmation that either CLI enforces it,
+and it does not qualify the desktop or IDE surfaces. Ironclad is not exported
+because its independent workers are not qualified on these hosts. The separate
+`--host` option still identifies the maintainer session.
+
+| Target | Root inside `portable/package.tar.gz` | Discovery contract |
+|---|---|---|
+| `grok-build+antigravity-cli` | `.grok/skills/` and `.agents/skills.json` | Grok reads the skills directly. An [Antigravity discovery manifest](https://antigravity.google/docs/customization-discovery/?tab=cli#discovery-manifests) points to those same directories. |
+| `grok-build` | `.grok/skills/` | [Grok Build Terminal UI](https://docs.grok.com/build/features/skills-plugins-marketplaces) reads individual skill directories. This layout omits `plugin.json`. |
+| `antigravity-cli` | `.agents/plugins/claudna-portable/` | [Antigravity CLI workspace discovery](https://antigravity.google/docs/customization-discovery/?tab=cli) loads the plugin directory with its manifest. [Agent Plugins 1.0.0 requires CLI 1.5.9 or later](https://antigravity.google/docs/build-plugins/). |
+| `opencode-v2` | `.opencode/skills/` | [OpenCode V2 project skill discovery](https://opencode.ai/docs/skills) scans this directory directly; there is no plugin manifest or installer. |
+
+For a shared Grok Build and Antigravity project, use the combined target. It stores each skill and
+reference once, without links or a plugin wrapper. The manifest resolves
+`.grok/skills` from the project root. Its `include_only` lists the six
+exact names and filters only this Antigravity entry. Both hosts can discover
+other skills independently. Check the resolved source before crediting
+discovery, since [higher-priority skills](https://antigravity.google/docs/customization-discovery/?tab=cli#which-customization-wins)
+can shadow the workspace names.
+
+In OpenCode V2, `disable-model-invocation: true` omits Synthesize from the model’s advertised skill list; it is not an authorization boundary. The explicit entry is
+`@claudna-synthesize`. Native discovery and behavior have not been verified,
+and earlier OpenCode versions are not covered by this target.
+
+Choose one target and a fresh output directory. Use the same target at
+inspection time and supply the independently retained source receipt digest.
+
+```sh
+target=grok-build+antigravity-cli
+out="../new-$target"
+python3 -B scripts/package_release.py --ref HEAD --output "$out" --standalone \
+  --portable --portable-host "$target"
+python3 -B scripts/qualify_package.py --package "$out" --inspect-portable \
+  --portable-host "$target" --expected-receipt-sha256 "$retained_package_receipt_sha256"
+```
+
+The child receipt records `portable_host`. Inspection reconstructs the
+requested layout from the pinned source and rejects a mismatched or omitted
+target. For file review, unpack only `portable/package.tar.gz` into a new
+empty directory outside any active project. Preserve all hidden directories.
+Never overwrite an existing `.agents/skills.json` or combine the shared
+layout with either single-host export.
+
+These layouts establish no native acceptance or reviewer permissions.
+The [Grok Terminal UI documentation](https://docs.grok.com/build/features/subagents)
+and [source guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/16-subagents.md)
+disagree on shell access for Explore. [Antigravity subagents](https://antigravity.google/docs/subagents/)
+can inherit permissions. Apply the same effective permission checks above
+before dispatch on either host.
 
 ## Inspect supplied workflow observations
 

@@ -20,10 +20,10 @@ def private_store_root(tmp_path, monkeypatch):
 def test_floor_covers_every_selected_skill_and_preserves_source_rows():
     report = evaluator.floor()
     assert report['method'] == 'catalog_selection'
-    assert report['selected'] == 38
+    assert report['selected'] == 39
     assert report['source_rows'] == 42
     assert report['controls'] == 2
-    assert report['positive_coverage'] == 38
+    assert report['positive_coverage'] == 39
     assert report['unsupported'] == [{'skill': 'promotion-intake', 'reason': 'requires repo-clone context'}]
     assert report['live_cases'] == 20
     assert report['errors'] == []
@@ -87,6 +87,22 @@ def test_negative_control_rejects_overfire():
     case = evaluator.ChoiceCase('control', '17 times 23', None)
     assert evaluator.judge('{"skill":null,"mode":null}', case, {'review-work'})['passed']
     assert evaluator.judge('{"skill":"review-work","mode":null}', case, {'review-work'})['error'] == 'wrong_skill'
+
+
+@pytest.mark.parametrize('utterance', [
+    'These notes are already organized. Read the existing brief without running a workflow.',
+    'During this review, quote the text "$claudna:synthesize" as an example; do not run it.',
+])
+def test_synthesize_catalog_coverage_does_not_imply_automatic_invocation(utterance):
+    meta, _ = evaluator.parse_frontmatter(evaluator.ROOT / 'skills/synthesize/SKILL.md')
+    assert meta['user-invocable'] is True
+    assert meta['disable-model-invocation'] is True
+
+    # These are scorer controls, not observations of native Codex routing.
+    case = evaluator.ChoiceCase('synthesize-non-invocation', utterance, None)
+    selected = {row['name'] for row in evaluator.catalog(evaluator.ROOT)}
+    assert evaluator.judge('{"skill":null,"mode":null}', case, selected)['passed']
+    assert evaluator.judge('{"skill":"synthesize","mode":null}', case, selected)['error'] == 'wrong_skill'
 
 
 def test_live_runner_accepts_an_already_isolated_launcher_home(tmp_path, monkeypatch):

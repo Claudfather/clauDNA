@@ -25,6 +25,11 @@ Default to `--review-target 2 --continue-above-target high` per slice. Finish ea
 - `--continue-above-target` sets the minimum severity for further fixes from that round onward. With `high`, fix High and Critical. With `critical`, fix Critical and hold remaining High findings for the owner.
 - Only `--rounds N` or a user instruction sets a hard limit. Honor the tighter limit. On the last permitted round defer advisory findings and hold any required changes before starting an unreviewable fix.
 
+For referee preference and the qualified dispatch boundary, use the
+[private referee handoff](../_shared/contracts/referee-handoff.md). Resolve the
+preference once for a standalone run; under Deliver use the parent run's
+verified preference. An enabled preference alone never authorizes dispatch.
+
 Count each cycle once per original slice, including joint review. Restore settings and prior rounds on resume. Check the remaining allowance before dispatch. Fixes and coordinator changes never reset the count.
 
 ### Reviewer routes
@@ -49,8 +54,19 @@ Use [private dispatch](../review-work/SKILL.md#private-reviewers-for-polish) for
 
 1. Read back the remote PR and compare the head to the tested commit. On mismatch hold for reconciliation. Pin the base, merge base, diff, spec and any combined inputs. Start **fresh independent** `gpt-6.2-sol` reviewers through /claudna:review-work with explicit `pr --private` for one or `multi-pr --private` for several in the same repo. Group by repository. Give each reviewer its requirements, exclusions and verification evidence. Require actual completed waits. If dispatch or the requested model is unavailable, report the gap. Inline fallback (§14 of `../_shared/orchestration-guide.md`) cannot replace independence.
 2. For interacting changes also assign a fresh Sol reviewer all relevant pinned diffs, integration checks and each proposed intermediate landing, including across repositories. Require a joint verdict. Renew affected individual and joint reviews after any material change. Summaries cannot establish compatibility.
-3. Recheck the inputs. Only complete rounds on unchanged inputs count toward approval. Trace each individual and joint finding against the source and apply [Review Work's rubric](../review-work/severity-categories.md) before considering the round. Record both ratings and evidence for any disagreement, rejection or change. Hold the affected chain if a dispute changes the next action. Preserve the original verdict.
+3. Recheck the inputs. Only complete rounds on unchanged inputs count toward approval. Trace each individual and joint finding against the source and apply [Review Work's rubric](../review-work/severity-categories.md) before considering the round. Record both ratings and evidence for any disagreement, rejection or change. Preserve the original verdict. An action-changing dispute holds unless it can be settled through the qualified referee handoff below; an unavailable or inconclusive referee does not lift the hold.
+   **Private round handoff.** After independent individual and required joint
+   reviews have returned verified originals for this unchanged private round,
+   and no existing hold stops the round, call Review Work's
+   [private round finalizer](../review-work/SKILL.md#finalize-a-private-round-for-polish)
+   once. It returns the original bundle and may supply a private navigation view.
+   Polish does not launch a second synthesis. Use only the original reports
+   and existing evidence for the decisions below. Missing evidence stays missing.
 4. Match findings by defect and requirement. Reuse the original ID even if the reviewer renamed it. Escalate if a required defect reopens or a round of required fixes resolves none of them. Check related branches for the same defect and return scope decisions to their owners.
+   Before selecting fixes, apply the [private referee handoff](../_shared/contracts/referee-handoff.md)
+   to the accepted round. Polish alone owns this step. Use the existing decision
+   rules on a skipped check; never use the referee or the optional navigation view as a
+   substitute for independent approval.
 5. Select fixes by the round just completed, subject to the [review settings](#review-settings). Apply this default table to each confirmed in-scope finding, even with a mix of severities or an early approval.
 
 | Severity | Before target | At or beyond target |

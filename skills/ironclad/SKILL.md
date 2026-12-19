@@ -121,7 +121,21 @@ Retry each failed lens **once**, as a fresh `general-purpose` subagent on the sa
 
 ### Phase 7: Aggregate and deduplicate
 
-Read every `<scratch>/lenses/<lens>/result.md`. Deduplicate: findings sharing the same file/line and the same concern collapse to one, keeping the higher severity and noting both contributing lenses. Preserve lens attribution. Sort findings into sections in this order — **Blockers, Risks, Gaps, Questions, Observations** — and omit any empty section.
+After Phase 6 settles, at the accepted-reader boundary read each original
+`<scratch>/lenses/<lens>/result.md` once as bytes. On that same read validate
+its identity and status against the settled roster, hash those exact bytes,
+and pin them before extracting findings. Aggregate only from that accepted
+byte snapshot, not from a later read of the scratch path. A changed or
+unverifiable original is not a new accepted report; apply the existing
+missing-evidence rules and omit the optional view if the accepted bytes
+cannot be verified. Deduplicate: findings sharing the same file/line and the same concern collapse to one, keeping the higher severity and noting both contributing lenses. Preserve lens attribution. Sort findings into sections in this order — **Blockers, Risks, Gaps, Questions, Observations** — and omit any empty section.
+
+**Optional presentation pass.** After Phase 6 is settled and the ordinary aggregation is
+complete, use [the Synthesize handoff](synthesis-handoff.md) at most once per logical review
+round, using the immutable panel packet. Run it only on a host with a verified separate read-only worker. No pass in single-lens
+mode or on a hold that already stops the run. Keep the overview private in the calling
+session, outside the canonical report, publication edition, and automatic result. Use the
+originals and ordinary aggregation for Phases 8–10 regardless of the pass outcome.
 
 ### Phase 8: Post the aggregated comment
 

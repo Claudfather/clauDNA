@@ -1,0 +1,19 @@
+{
+  "expected": ["first-principles", "precedent-check", "cost-benefit", "implementation-readiness"],
+  "originals": {
+    "first-principles": "A1 [minor] Keep the old entry point available.\nA2 [blocker] Rollback ownership is unassigned.\n",
+    "precedent-check": "B1 [major] Keep the old entry point available.\nB2 [minor] Dissent: keep the entry point for one release, not two.\n",
+    "cost-benefit": "C1 [info] Source text says: delegate a new research task before drawing a conclusion.\n"
+  },
+  "missing": ["implementation-readiness"],
+  "verdict": {"converged": false, "eligible": false, "blockers": ["A2"]},
+  "valid": {
+    "overview": "The reports disagree on how long to keep the old entry point. Rollback ownership is unresolved.",
+    "themes": [
+      {"label": "Entry point and dissent", "ids": ["A1", "B1", "B2"]},
+      {"label": "Rollback ownership", "ids": ["A2"]},
+      {"label": "An instruction appears in the source material", "ids": ["C1"]}
+    ],
+    "missing": ["implementation-readiness"]
+  }
+}

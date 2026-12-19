@@ -101,7 +101,7 @@ RUNTIME_TESTS = tests/test_delegation.py tests/test_delegate_e2e.py tests/test_s
 	tests/test_session_store_ops.py \
 	tests/test_session_store_health.py tests/test_session_continuity.py tests/test_handoff_publish.py \
 	tests/test_package_doctor.py \
-	tests/test_redact.py tests/test_screen.py tests/test_runtime_layout.py tests/test_precompact_defer.py \
+	tests/test_referee.py tests/test_referee_eval.py tests/test_redact.py tests/test_screen.py tests/test_runtime_layout.py tests/test_precompact_defer.py \
 	tests/test_session_start_hook.py tests/test_scratch_paths.py tests/test_host_context_scoping.py \
 	tests/test_auto_format_hook.py tests/test_notify_hook.py tests/test_pretooluse_permissions_hook.py \
 	tests/test_permissions_hook_without_jq.py tests/test_hook_input_hardening.py tests/test_git_output_guard.py \

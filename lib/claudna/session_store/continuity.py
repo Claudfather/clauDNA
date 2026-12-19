@@ -507,13 +507,18 @@ def _owner_locked(store: SessionStore, sid: str, host: str) -> tuple[SessionHand
 
 
 def selected_artifact(store: SessionStore, *, current_sid: str, host: str, scope: str,
-                      from_session: str, path: Path) -> ContinuitySelection:
+                      from_session: str, path: Path, private_owner_only: bool = False) -> ContinuitySelection:
     """Validate an explicitly selected artifact, without publishing or scanning pointers."""
     try:
         _owner_locked(store, current_sid, host)
         canonical = canonical_scope(scope)
         source = store.session(from_session)
         session_root = _validate_session_location(source)
+        if private_owner_only:
+            context = _read_context(source)
+            if (from_session != current_sid or not _scope_in_context(context, canonical)
+                    or _session_scope_privacy(source, canonical) != "private"):
+                raise ContinuityError("private artifact scope or owner unavailable")
         if from_session != current_sid and _session_scope_privacy(source, canonical) != "public":
             raise ContinuityError("selected artifact owner is private, unbound, or unverifiable")
         if not path.is_absolute():

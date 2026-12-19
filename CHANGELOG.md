@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Maintainers can build and inspect an OpenCode V2 project-skill export from the same portable sources. Native behavior remains unverified.
+- The portable package includes standalone Synthesize for explicitly requested, read-only synthesis of selected research. Ironclad stays in the full package.
+- Maintainers can stage and verify one copy of six portable skills for Grok Build Terminal UI and Antigravity CLI together. Single-host project layouts are also available.
+- Portable completion checks can request an independent spec or code review using the shared reviewer prompts. Dispatch requires fresh, restricted children and observed completion. Ordinary verification starts no agents.
+- The optional portable package can compare development paths, draft a phased Forge plan and run a single adversarial plan review in chat. These read-only entries leave publication and independent review to the full workflows.
+- Maintainers can export and inspect a separate Agent Plugins 1.0.0 package with completion verification and a shell check for Claudron availability. Existing marketplace selections and hooks are unchanged.
+- `/synthesize` organizes selected research into an answer, supporting reasons, and checkable evidence. Invoke it explicitly; it does not start new research or change existing workflows.
+- Ironclad can add a private Synthesize overview after a panel returns, without changing any original finding, hold, or decision.
+- Polish can add a private navigation view to substantial completed review rounds without changing any reviewer report or fix decision.
+
+- Private Synthesize views use the exact original bytes accepted by review and skip unless the caller can prove an exclusive one-time attempt per logical review round, even if its packet changes.
+- The Grok Build Terminal UI and Antigravity CLI project exports mark Synthesize as explicit-only in host frontmatter. The generic export remains unchanged.
+
 ## [0.38.0] - 2026-12-17
 ### Changed
 - `/polish` and `/deliver` now target two review rounds per slice. From that round onward, only High and Critical findings trigger further fixes by default. Use `--review-target` and `--continue-above-target` to tune the policy. `--rounds` remains a hard limit when specified.

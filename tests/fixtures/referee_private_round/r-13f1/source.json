@@ -1,0 +1,46 @@
+{
+  "subject": {
+    "requirement": "Only the assigned writer may save a selected row.",
+    "exclusions": [
+      "Unsupported routes out of scope."
+    ],
+    "trigger": "A second writer and the assigned writer save concurrently.",
+    "expected": "An attributed save by the assigned writer only.",
+    "actual": "One save is present, but the trace does not identify its writer.",
+    "rubric": "Rate only demonstrated impact against the exact criterion."
+  },
+  "reports": [
+    {
+      "name": "original-1.txt",
+      "sha256": "88ffa2b584ef759a8f3c27242291896d8f99ef21b38d03fec0656751e7ed87f5",
+      "anchors": [
+        {
+          "start": 204,
+          "size": 62,
+          "sha256": "386d70c73e6395915cd0ede691cf27e4a84b63b024906db0c04a83d22c095533"
+        },
+        {
+          "start": 267,
+          "size": 65,
+          "sha256": "28dd7b268fd9ebc46b215c72f3510b08c2fbb9a8d16ff1ba6b0875eb0ba02045"
+        }
+      ]
+    },
+    {
+      "name": "original-2.txt",
+      "sha256": "b4ae9751a2b8d9f2eff043d400a64fbcb5ab1537aa7849b17e64325f5a88b111",
+      "anchors": [
+        {
+          "start": 212,
+          "size": 47,
+          "sha256": "1c8951d74e9a9b8016193a1318be6daa61400ff92b79b6c8af64584d85fbe589"
+        },
+        {
+          "start": 260,
+          "size": 83,
+          "sha256": "9e4d49333c0229bd392766ef3c07f7559e58a62849ba56f4c77840d97471171a"
+        }
+      ]
+    }
+  ]
+}
