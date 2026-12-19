@@ -540,6 +540,10 @@ def main(argv: list[str] | None = None) -> int:
             entry.add_argument("--source", required=True, help="explicit absolute legacy file, read-only")
             entry.add_argument("--source-sha256", required=True, help="fingerprint bound to the selected source read")
             entry.add_argument("--decision", choices=("initial", "reimport"), required=True)
+    referee = sub.add_parser("referee-readiness", help="report referee preference and native availability")
+    referee.add_argument("--resumed", action="store_true")
+    referee.add_argument("--recorded", choices=("on", "off"))
+    referee.add_argument("--no-referee", action="store_true")
     review = sub.add_parser("review-snapshot", help="capture and compare exact tracked local review inputs")
     review.add_argument("action", choices=("capture", "compare", "verify"))
     review.add_argument("--worktree", type=Path, required=True)
@@ -625,6 +629,24 @@ def main(argv: list[str] | None = None) -> int:
         return _owned_path_command(args)
     if args.verb in ("continuity", "handoff-write"):
         return _continuity_command(args)
+    if args.verb == "referee-readiness":
+        from claudna.referee import resolve_referee_preference
+
+        try:
+            choice = resolve_referee_preference(
+                resumed=args.resumed,
+                recorded=None if args.recorded is None else args.recorded == "on",
+                owner_override=False if args.no_referee else None,
+            )
+        except ValueError:
+            print("invalid referee preference provenance", file=sys.stderr)
+            return 2
+        print(json.dumps({
+            "enabled": choice.enabled,
+            "source": choice.source,
+            "dispatch": "runner-unavailable" if choice.enabled else "disabled",
+        }))
+        return 0
     if args.verb == "review-snapshot":
         from . import review_snapshot
 

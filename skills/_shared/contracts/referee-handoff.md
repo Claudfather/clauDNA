@@ -13,6 +13,16 @@ unless the owner explicitly opts in. Save the run-scoped choice before use. A
 missing or contradictory record cannot authorize a call. Outcome tracking
 remains off; nothing in the handoff enables it.
 
+When the packaged session-store entry point is available, call
+`python3 <plugin-root>/lib/claudna/session_store referee-readiness` with
+`--resumed` and `--recorded on|off` only as justified by the trusted workflow
+record, and `--no-referee` for the owner's explicit opt-out. A standalone
+resume with no referee record uses `--resumed` alone. Under Deliver pass the
+verified parent preference as `--resumed --recorded on|off` to preserve it.
+The command is read-only: an enabled choice currently reports
+`runner-unavailable` and never launches. A missing command, invalid flags,
+or unknown disposition also cannot authorize dispatch.
+
 ## Round boundary
 
 After required reviewers have returned and the inputs and stable finding IDs
