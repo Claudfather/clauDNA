@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ironclad can add a private Synthesize overview after a panel returns, without changing any original finding, hold, or decision.
 - Polish can add a private navigation view to substantial completed review rounds without changing any reviewer report or fix decision.
 
+- Private Synthesize views use the exact original bytes accepted by review and skip unless the caller can prove an exclusive one-time attempt.
+
 ## [0.38.0] - 2026-12-17
 ### Changed
 - `/polish` and `/deliver` now target two review rounds per slice. From that round onward, only High and Critical findings trigger further fixes by default. Use `--review-target` and `--continue-above-target` to tune the policy. `--rounds` remains a hard limit when specified.

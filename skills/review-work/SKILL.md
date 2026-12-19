@@ -63,7 +63,12 @@ Polish calls this handoff once after it receives the verified independent
 individual and required joint results for an unchanged private round, and only
 if no existing hold stops the round. Return the original report locators,
 verified digests, completion evidence, pinned inputs, and stable finding IDs
-with precise original locations. Keep individual and joint reports distinct;
+with precise original locations. At the accepted-reader boundary, hash the
+exact bytes used to validate each original and derive its verdict and finding
+IDs. Preserve that pin in the handoff. Polish checks it before reusing those
+same bytes. A later hash of a mutable locator does not establish the pin;
+apply existing evidence holds when the original is unverifiable and omit the
+optional view if its accepted bytes cannot be established. Keep individual and joint reports distinct;
 preserve overlaps, dissent, and verdict disagreements. A missing, failed, or
 blocked review remains explicit and cannot be replaced by this handoff.
 Individual reviewers do not run the finalizer or dispatch more work.

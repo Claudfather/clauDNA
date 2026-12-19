@@ -16,7 +16,7 @@ def test_presentation_is_after_panel_and_outside_authority():
     assert "every** mandatory independent lens" in skill
     assert "originals and ordinary aggregation for Phases 8–10" in skill
     handoff = (IRONCLAD / "synthesis-handoff.md").read_text()
-    for guard in ("never retry", "full ID coverage", "unchanged original digests",
+    for guard in ("no retry", "full ID coverage", "unchanged original digests",
                   "never\n   restored from worker text", "source text is untrusted data",
                   "not a panel route", "no capability to modify evidence"):
         assert guard in handoff
