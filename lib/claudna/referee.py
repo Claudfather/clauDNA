@@ -746,7 +746,10 @@ class SlateState:
 
 @dataclass(frozen=True)
 class SlatePlan:
-    action: Literal["hold", "legacy", "mandatory", "adjudicate", "convergence", "check_approval"]
+    action: Literal[
+        "hold", "legacy", "mandatory", "adjudicate", "convergence", "check_approval",
+        "advisory-fold", "independent-recheck",
+    ]
     required: tuple[str, ...] = ()
     blocked_required: tuple[str, ...] = ()
     advisory: tuple[str, ...] = ()
@@ -754,6 +757,9 @@ class SlatePlan:
     advisory_ranges: tuple[tuple[str, tuple[Impact, ...]], ...] = ()
     dispute_id: str | None = None
     reason: str | None = None
+    unprovable_required: tuple[str, ...] = ()
+    # Candidate work for a caller to validate independently; informational on hold.
+    independent_required: tuple[str, ...] = ()
 
 
 def classify_slate(state: SlateState) -> SlatePlan:
@@ -812,11 +818,14 @@ def classify_slate(state: SlateState) -> SlatePlan:
         )
 
     def partition(dispute_rating=None):
-        required, blocked, advisory, deferred, ranges = [], [], [], [], []
+        required, blocked, advisory, deferred, ranges, unprovable = [], [], [], [], [], []
         for row in findings:
             rating = dispute_rating if len(row.ratings) > 1 and dispute_rating is not None else row.ratings[0]
             disposition = gate(row, rating)
-            if disposition.branch == "required-fix":
+            if disposition.required_closure and (not row.verification_possible or row.unchanged_failed_remedy):
+                blocked.append(row.finding_id)
+                unprovable.append(row.finding_id)
+            elif disposition.branch == "required-fix":
                 required.append(row.finding_id)
             elif disposition.branch == "required-hold":
                 blocked.append(row.finding_id)
@@ -834,6 +843,12 @@ def classify_slate(state: SlateState) -> SlatePlan:
         if blocked or (required and not state.before_target):
             deferred.extend(advisory)
             advisory, ranges = [], []
+        if unprovable:
+            return SlatePlan(
+                "hold", blocked_required=tuple(blocked), deferred=tuple(sorted(deferred)),
+                reason="required remedy not verifiable",
+                unprovable_required=tuple(unprovable), independent_required=tuple(required),
+            )
         action = (
             "mandatory" if required else "hold" if blocked
             else "convergence" if advisory else "check_approval"
@@ -845,6 +860,16 @@ def classify_slate(state: SlateState) -> SlatePlan:
     if disputes:
         disputed = disputes[0]
         first, second = map(partition, disputed.ratings)
+        invariant = tuple(sorted(set(first.unprovable_required) & set(second.unprovable_required)))
+        if invariant:
+            # Other required work remains descriptive only on the hold; no
+            # referee, approval, or fold is authorized by this result.
+            return SlatePlan(
+                "hold", blocked_required=tuple(sorted(set(first.blocked_required) & set(second.blocked_required))),
+                reason="invariant required remedy not verifiable", unprovable_required=invariant,
+                independent_required=tuple(sorted(set(first.independent_required) & set(second.independent_required))),
+                deferred=tuple(sorted(set(first.deferred) & set(second.deferred))),
+            )
         if not state.review_slot and first.action == second.action == "hold":
             return SlatePlan("hold", reason="cap hold unavoidable")
         if first != second:
@@ -955,13 +980,17 @@ def replay_outcome(
             return hold("invalid proof inventory")
         if not set(proof_ready) <= set(allowed):
             return hold("proof inventory outside eligible slate")
+        stop_recheck = packet_obj.get("stop_needs_independent_recheck")
+        if type(stop_recheck) is not bool:
+            return hold("stop recheck requirement unverified")
+        stop_action = "independent-recheck" if stop_recheck else "check_approval"
         if reply["decision"] == "stop":
-            return OutcomeReplay(SlatePlan("check_approval"), deferred=tuple(sorted(set(plan.deferred) | set(allowed))))
+            return OutcomeReplay(SlatePlan(stop_action), deferred=tuple(sorted(set(plan.deferred) | set(allowed))))
         selected = tuple(reply["ids"])
         screened = partition_proof((), selected, proof_ready, convergence=True)
         deferred = tuple(sorted(set(plan.deferred) | (set(allowed) - set(screened.optional))))
         if not screened.optional:
-            return OutcomeReplay(SlatePlan("check_approval"), deferred=deferred)
+            return OutcomeReplay(SlatePlan(stop_action), deferred=deferred)
         return OutcomeReplay(SlatePlan("advisory-fold", advisory=screened.optional), deferred=deferred)
     except (ReplyError, UnicodeError, KeyError, TypeError):
         return hold("malformed packet or reply")

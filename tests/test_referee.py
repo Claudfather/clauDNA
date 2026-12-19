@@ -468,3 +468,57 @@ def test_adjudication_replay_holds_without_confident_exact_acceptance(
         settled = replace(settled, raw_reply='{"decision":"inconclusive","reason":"Missing causal trace."}')
     result = replay_outcome(state, reservation, current, packet, settled, already_applied=already_applied)
     assert result.plan.action == "hold" and result.applied_rating is None
+
+
+@pytest.mark.parametrize("proof_problem", [
+    {"verification_possible": False}, {"unchanged_failed_remedy": True},
+])
+def test_unprovable_required_holds_and_preserves_other_required_work(slate, proof_problem):
+    blocked = replace(SlateFinding("F1", ("High",)), **proof_problem)
+    other_required = SlateFinding("F2", ("Critical",))
+    advisory = SlateFinding("F3", ("Low",))
+    state = replace(slate, findings=(blocked, other_required, advisory))
+    plan = classify_slate(state)
+    assert plan.action == "hold" and not plan.required and not plan.advisory
+    assert plan.unprovable_required == plan.blocked_required == ("F1",)
+    assert plan.independent_required == ("F2",) and plan.deferred == ("F3",)
+
+    # F4 changes otherwise-incidental required work under the two alternatives.
+    # F1 holds either way, so do not adjudicate F4 or imply approval.
+    disputed = replace(state, findings=state.findings + (SlateFinding("F4", ("High", "Medium")),))
+    invariant = classify_slate(disputed)
+    assert invariant.action == "hold" and invariant.dispute_id is None
+    assert invariant.unprovable_required == invariant.blocked_required == ("F1",)
+    assert invariant.independent_required == ("F2",)
+
+
+def test_no_pointless_call_for_unproven_prior_required_obligation(slate):
+    prior = SlateFinding(
+        "F7", ("High", "Medium"), verification_possible=False, prior_unclosed="High",
+    )
+    plan = classify_slate(replace(slate, findings=(prior,)))
+    assert plan.action == "hold" and plan.dispute_id is None
+    assert plan.unprovable_required == ("F7",)
+
+
+@pytest.mark.parametrize("needs_recheck", [True, False])
+@pytest.mark.parametrize("worker_stops", [True, False])
+def test_convergence_stop_transition_preserves_independent_recheck(
+    slate, convergence_inputs, needs_recheck, worker_stops,
+):
+    subject, advisories, excerpts, options = convergence_inputs
+    subject = replace(subject, stop_needs_independent_recheck=needs_recheck)
+    packet = project_convergence(subject, advisories, excerpts, **options)
+    state = replace(slate, findings=(SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Low", "Medium"))))
+    body = (
+        {"decision": "stop", "ids": [], "reason": "Cost outweighs benefit."} if worker_stops else
+        {"decision": "continue", "ids": ["F2", "F7"], "benefit": "Preserve retries.", "risk": "Shared edits.",
+         "check": "Replay both cases.", "reason": "Both improvements are observable."}
+    )
+    reservation, settled = settlement_for(packet, body)
+    result = replay_outcome(
+        state, reservation, reservation, packet, settled, already_applied=False, proof_ready=("F2",),
+    )
+    assert result.plan.action == ("independent-recheck" if needs_recheck else "check_approval")
+    assert result.deferred == ("F2", "F7")
+    assert result.plan.advisory == result.plan.required == ()
