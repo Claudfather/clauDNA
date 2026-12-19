@@ -24,7 +24,11 @@ REVIEWER_SOURCES = {
     "spec-reviewer": "27422c452fe226bf12c00a83b5337d0d836697c3e0ec44c1fcb8bec959607185",
     "code-reviewer": "b7d5159100f8bba6e407406e439c743c69cd3154abcb1533759d761a49e0b15d",
 }
-SYNTHESIZE_SOURCE = "77e19ce5c40396eba97a05b0ac4bc5d36c3ff310851e3ed750efd6456cae9b5a"
+SYNTHESIZE_SOURCE = "fb7231b650dc715d9e9c679093ef497605893e99d75b407854426d27db6e654e"
+SYNTHESIZE_CODEX_POINTER = (
+    "> **Codex:** Read `../_shared/codex-tools.md` for read-only access to "
+    "explicitly selected sources. Do not dispatch.\n\n"
+)
 INPUTS = ("skills/claudron/SKILL.md", "skills/claudron/status.md",
           "skills/verify-completion/SKILL.md", "skills/_shared/visual-evidence.md",
           *(f"skills/{name}/SKILL.md" for name in PLANNING_SOURCES), "skills/synthesize/SKILL.md",
@@ -334,6 +338,8 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
             require(digest(data) == PLANNING_SOURCES[skill], f"review portable planning source: {skill}")
         if skill == "synthesize":
             require(digest(data) == SYNTHESIZE_SOURCE, "review portable synthesize source")
+            require(body.count(SYNTHESIZE_CODEX_POINTER) == 1, "missing or repeated synthesize host mapping")
+            body = body.replace(SYNTHESIZE_CODEX_POINTER, "", 1)
         texts[path] = body
     verify, visual = verification(texts["skills/verify-completion/SKILL.md"],
                                   texts["skills/_shared/visual-evidence.md"],

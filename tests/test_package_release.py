@@ -100,9 +100,13 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
     assert b"Do not invoke implicitly" in synthesis
     assert b"commission or perform new research" in synthesis
     assert b"Do not write, publish or transfer" in synthesis
-    assert synthesis.split(b"\n---\n", 1)[1].strip().endswith(
-        (first / "package/skills/synthesize/SKILL.md").read_bytes().split(b"\n---\n", 1)[1].strip()
-    )
+    source_body = (first / "package/skills/synthesize/SKILL.md").read_bytes().split(b"\n---\n", 1)[1]
+    paragraphs = source_body.split(b"\n\n")
+    native = [p for p in paragraphs if p.startswith(b"> **Codex:**")]
+    assert len(native) == 1 and b"../_shared/codex-tools.md" in native[0]
+    assert b"../_shared/codex-tools.md" not in synthesis
+    source_without_mapping = b"\n\n".join(p for p in paragraphs if p != native[0])
+    assert synthesis.split(b"\n---\n", 1)[1].strip().endswith(source_without_mapping.strip())
     assert all("claudna-ironclad" not in path for path in tree)
     status = tree["skills/claudna-status/SKILL.md"][1]
     assert b"command -v claudron" in status and b"Claudron unavailable (absent)" in status

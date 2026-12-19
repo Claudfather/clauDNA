@@ -8,6 +8,8 @@ argument-hint: "[question] [sources]"
 
 # Synthesize
 
+> **Codex:** Read `../_shared/codex-tools.md` for read-only access to explicitly selected sources. Do not dispatch.
+
 Turn selected research into an answer people can read at several depths without losing the evidence or uncertainty.
 
 ## Procedure
