@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -104,9 +105,39 @@ def verify_package(output: Path, *, expected_receipt_sha256: str | None = None) 
     return receipt
 
 
-def verify_portable(output: Path, expected_receipt_sha256: str, *, portable_host: str | None = None) -> dict:
+def verify_project_files(root: Path, selected: dict[str, tuple[str, bytes]]) -> None:
+    """Read only declared paths in a project that can also contain unrelated skills."""
+    directory = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    name = "root"
+    try:
+        with ExitStack() as project:
+            root_fd = os.open(root, directory)
+            project.callback(os.close, root_fd)
+            for name, (_, expected) in selected.items():
+                # Hold each directory while opening its child, even if the tree is renamed.
+                with ExitStack() as member:
+                    parent = root_fd
+                    *parts, leaf = safe_path(name).parts
+                    for part in parts:
+                        parent = os.open(part, directory, dir_fd=parent)
+                        member.callback(os.close, parent)
+                    mode = os.stat(leaf, dir_fd=parent, follow_symlinks=False).st_mode
+                    require(stat.S_ISREG(mode), f"non-regular portable project file: {name}")
+                    fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+                    stream = member.enter_context(os.fdopen(fd, "rb"))
+                    info = os.fstat(fd)
+                    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and not info.st_mode & 0o111,
+                            f"unsafe portable project file: {name}")
+                    require(stream.read(len(expected) + 1) == expected, f"portable project file differs: {name}")
+    except OSError as exc:
+        raise PackageError(f"missing, unreadable or linked portable project path: {name}") from exc
+
+
+def verify_portable(output: Path, expected_receipt_sha256: str, *, portable_host: str | None = None,
+                    portable_project: Path | None = None) -> dict:
     """Reconstruct the child from the pinned source using the caller's tooling."""
     require(bool(expected_receipt_sha256), "missing parent pin")
+    require(portable_project is None or portable_host in PORTABLE_ROOTS, "project requires a portable host")
     parent = verify_package(output, expected_receipt_sha256=expected_receipt_sha256)
     from portable_skills import portable_receipt, project
 
@@ -126,6 +157,9 @@ def verify_portable(output: Path, expected_receipt_sha256: str, *, portable_host
                                 portable_host=portable_host)
     require((child / "receipt.json").read_bytes() == (json.dumps(expected, indent=2, sort_keys=True) + "\n").encode(),
             "unexpected portable receipt")
+    if portable_project is not None:
+        verify_project_files(portable_project, selected)
+        return {"portable_receipt": expected, "declared_project_files": "matched", "native_acceptance": "unknown"}
     return expected
 
 
@@ -589,6 +623,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--inspect-portable", action="store_true", help="Check the portable export against its source")
     parser.add_argument("--portable-host", choices=PORTABLE_ROOTS,
                         help="Expected project layout for --inspect-portable")
+    parser.add_argument("--portable-project", type=Path,
+                        help="Also compare only the declared files in this project with the verified layout")
     parser.add_argument("--expected-receipt-sha256", help="Independently retained release receipt SHA-256")
     parser.add_argument("--observation", action="append", nargs=3, default=[],
                         metavar=("KIND", "PATH", "SHA256"),
@@ -596,14 +632,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.portable_host is not None and not args.inspect_portable:
         parser.error("--portable-host requires --inspect-portable")
+    if args.portable_project is not None and not (args.inspect_portable and args.portable_host):
+        parser.error("--portable-project requires --inspect-portable and --portable-host")
     if args.inspect_portable:
         if (args.inspect_workflow or args.observation or args.session is not None
                 or args.host is not None or args.standalone or not args.expected_receipt_sha256):
-            parser.error("--inspect-portable takes --package, --expected-receipt-sha256 and optional --portable-host")
+            parser.error("--inspect-portable takes --package, --expected-receipt-sha256 and optional "
+                         "--portable-host and --portable-project")
         try:
             release_toolchain.ensure_toolchain()
             result = verify_portable(args.package.absolute(), args.expected_receipt_sha256,
-                                     portable_host=args.portable_host)
+                                     portable_host=args.portable_host, portable_project=args.portable_project)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             parser.exit(1, f"portable inspection: {exc}\n")
         print(json.dumps(result, indent=2, sort_keys=True))

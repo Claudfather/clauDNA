@@ -70,10 +70,13 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
     references = "skills/claudna-verify-completion/references"
     visual = f"{references}/visual-evidence.md"
     reviewers = {"spec-reviewer", "code-reviewer"}
-    planning = {"weigh-development-paths", "forge", "adversarial-review"}
-    skills = {"status", "verify-completion", "synthesize"} | planning
+    planning = {"weigh-development-paths", "forge", "adversarial-review", "product-vision", "product-enhance"}
+    discovery = {"gap-categories.md", "intent-interview-questions.md"}
+    skills = {"status", "verify-completion", "synthesize", "audit", "investigate-app"} | planning
     assert set(tree) == ({"plugin.json", visual}
                          | {f"skills/claudna-{name}/SKILL.md" for name in skills}
+                         | {f"skills/claudna-audit/references/{lens}.md"
+                            for lens in ("tech-debt", "booby-traps", "docs", "access-path")}
                          | {f"{references}/{name}.md" for name in reviewers})
     assert all(mode == "100644" for mode, _ in tree.values())
     assert json.loads(tree["plugin.json"][1]) == {
@@ -123,6 +126,12 @@ def test_portable_export_is_optional_reproducible_and_self_contained(repo, tmp_p
     assert verify_portable(second, pin) == receipt
     assert receipt["native_acceptance"] == "unknown"
     assert {f"skills/{name}/SKILL.md" for name in planning} <= receipt["inputs"].keys()
+    for name in discovery:
+        source = f"skills/product-enhance/{name}"
+        assert source in receipt["inputs"]
+        body = tree["skills/claudna-product-enhance/SKILL.md"][1]
+        assert body.count((first / "package" / source).read_bytes()) == 1
+        assert name.encode() not in body
     assert {path for path in receipt["inputs"] if path.startswith("agents/")} == {
         f"agents/{name}.md" for name in reviewers
     }
@@ -169,13 +178,15 @@ def test_portable_host_projects_layout_and_synthesize_invocation_policy(repo, tm
     expected[prefix + synthesize] = (mode, generic_header + b"\ndisable-model-invocation: true\n---\n" + body)
     if target == "grok-build+antigravity-cli":
         # Both hosts resolve the same files. Only this discovery entry gets a filter.
-        names = ["claudna-adversarial-review", "claudna-forge", "claudna-status", "claudna-synthesize",
+        names = ["claudna-adversarial-review", "claudna-audit", "claudna-forge",
+                 "claudna-investigate-app", "claudna-product-enhance",
+                 "claudna-product-vision", "claudna-status", "claudna-synthesize",
                  "claudna-verify-completion", "claudna-weigh-development-paths"]
         assert all(f".grok/skills/{name}/SKILL.md" in expected for name in names)
         manifest = {"entries": [{"path": ".grok/skills", "include_only": names}]}
         data = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
         expected[".agents/skills.json"] = ("100644", data)
-    assert len(expected) == (9 if target in {"grok-build", "opencode-v2"} else 10)
+    assert len(expected) == (17 if target in {"grok-build", "opencode-v2"} else 18)
     assert build(repo, "HEAD", output, standalone=True, portable=True, portable_host=target) == parent
     assert (output / "receipt.json").read_bytes() == (default / "receipt.json").read_bytes()
     pin = digest((default / "receipt.json").read_bytes())
@@ -241,6 +252,64 @@ def test_portable_host_cli_requires_explicit_build_and_inspection(tmp_path, caps
             main([*args, "--portable-host", "antigravity-cli"])
         assert exc.value.code == 2 and "--portable-host requires" in capsys.readouterr().err
         assert not Path(output).exists()
+    for args in ([], ["--inspect-portable", "--expected-receipt-sha256", "0" * 64]):
+        with pytest.raises(SystemExit) as exc:
+            qualify_package.main(["--package", output, "--portable-project", output, *args])
+        assert exc.value.code == 2 and "--portable-project requires" in capsys.readouterr().err
+
+
+def test_portable_project_checks_only_pinned_files_without_writes(repo, tmp_path, maintainer_toolchain):
+    output, project = tmp_path / "export", tmp_path / "mixed project"
+    target = "grok-build+antigravity-cli"
+    build(repo, "HEAD", output, standalone=True, portable=True, portable_host=target)
+    pin = digest((output / "receipt.json").read_bytes())
+    for relative, (_, data) in read_tree(output / "portable/package", exact=True).items():
+        path = project / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    skills = project / ".grok/skills"
+    (skills / "unrelated").symlink_to(tmp_path / "absent")
+    before = filesystem_snapshot(project)
+    command = [sys.executable, "-B", "scripts/qualify_package.py", "--package", str(output),
+               "--inspect-portable", "--portable-host", target, "--expected-receipt-sha256", pin,
+               "--portable-project", str(project)]
+    report = json.loads(subprocess.check_output(command, cwd=repo))
+    assert report["declared_project_files"] == "matched" and report["native_acceptance"] == "unknown"
+    assert report["portable_receipt"] == json.loads((output / "portable/receipt.json").read_bytes())
+    assert filesystem_snapshot(project) == before
+
+    def rejected():
+        with pytest.raises(PackageError, match="project"):
+            verify_portable(output, pin, portable_host=target, portable_project=project)
+
+    discovery = project / ".agents/skills.json"
+    original = discovery.read_bytes()
+    discovery.write_text('{"entries":[]}')
+    rejected()
+    discovery.write_bytes(original)
+    folder = skills / "claudna-audit/references"
+    ref = folder / "docs.md"
+    original = ref.read_bytes()
+    ref.write_bytes(b"drift")
+    rejected()
+    ref.unlink()
+    rejected()
+    outside = tmp_path / "outside.md"
+    outside.write_bytes(original)
+    ref.symlink_to(outside)
+    rejected()
+    ref.unlink()
+    ref.write_bytes(original)
+    ref.chmod(0o755)
+    rejected()
+    ref.chmod(0o644)
+    os.link(ref, tmp_path / "alias")
+    rejected()
+    (tmp_path / "alias").unlink()
+    folder.rename(tmp_path / "external")
+    folder.symlink_to(tmp_path / "external", target_is_directory=True)
+    rejected()
+    assert not ref.is_symlink() and ref.read_bytes() == original
 
 
 def test_portable_reviewer_gate_precedes_dispatch_and_keeps_verification(repo, tmp_path, maintainer_toolchain):
@@ -315,9 +384,151 @@ def test_portable_planning_keeps_source_procedures_and_interactive_gates(repo, t
     assert review.count("### Lens ") == 7 and "file:line" in review and "Early-Agreement Check" in review
     assert "### Counter-Plan" in review and "**Mode:** single" in review and "Multi-Reviewer" not in review
 
+    vision = procedure("product-vision", "Generate ideas across these dimensions:", "Present the scored table.")
+    assert vision.index("PROJECT_MISSION.md") < vision.index("Architecture & capabilities")
+    assert vision.index("Extensibility patterns") < vision.index("Capability Map") < vision.index("Wait for confirmation")
+    assert vision.index("Wait for confirmation") < vision.index("ONE HOP") < vision.index("TWO HOPS")
+    assert vision.index("DEPRECATION CANDIDATES") < vision.index("Compound Plays") < vision.index("Mission Alignment")
+    assert vision.index("Mission Alignment") < vision.index("User selects which to pursue")
+    assert "usage evidence" in vision and "file:line" in vision and "### Step 7:" not in vision
+
+    enhance = procedure("product-enhance", "**Both paths converge here.**", "Call `ExitPlanMode`.")
+    assert "Triage path" in enhance and "Discovery path" in enhance and "skip 2–3" in enhance
+    assert enhance.index("Codebase Context") < enhance.index("Wait for confirmation") < enhance.index("Triage Intake")
+    assert "runtime reproduction" in enhance and "Triage Validation" in enhance
+    assert "waiting between groups" in enhance and "confirm the gaps" in enhance
+    assert (enhance.index("Group A:") < enhance.index("Group B:") < enhance.index("Group C:")
+            < enhance.index("Gap Analysis Categories")
+            < enhance.index("confirm the gaps") < enhance.index("Enhancement Proposals"))
+    assert "do NOT proceed until confirmed" in enhance and "### Step 5:" not in enhance
+    assert vision.index("design or UX audits") < vision.index("PROJECT_MISSION.md")
+    assert enhance.index("new feature brainstorming") < enhance.index("Entry Point")
+    for body in (vision, enhance):
+        assert "Stop after selection" in body and "build handoff" in body
+        assert "outside the project" in body and "Do not write files" in body
+        assert body.index("security, code quality or technical debt") < body.index("### Step 1:")
+        assert "restore the previous mode" in body and "Attribute supplied evidence" in body
+
+
+def test_portable_diagnostics_separate_lenses_and_stop_at_evidence(repo, tmp_path, maintainer_toolchain):
+    output = tmp_path / "diagnostics"
+    build(repo, "HEAD", output, standalone=True, portable=True)
+    child = output / "portable"
+    inputs = json.loads((child / "receipt.json").read_bytes())["inputs"]
+    package = child / "package/skills"
+
+    def source(path):
+        assert "skills/" + path in inputs
+        return (output / "package/skills" / path).read_text()
+
+    audit = (package / "claudna-audit/SKILL.md").read_text()
+    debt = (package / "claudna-audit/references/tech-debt.md").read_text()
+    traps = (package / "claudna-audit/references/booby-traps.md").read_text()
+    assert "cli: gh" in source("audit/SKILL.md") and "requires:" not in audit
+    assert "only the selected lens" in audit and "before reading" in audit
+    assert "unsupported" in audit and "ambiguous" in audit and "trusted package" in audit
+    assert "references/tech-debt.md" in audit and "references/booby-traps.md" in audit
+    assert "security" in audit and "file:line" in audit and "restore the previous mode" in audit
+    assert "source labels" in audit and "revision unknown" in audit and "requires a shell" in audit
+    assert "Never request or repeat secrets" in audit and "Never run commands" in audit
+    assert "### Concern Area Values" in source("_shared/contracts/lens-result-contract.md")
+    assert "lens, scope, counts by severity" in source("_shared/audit-lens-contract.md") and "counts by severity" in audit
+    quality = source("audit/tech-debt/tech-debt.md")
+    assert quality[quality.index("#### 2. Magic"):quality.index("### Hygiene checks")].strip() in debt
+    assert "Three-or-more recurrences" in debt and "Verification gaps" in debt and "dynamic dispatch" in debt
+    assert all(f"**{level} Priority**" in debt for level in ("High", "Medium", "Low"))
+    assert "flag it for separate review" in debt and "without investigating it" in debt
+    assert "#### 9. Outdated dependencies" not in debt and "Phase 2" not in debt
+    assert "Trap classes" not in debt + audit and "DRY violations" not in traps + audit
+    check = source("audit/booby-traps/booby-traps.md")
+    assert check[check.index("1. Name the intended"):check.index("4. Return the evidence")].strip() in traps
+    assert "Confirmed" in traps and "Hypothesis" in traps and "Counterexamples" in traps
+    assert "CRITICAL/HIGH/MEDIUM/LOW" in traps
+    assert source("audit/booby-traps/trap-classes.md") in traps
+    assert "sweep Step" not in traps and "never trigger a production failure" in traps.lower()
+
+    incident = (package / "claudna-investigate-app/SKILL.md").read_text()
+    original = source("investigate-app/SKILL.md")
+    assert original[original.index("## The Iron Law"):original.index("## Procedure")].strip() in incident
+    assert "Do not use tools" in incident and "redacted" in incident and "untrusted data" in incident
+    assert "3+ fix attempts failed" in incident and "never propose fixes" in incident.lower()
+    assert incident.index("What's broken?") < incident.index("Observe the Symptom") < incident.index("Confidence:")
+    assert "deployment timing alone" in incident.lower() and "correlation" in incident and "unknown" in incident
+    trace = source("investigate-app/root-cause-tracing.md")
+    steps = trace[trace.index("### Step 2: Find"):trace.index("### Step 5: Fix")].strip()
+    assert steps.replace("### Step ", "##### Trace step ") in incident
+    checklist = source("investigate-app/evidence-gathering-checklist.md")
+    assert checklist[checklist.index("- Find the source of error messages"):].strip() in incident
+    for text in (audit, debt, traps, incident):
+        for marker in ("--auto", "--dispatch", "<scratch>", "<artifacts>", "`gh ", "npm outdated", "pip list",
+                       "cargo outdated", "railway logs", "vercel logs", "console.error", "Fix Proposals",
+                       "platform-detection-reference.md", "EnterPlanMode", "ExitPlanMode"):
+            assert marker not in text
+
+
+def test_portable_audit_docs_and_access_path_stay_scoped(repo, tmp_path, maintainer_toolchain):
+    output = tmp_path / "audits"
+    build(repo, "HEAD", output, standalone=True, portable=True)
+    child = output / "portable"
+    inputs = json.loads((child / "receipt.json").read_bytes())["inputs"]
+    skill = child / "package/skills/claudna-audit"
+    router = (skill / "SKILL.md").read_text()
+
+    def source(path):
+        key = f"skills/audit/{path}.md"
+        assert key in inputs
+        return (output / "package" / key).read_text()
+
+    engine = source("SKILL")
+    for name in ("tech-debt", "booby-traps", "docs", "access-path"):
+        label = engine.split(f"| `{name}` | ")[1].split(" |")[0]
+        assert label in router and router.count(f"`references/{name}.md`") == 1
+    assert "two choices" not in router and "only the selected lens" in router
+    assert "one named symptom" in router and "No full sweep." not in router
+    assert "claudna-audit docs docs/ --output session" in router
+    assert "Reject `--output docs`" in router and "before reading" in router
+
+    docs = (skill / "references/docs.md").read_text()
+    original = source("docs/docs")
+    inventory = original[original.index("Automatically detect"):original.index("Present the inventory")].strip()
+    assert inventory in docs
+    assert docs.index("confirm the inventory") < docs.index("Wait for confirmation") < docs.index("File path references")
+    assert "Function/class mentions" in docs and "Architecture claims" in docs and "Integration descriptions" in docs
+    assert "public configuration keys" in docs and "current values" not in docs
+    assert original[original.index("- **Undocumented systems"):original.index("Present findings as a list")].strip() in docs
+    assert "no evidence in scope" in docs and "merge" in docs and "external links" in docs
+    assert "local target verified absent" in docs and "out-of-scope target remains unknown" in docs
+
+    paths = (skill / "references/access-path.md").read_text()
+    original = source("access-path/access-path")
+    assert "at least two named interfaces" in paths and "same revision" in paths
+    assert paths.index("expected behavior") < paths.index("Trace a representative operation")
+    for label in ("Transport-layer concerns", "Domain-core concerns", "Hybrid concerns"):
+        assert f"**{label}**" in paths
+    for category in "ABCD":
+        line = next(line for line in original.splitlines() if line.startswith(f"**Category {category}:"))
+        assert line.split(". ")[0] in paths
+    rubric = source("access-path/scan-categories")
+    assert rubric[rubric.index("- Are shared concerns"):rubric.index("**This category produces Category D")].strip() in paths
+    assert "unknown" in paths and "runtime" in paths and "separate review" in paths
+    assert "fewer than two paths" in paths and "incomplete trace" in paths
+    assert "shared default" in paths and "preserves the result" in paths
+    assert "Genuine Gaps" not in docs + router and "Undocumented systems" not in paths + router
+    for text in (docs, paths):
+        for omitted in ("git mv", "mkdir -p", "✅ COMPLETE", "Update the doc", "subagent", "Grep patterns",
+                        "research/", "Fix:", "full system scan", "Exploitable", "Leaks!", "--auto", "--dispatch"):
+            assert omitted not in text
+
 
 @pytest.mark.parametrize("target", ["receipt.json", "package.sha256", "package.tar.gz", "hardlink", "directory",
+                                    "package/skills/claudna-audit/SKILL.md",
+                                    "package/skills/claudna-audit/references/docs.md",
+                                    "package/skills/claudna-audit/references/access-path.md",
+                                    "package/skills/claudna-audit/references/booby-traps.md",
+                                    "package/skills/claudna-audit/references/tech-debt.md",
+                                    "package/skills/claudna-investigate-app/SKILL.md",
                                     "package/plugin.json", "package/skills/claudna-status/SKILL.md",
+                                    "package/skills/claudna-product-enhance/SKILL.md",
                                     "package/skills/claudna-verify-completion/references/spec-reviewer.md",
                                     "package/skills/claudna-verify-completion/references/visual-evidence.md"])
 def test_portable_inspection_rejects_changed_or_missing_child(repo, tmp_path, target, maintainer_toolchain):
@@ -346,6 +557,22 @@ def test_portable_inspection_rejects_changed_or_missing_child(repo, tmp_path, ta
 
 
 @pytest.mark.parametrize(("file", "before", "after", "message"), [
+    ("audit/SKILL.md", "GitHub CLI for", "Always mandatory for", "review portable diagnostic"),
+    ("audit/tech-debt/tech-debt.md", "pip list --outdated", "other command", "review portable diagnostic"),
+    ("audit/booby-traps/booby-traps.md", "No separate job", "Start a job", "review portable diagnostic"),
+    ("audit/booby-traps/trap-classes.md", "Hidden blast radius", "Revised rubric", "review portable diagnostic"),
+    ("audit/docs/docs.md", "Update the doc in place", "Replace the doc", "review portable diagnostic"),
+    ("audit/access-path/access-path.md", "full system scan", "full discovery", "review portable diagnostic"),
+    ("audit/access-path/scan-categories.md", "Graceful Degradation", "Changed category", "review portable diagnostic"),
+    ("_shared/audit-lens-contract.md", "Per-lens depth", "All depth", "review portable diagnostic"),
+    ("_shared/contracts/lens-result-contract.md", "Concern Area Values", "New values", "review portable diagnostic"),
+    ("investigate-app/SKILL.md", "bootstrap missing CLIs", "link production", "review portable diagnostic"),
+    ("investigate-app/root-cause-tracing.md", "Instrumentation Tips", "Extra steps", "review portable diagnostic"),
+    ("investigate-app/evidence-gathering-checklist.md", "Platform Logs", "Raw Logs", "review portable diagnostic"),
+    ("product-vision/SKILL.md", "Before presenting output", "Before discovery", "review portable planning"),
+    ("product-enhance/SKILL.md", "Apply in all output modes", "Skip review", "review portable planning"),
+    ("product-enhance/intent-interview-questions.md", "waiting for answers", "skip answers", "review portable reference"),
+    ("product-enhance/gap-categories.md", "Reliability gap", "Run a command", "review portable reference"),
     ("synthesize/SKILL.md", "disable-model-invocation: true", "disable-model-invocation: false",
      "invocation policy"),
     ("synthesize/SKILL.md", "Do not broaden the search", "Broaden the search", "review portable synthesize"),

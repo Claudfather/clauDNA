@@ -11,9 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Polish rejects duplicate reviews and rechecks that reuse a worker or completed wait under a new acceptance record.
 - A severity rubric edit now requires fresh referee adjudication only. Cleanup results remain reusable when their inputs and route are unchanged.
 - Review Work distinguishes unnecessary user actions from cosmetic changes. Referee ratings and refutations must cite evidence for each relevant path and its outcome.
+- Delegate rechecks the current Codex thread before launching a worker. Missing, conflicting or stale host identities and closed Codex sessions block new launches. Existing jobs can still finish after the parent closes.
 
 ### Added
 - Polish prepares one private question for a fresh native worker to settle a dispute or weigh another cleanup round. Deliver forwards `--no-referee`. Live use remains disabled pending native isolation checks and an independently reviewed benchmark.
+- Portable package inspection can check the declared skills, references and discovery files in an existing project against a verified export without modifying the project.
+- Portable Audit can check documentation against the inspected source and compare one operation across named interfaces. Both checks use the existing shared skill and report in chat.
+- Portable Audit can scan technical debt or check a single safeguard. Portable Investigate App can trace an incident using redacted evidence supplied in chat. These workflows stop before live operations, changes or remediation plans.
+- Portable Product Vision and Product Enhance now guide feature exploration, issue triage and gap discovery through user selection in chat. Design documents and reviewed handoffs remain in the full workflows.
 
 ## [0.39.1] - 2026-12-20
 ### Fixed

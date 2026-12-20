@@ -2,6 +2,8 @@
 
 ## Route independently of the lens
 
+Codex preflight checks the current thread, open recorded parent, coordination state and Claude CLI presence. A `ready` result leaves login, quota, model access and workspace permission unverified. Launch from that same Codex thread. Stop if the thread ID changes, is missing or conflicts with another host identity. Resume a closed parent in Codex before starting new work. Existing jobs can still finish after the parent closes. Never set identity variables to make a request pass. Use the original host shell and repeat preflight before making a new request.
+
 Use the [native host table](SKILL.md#route-by-native-host) for consult, execute and generic cleanup. Check the coordinator binding separately from the destination. A worker needs its own executable, native account access and the capabilities required by the brief. Use available local status, model and quota evidence. A desktop command, a skill listing or a binary on PATH alone cannot verify a pairing.
 
 Exclude known unavailable workers before dispatch. Unknown quota alone does not disqualify an otherwise eligible route. Use normal native authentication for the selected call. Never launch a trial job to choose a worker. Record the chosen provider, requested model, reason and actual result. An unavailable alternative cannot block a verified route. A model or procedure pin rules out any route that cannot satisfy it.

@@ -4,7 +4,7 @@ type: knowledge
 status: current
 owner: claudna
 created: 2026-11-04
-updated: 2026-12-17
+updated: 2026-12-19
 ---
 
 # Exact-commit package qualification
@@ -95,7 +95,7 @@ consistency, not publisher authenticity.
 
 Add `--portable` to the source build to generate a separate
 [Agent Plugins 1.0.0](https://agent-plugins.org/specification) directory.
-The builder uses the pinned development toolchain above to check the five
+The builder uses the pinned development toolchain above to check the selected
 source entries and their invocation policies. Ordinary source exports still
 use only the standard library.
 
@@ -150,17 +150,61 @@ name the missing capability and leave the review unsatisfied. A role report
 does not authorize writes, substitute for fresh checks, or satisfy a
 separate PR review, Polish or release gate.
 
-Three interactive entries use **chat only**. Supply a plain request or
-explicit `--output session`. The source workflows keep their existing defaults.
+The following entries use **chat only**. Use a plain request. The planning
+and diagnostic entries also accept explicit `--output session`. Invoke Synthesize directly
+with the question and sources. The source workflows keep their existing defaults.
 
 | Portable skill | What to supply | Result in chat |
 |---|---|---|
+| `claudna-audit tech-debt` | A project area such as `src/api` | Prioritized code observations with caller and verification checks |
+| `claudna-audit booby-traps` | One safeguard and its suspected failure, such as an expired CI exemption | Evidence for or against the failure, who would notice, and how to verify a proposed correction |
+| `claudna-audit docs` | A documentation folder or file set and the source to compare | Confirm the inventory, then review contradictions, omissions and unknowns |
+| `claudna-audit access-path` | One operation, its expected behavior and at least two named interfaces at the same revision | Compare the adapters and shared code, with evidence for each difference |
+| `claudna-investigate-app` | Symptoms, timing, changes, impact and redacted excerpts from the same incident | A backward trace, confidence in the diagnosis and the smallest missing observation |
+| `claudna-product-vision` | A focus area and code showing what exists today | Confirm the capability map, then select among scored ideas and combinations grounded in that code. |
+| `claudna-product-enhance` | A list of product issues or a request to discover gaps | Confirm the codebase context, validate the list or discuss intent and gaps, then choose ranked improvements. |
 | `claudna-weigh-development-paths` | A development decision and relevant code | Seven-dimension comparison, tradeoffs and recommendation |
 | `claudna-forge` | A new workstream and constraints | Phased draft with evidence, open decisions, risks, tests and a structural check |
 | `claudna-synthesize` | An explicit request, question, and selected sources | A layered answer in chat without new research or delegation |
 | `claudna-adversarial-review` | The complete plan in chat and its supporting evidence | One review covering the pre-mortem, seven lenses, alternatives and verdict |
 
-These entries need authorized read-only project access or equivalent supplied
+Both product entries stop at selection. The exporter embeds the canonical
+interview questions and gap categories in Product Enhance for discovery,
+so it can run without opening files outside the project. Triage is a
+static assessment and leaves runtime reproduction unverified. Neither entry
+generates a mission document, design, implementation plan or build handoff.
+Those outputs require the full workflows and their independent review.
+
+Audit loads only the selected lens from the package. It uses authorized
+native project reads and search or redacted excerpts supplied in chat.
+If code or local history requires shell access, supply the relevant excerpts.
+Missing evidence leaves the corresponding claim unverified. Audit skips dependency
+freshness queries and full safeguard sweeps. Other lenses, filing issues,
+remediation plans and independent review require the full workflows.
+The source Audit requirement for `gh` covers publishing and repository
+health queries. Neither operation is in the portable selection.
+
+For example, `claudna-audit docs docs/ --output session` checks the active
+documents in `docs/`. Confirm or adjust the file list and categories before
+the scan. The inventory excludes archive and legacy folders. A local link
+can be reported broken when the inspected tree establishes that the target
+is absent. An inaccessible target remains unknown. The lens leaves external
+links and setup execution unverified. It never edits or archives files,
+marks plans complete or accepts `--output docs`.
+
+For `claudna-audit access-path`, try “Compare the default page size for
+search in the CLI and HTTP API. Both should return 20 results.” Supply the
+applicable modes and revision. A difference in formatting can be intentional.
+Missing dispatch code leaves a path unverified. The lens excludes security
+reviews, live calls and whole-system discovery.
+
+Investigate App uses only the material supplied in chat. Redact sensitive
+information before sharing it. The host can retain conversations. The
+portable entry never requests live access, collects logs, runs a reproduction
+or proposes a fix. A deployment near the incident is evidence of timing
+alone. Mismatched revisions or environments leave attribution unresolved.
+
+The other entries need authorized read-only project access or equivalent supplied
 evidence. Provide relevant issue and PR context in chat. They decline other
 options, private artifact discovery, writes, publication and delegation.
 The single review cannot satisfy an independent or multi-reviewer gate.
@@ -168,8 +212,11 @@ These are workflow instructions. Tool enforcement remains the host's job.
 
 When changing a planning source, review its interactive gates, other modes
 and inherited requirements against the rendered text before updating its
-SHA-256 in `PLANNING_SOURCES` in `scripts/portable_skills.py`. This extra check
+SHA-256 in `PLANNING_SOURCES` in `scripts/portable_skills.py`. Review the two
+Product Enhance references in `DISCOVERY_REFERENCES` the same way. This check
 catches changes outside the selected excerpts even after catalog regeneration.
+For `DIAGNOSTIC_SOURCES`, check the source router, contracts, selected depth
+files and investigation guides before updating the corresponding hashes.
 Run the portable package tests and inspect a fresh export.
 
 To check a received copy, use the same trusted tooling and the independently
@@ -191,7 +238,7 @@ to describe the three existing distributions.
 ### Stage a project layout for review
 
 The optional `--portable-host` selects a project-relative layout for the
-same six skills and three references. The Grok Build Terminal UI and Antigravity
+same ten skills and seven references. The Grok Build Terminal UI and Antigravity
 CLI layouts add `disable-model-invocation: true` only to Synthesize, as documented
 for [Grok Build Terminal UI](https://docs.grok.com/build/features/skills-plugins-marketplaces)
 and the [Antigravity skill frontmatter](https://antigravity.google/docs/build-plugins/#agent-skills).
@@ -211,7 +258,7 @@ because its independent workers are not qualified on these hosts. The separate
 
 For a shared Grok Build and Antigravity project, use the combined target. It stores each skill and
 reference once, without links or a plugin wrapper. The manifest resolves
-`.grok/skills` from the project root. Its `include_only` lists the six
+`.grok/skills` from the project root. Its `include_only` lists the
 exact names and filters only this Antigravity entry. Both hosts can discover
 other skills independently. Check the resolved source before crediting
 discovery, since [higher-priority skills](https://antigravity.google/docs/customization-discovery/?tab=cli#which-customization-wins)
@@ -239,6 +286,19 @@ target. For file review, unpack only `portable/package.tar.gz` into a new
 empty directory outside any active project. Preserve all hidden directories.
 Never overwrite an existing `.agents/skills.json` or combine the shared
 layout with either single-host export.
+
+To check an existing project, add `--portable-project /absolute/project`
+to the inspection command above. After verifying the export it checks the
+declared entry files, references and any loader manifest at their expected
+paths. They must match byte for byte, including the combined discovery
+filter. Linked members and executable files fail the check. A customized
+manifest fails comparison. Preserve it for review.
+
+Use a stable project tree for the comparison. The command reads only
+the declared project paths and writes nothing.
+It returns the original receipt under `portable_receipt` and reports
+`declared_project_files: matched` with `native_acceptance: unknown`.
+Unrelated files, additional skills and discovery precedence remain unchecked.
 
 These layouts establish no native acceptance or reviewer permissions.
 The [Grok Terminal UI documentation](https://docs.grok.com/build/features/subagents)

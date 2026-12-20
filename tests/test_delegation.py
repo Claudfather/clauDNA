@@ -308,6 +308,7 @@ def test_claude_denials_are_reported_separately_from_native_completion(
 
     parent = store.session("codex-parent")
     parent.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None, agent_cli="codex")
+    monkeypatch.setenv("CODEX_SESSION_ID", parent.sid)
     denial = {"tool_name": "Bash", "tool_use_id": "denied-diagnostic",
               "tool_input": {"command": 'echo "exit=$?"'}}
     worker(monkeypatch, final=[{"type": "result", "subtype": subtype, "is_error": is_error,
@@ -708,10 +709,62 @@ def test_terminal_payload_with_missing_parent_clears_only_pointer(store):
 def _codex_parent(store, monkeypatch):
     parent = store.session("other")
     parent.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None, agent_cli="codex")
-    monkeypatch.setenv("CODEX_THREAD_ID", parent.sid)
-    monkeypatch.delenv("CODEX_SESSION_ID", raising=False)
     monkeypatch.setattr(d.shutil, "which", lambda name: "/native/" + name)
     return parent
+
+
+def test_codex_session_end_during_git_checks_blocks_admission(store, job, monkeypatch):
+    parent = _codex_parent(store, monkeypatch)
+    monkeypatch.setenv("CODEX_THREAD_ID", parent.sid)
+    request = replace(job[0], parent_sid=parent.sid, parent_provider="codex", provider="claude")
+    baseline = d._baseline
+
+    def close_during_baseline(req):
+        base = baseline(req)
+        parent.close_session("other")
+        return base
+
+    monkeypatch.setattr(d, "_baseline", close_during_baseline)
+    monkeypatch.setattr(d, "_observe", lambda *_: pytest.fail("worker must not launch after SessionEnd"))
+    with pytest.raises(d.StoreError, match="closed"):
+        d.run_job(request, store)
+    assert not readers.show(store, parent.sid)["delegations"]
+    assert not list(parent.paths.dir.glob("delegation/*.json"))
+    assert not (store.root / "delegation" / "active.json").exists()
+    assert d.reconcile(store) == {"outcome": "idle"}
+
+
+def test_closed_codex_parent_can_finish_but_cannot_launch_until_resume(store, job, monkeypatch):
+    parent = _codex_parent(store, monkeypatch)
+    monkeypatch.setenv("CODEX_THREAD_ID", parent.sid)
+    request = replace(job[0], parent_sid=parent.sid, parent_provider="codex", provider="claude")
+    worker(monkeypatch, final=[{"type": "result", "subtype": "success", "is_error": False,
+                               "session_id": "native-claude-child", "result": "observed", "permission_denials": []}])
+    observe = d._observe
+
+    def close_during_job(*args):
+        parent.close_session("other")
+        return observe(*args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(d, "_observe", close_during_job)
+        finished = d.run_job(request, store)
+        assert (finished.outcome, finished.cleanup) == ("completed", "complete")
+    check = d.codex_preflight(store)
+    with pytest.raises(d.ParentUnavailable, match="closed"):
+        d.run_job(request, store)
+    assert check["outcome"] == "blocked" and check["reason"] == "parent_closed"
+    assert len(readers.show(store, parent.sid)["delegations"]) == 1
+    parent.open_session("resume", actor=ACTOR, origin=ORIGIN, transcript_path=None, agent_cli="codex")
+    assert d.codex_preflight(store)["outcome"] == "ready"
+    assert d.run_job(request, store).outcome == "completed"
+
+
+def _other_preflight(store):
+    # Simulate another host without changing the Claude launcher's identity.
+    with pytest.MonkeyPatch.context() as shell:
+        shell.setenv("CODEX_THREAD_ID", "other")
+        return d.codex_preflight(store)
 
 
 def test_preflight_does_not_reserve_capacity_and_cleanup_cannot_race_a_launch(store, job, monkeypatch):
@@ -733,13 +786,13 @@ def test_preflight_does_not_reserve_capacity_and_cleanup_cannot_race_a_launch(st
         launch = pool.submit(d.run_job, job[0], store)
         try:
             assert entered.wait(10)
-            assert d.codex_preflight(store)["outcome"] == "ready"
+            assert _other_preflight(store)["outcome"] == "ready"
             assert d.run_job(job[0], store).outcome == "busy"
             assert d.reconcile(store)["outcome"] == d.reconcile(store, dry_run=True)["outcome"] == "busy"
         finally:
             release.set()
         assert launch.result().cleanup == "complete"
-    assert d.codex_preflight(store)["outcome"] == "ready"
+    assert _other_preflight(store)["outcome"] == "ready"
     assert len(readers.show(store, "parent")["delegations"]) == 1
 
 
@@ -853,7 +906,7 @@ def test_interrupted_persistence_never_duplicates_work(stage, store, job, monkey
     monkeypatch.setattr(d, "_observe", lambda *_: pytest.fail("no replay of an interrupted job"))
     files = [p for p in store.root.rglob("*") if p.is_file()]
     before = {p: p.read_bytes() for p in files}
-    check = d.codex_preflight(store)
+    check = _other_preflight(store)
     audit = d.reconcile(store, dry_run=True)
     assert before == {p: p.read_bytes() for p in store.root.rglob("*") if p.is_file()}
     if stage in ("running", "started", "pointer", "observed"):
@@ -910,6 +963,7 @@ def test_read_only_historical_cleanup_does_not_block_another_parent(store, job, 
         old = d.run_job(job[0], store)
         assert old.cleanup == "pending"
         parent = _codex_parent(store, patch)
+        patch.setenv("CODEX_THREAD_ID", parent.sid)
         req = replace(job[0], parent_sid=parent.sid, parent_provider="codex", provider="claude")
         worker(patch, final=[{"type": "result", "subtype": "success", "is_error": False,
                               "session_id": "child", "permission_denials": []}])
@@ -1118,7 +1172,7 @@ def test_duplicate_historical_ownership_blocks_before_cleanup(store, job, monkey
         ensure_dir(parent.paths.delegation)
         atomic_write_json(parent.paths.delegation_record("same"), state)
         d.record_delegation(parent, "same", "finished", d._data(state))
-    assert d.codex_preflight(store)["reason"] == "ownership_conflict"
+    assert _other_preflight(store)["reason"] == "ownership_conflict"
     assert d.reconcile(store)["category"] == "ownership_conflict"
     assert d.run_job(job[0], store).outcome == "needs_attention"
     for sid in (other.sid, "parent"):
@@ -1143,7 +1197,7 @@ def test_inspection_rejects_partial_or_mismatched_finish_before_any_replay(store
     if damage == "missing_opening":
         parent.paths.lifecycle.write_bytes(parent.paths.lifecycle.read_bytes().split(b"\n", 1)[1])
     before = parent.paths.lifecycle.read_bytes()
-    assert d.codex_preflight(store)["reason"] == "history_conflict"
+    assert _other_preflight(store)["reason"] == "history_conflict"
     assert d.reconcile(store)["category"] == "history_conflict"
     with pytest.raises(d.StoreError):
         d.record_delegation(parent, "b", "cleaned", d._data(state, cleanup="complete"))
@@ -1204,7 +1258,7 @@ def test_untrusted_history_blocks_even_with_an_unrelated_terminal_pointer(store,
     atomic_write_json(payload, {**state, **changes})
     before = active.read_bytes(), payload.read_bytes()
     monkeypatch.setattr(d, "native_command", lambda *_: pytest.fail("unresolved orphan"))
-    check = d.codex_preflight(store)
+    check = _other_preflight(store)
     assert check["outcome"] == "blocked" and check["coordination"]["job_id"] == "old"
     assert d.run_job(job[0], store).outcome == "needs_attention"
     assert (active.read_bytes(), payload.read_bytes()) == before
@@ -1384,7 +1438,7 @@ def test_generic_cleanup_never_enables_native_procedure(job, monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["empty", "stale", "mismatch", "provider", "model", "read_only", "paths", "space"])
-def test_native_simplification_rejects_before_launch(job, store, blocked_request, bad):
+def test_native_simplification_rejects_before_launch(job, store, blocked_request, bad, monkeypatch):
     request, work = job
     store.session("owner").open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None,
                                         agent_cli="codex")
@@ -1411,4 +1465,6 @@ def test_native_simplification_rejects_before_launch(job, store, blocked_request
         "paths": {"owned_paths": ["missing.txt"]},
         "space": {},
     }
+    if bad != "provider":
+        monkeypatch.setenv("CODEX_THREAD_ID", "owner")
     assert "native" in blocked_request(replace(req, **changes[bad])).lower()
