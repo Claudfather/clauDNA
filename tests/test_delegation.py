@@ -924,6 +924,25 @@ def test_read_only_historical_cleanup_does_not_block_another_parent(store, job, 
     assert d.reconcile(store) == {"outcome": "idle"}
 
 
+@pytest.mark.parametrize("phase", ["link", "finished", "cleaned", "accepted"])
+def test_settlement_refuses_inconsistent_child_history(store, job, monkeypatch, phase):
+    worker(monkeypatch)
+    result = d.run_job(job[0], store)
+    parent = store.session("parent")
+    if phase == "accepted":
+        d.settle(store, parent.sid, result.job_id, "accepted", "checked")
+    events = load_lifecycle(parent.paths).events
+    changed = next(e["data"] for e in events if e["data"].get("job_id") == result.job_id
+                   and e["data"].get("phase", "link") == phase)
+    changed["child_sid"] = "different"
+    parent.paths.lifecycle.write_text("".join(json.dumps(e) + "\n" for e in events))
+    record, = readers.show(store, parent.sid)["delegations"]
+    assert record.get("history_conflict") and "decision" not in record
+    with pytest.raises(d.StoreError, match="conflicting delegation history"):
+        d.settle(store, parent.sid, result.job_id, "accepted", "checked")
+    assert load_lifecycle(parent.paths).events == events
+
+
 @pytest.mark.parametrize("damage", ["duplicate", "replaced"])
 def test_settlement_rechecks_one_matching_finish_under_lock(store, job, monkeypatch, damage):
     worker(monkeypatch)

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.39.1] - 2026-12-20
 ### Fixed
 - Claude Code can request one-command permission to record a verified Delegate decision when its sandbox blocks the session store. It checks for an existing decision before trying to write.
+- Delegate flags conflicting child or result records and refuses to record a decision for that job.
 - Session history can wait for Codex to deliver SessionEnd after the CLI exits. Use `show <session-id> --wait-closed 90` to verify closure without changing session state.
 
 ## [0.39.0] - 2026-12-19
