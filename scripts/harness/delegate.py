@@ -57,6 +57,19 @@ def git(workspace: Path, env: dict[str, str], *args: str) -> str:
     return result.stdout.removesuffix("\n")
 
 
+def job_released(active: object, job_id: str) -> bool:
+    """Check both the legacy single pointer and the concurrent job index."""
+    if active is None:
+        return True
+    if not isinstance(active, dict):
+        return False
+    jobs = active.get("jobs") if active.get("version") == 2 else [active]
+    return isinstance(jobs, list) and bool(jobs) and all(
+        isinstance(job, dict) and isinstance(job.get("job_id"), str) and job["job_id"] not in ("", job_id)
+        for job in jobs
+    )
+
+
 def evaluate(workspace: Path, deadline_seconds: int, model: str | None, report: dict) -> bool:
     env = os.environ.copy()
     status, parent = delegate("preflight", env=env)
@@ -131,11 +144,10 @@ def evaluate(workspace: Path, deadline_seconds: int, model: str | None, report: 
         report["settlement"]["error"] = status_info.get("error")
         return False
     saved = next((job for job in status_info["delegations"] if job["job_id"] == run["job_id"]), {})
-    active = status_info["active"] or {}
     report["settlement"]["verified"] = (
         saved.get("decision") == decision and saved.get("evidence") == evidence
         and saved.get("outcome") == run["outcome"] and saved.get("child_sid") == run["child_sid"]
-        and saved.get("cleanup") == "complete" and active.get("job_id") != run["job_id"]
+        and saved.get("cleanup") == "complete" and job_released(status_info["active"], run["job_id"])
     )
     return accepted and run_status == 0 and report["settlement"]["verified"]
 
