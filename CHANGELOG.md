@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-19
 ### Fixed
 - Native Sonnet Simplify requests enough inline Bash output for large diffs up to Claude Code’s limit. It reports missing diff evidence separately from duplicate reviewers. Full patch verification remains required.
 
