@@ -157,6 +157,12 @@ def joint_state(evidence, binding):
         raise ValueError("missing evidence identity")
     for _, pin in evidence.facts:
         require_sha256(pin)
+    # Replay the original question even if charging the verdict-only recheck
+    # reached the target or cap. The reservation verifies the actual counts.
+    if evidence.rechecked:
+        if any(m.used < 2 for m in members):
+            raise ValueError("uncharged recheck")
+        members = tuple(replace(m, used=m.used - 1) for m in members)
     thresholds = [m.explicit_minimum for m in members if m.used >= m.review_target]
     threshold = "Critical" if "Critical" in thresholds else "High" if "High" in thresholds else None
     preference = evidence.state.preference
@@ -264,23 +270,34 @@ def _unresolved(operation, evidence):
     return pending
 
 
+def _review_pins(waits):
+    return {w.assignment: [w.receipt, w.worker_pin, w.completion_pin] for w in waits}
+
+
 def _fresh_recheck(previous, evidence):
     """A grouped independent recheck spends one original review slot per member."""
     counts = previous["used"]
-    # Older reservations only recorded the parent's receipts. Those cannot
-    # establish that a second review used a new worker and completion.
-    for field in ("waits", "review_workers", "review_completions"):
-        pins = previous.get(field)
-        if not isinstance(pins, list) or not pins or len(pins) != len(previous["waits"]):
+    prior = previous.get("waits")
+    current = _review_pins(evidence.waits)
+    rejected = set(previous["rejected"])
+    # An older list of receipts cannot establish independent completion.
+    if (not isinstance(prior, dict) or prior.keys() != current.keys()
+            or not rejected or not rejected <= prior.keys()):
+        return False
+    used = set()
+    for pins in prior.values():
+        if not isinstance(pins, list) or len(pins) != 3:
             return False
         for pin in pins:
             require_sha256(pin)
-    return (all(counts[m.identity] + 1 == m.used and (m.limit is None or m.used <= m.limit)
-                for m in evidence.slices)
-            and all(wait.receipt not in previous["waits"] and wait.worker_pin not in previous["review_workers"]
-                    and wait.completion_pin not in previous["review_completions"] for wait in evidence.waits
-                    if wait.assignment in previous["rejected"])
-            and set(previous["rejected"]) <= set(evidence.assignments))
+            used.add(pin)
+    for assignment, pins in current.items():
+        if assignment not in rejected and pins == prior[assignment]:
+            continue  # Carry forward only an unchanged approval for this assignment.
+        if not used.isdisjoint(pins):
+            return False
+    return all(counts[m.identity] + 1 == m.used and (m.limit is None or m.used <= m.limit)
+               for m in evidence.slices)
 
 
 def _retained_stop(path, evidence, binding, plan, host, route):
@@ -342,9 +359,7 @@ def _attempt(operation, evidence, binding, state, plan, host, project, native_ho
                                  packet.digest if qualified else _digest(["not-submitted", key]))
     reservation = dict(
         **asdict(intent), mode=mode, round=binding.round_id, assessments=evidence.assessments,
-        waits=sorted(w.receipt for w in evidence.waits), reports=sorted(w.report for w in evidence.waits),
-        review_workers=sorted(w.worker_pin for w in evidence.waits),
-        review_completions=sorted(w.completion_pin for w in evidence.waits),
+        waits=_review_pins(evidence.waits), reports=sorted(w.report for w in evidence.waits),
         slices=sorted(m.identity for m in evidence.slices),
         used={m.identity: m.used for m in evidence.slices},
         rejected=sorted(w.assignment for w in evidence.waits if w.verdict == "REQUEST_CHANGES"),
@@ -362,8 +377,7 @@ def _attempt(operation, evidence, binding, state, plan, host, project, native_ho
         previous = read_json(path)
         if not _fresh_recheck(previous, evidence):
             return _hold("recheck assignment or budget mismatch")
-        for field in ("waits", "review_workers", "review_completions", "reports", "assessments", "round",
-                      "used", "rejected"):
+        for field in ("waits", "reports", "assessments", "round", "used", "rejected"):
             reservation[field] = previous[field]
     if read_json(path) != reservation:
         return _hold("prior case needs independent reconciliation")
@@ -417,7 +431,14 @@ def _attempt(operation, evidence, binding, state, plan, host, project, native_ho
             result = policy._advisory_outcome(plan, retained, not state.approvals_verified)
     final = dict(case=key, receipt=receipt, disposition=disposition, **_decision(result))
     if evidence.rechecked:
-        previous = read_json(terminal)
+        if result.plan.action == "check_approval":
+            # Adjudication itself may have settled the last open finding.
+            prior = read_verified(operation, terminal.relative_to(operation), evidence.recheck_of)
+            previous = policy.decode_reply(prior.decode())
+            if previous.get("action") != "check_approval":
+                return _hold("prior final ruling changed")
+        else:
+            previous = read_json(terminal)
         if (result.next_state is None or not isinstance(previous, dict)
                 or any(previous.get(key) != json.loads(json.dumps(final[key]))
                        for key in ("case", "receipt", "disposition", "rating", "refuted"))):
@@ -477,6 +498,10 @@ def run_polish_round(store, *, owner, host, scope, manifest, digest, coordinator
             workers = set()
             for _ in range(len(state.findings) + 1):
                 plan = policy.classify_slate(state)
+                if evidence.rechecked and plan.action not in ("adjudicate", "convergence") and not (
+                    plan.action == "check_approval" and workers
+                ):
+                    return _hold("verdict recheck requires a verified prior decision")
                 pending = _unresolved(operation, evidence)
                 if pending:
                     if plan.action not in ("adjudicate", "convergence"):

@@ -513,26 +513,26 @@ def test_rewording_remedy_never_mints_a_second_question(round_case):
     assert case.attempts == ["convergence"]
 
 
+@pytest.mark.parametrize("limit,minimum", [(3, None), (2, None), (3, "High")])
 @pytest.mark.parametrize("legacy", [False, True])
-def test_independent_approval_retains_the_pinned_no_fold_decision(round_case, legacy):
+def test_independent_approval_retains_the_pinned_no_fold_decision(round_case, legacy, limit, minimum):
     case = round_case
     approved_advisories(case)
     approval, = case.evidence.waits
-    case.evidence = replace(case.evidence, waits=(replace(approval, verdict="REQUEST_CHANGES"),))
+    member = replace(case.evidence.slices[0], limit=limit, explicit_minimum=minimum)
+    case.evidence = replace(case.evidence, waits=(replace(approval, verdict="REQUEST_CHANGES"),), slices=(member,))
     assert case.run().plan.action == "independent-recheck"
     decision = next(case.directory.glob("*.decision.json"))
-    member, = case.evidence.slices
     case.manifest["round"] = 2
     fresh = workflow.ReviewWait.from_receipt(**receipt_options(
         approval.snapshot, case.body, verdict="APPROVE", worker="new", wait=b"fresh wait",
     ))
-    case.evidence = replace(case.evidence, waits=(fresh,),
-                            slices=(replace(member, used=2, limit=3),),
+    case.evidence = replace(case.evidence, waits=(fresh,), slices=(replace(member, used=2),),
                             rechecked=True, recheck_of=sha256(decision.read_bytes()))
     if legacy:
         path = decision.with_suffix("").with_suffix(".json")
         reservation = json.loads(path.read_bytes())
-        del reservation["review_workers"], reservation["review_completions"]
+        reservation["waits"] = [approval.receipt]
         path.write_text(json.dumps(reservation))
         assert case.run().plan.action == "hold"
         assert case.attempts == ["convergence"]
@@ -541,6 +541,28 @@ def test_independent_approval_retains_the_pinned_no_fold_decision(round_case, le
     case.settled.clear()
     assert case.run().plan.action == "hold"
     assert case.attempts == ["convergence"]
+
+
+def test_verdict_recheck_needs_the_final_ruling_even_without_advisories(round_case):
+    case = round_case
+    finding = policy.SlateFinding("F1", ("High",), validity_disputed=True)
+    case.evidence = replace(case.evidence, state=replace(case.state, findings=(finding,)))
+    case.rating = {"decision": "refuted", "evidence": ["E1"], "reason": "Trigger proven unreachable."}
+    assert case.run().plan.action == "independent-recheck"
+    decision, = case.directory.glob("*.decision.json")
+    wait = workflow.ReviewWait.from_receipt(**receipt_options(
+        case.manifest["snapshot"], case.body, verdict="APPROVE", worker="new", wait=b"fresh wait",
+    ))
+    case.manifest["round"] = 2
+    member, = case.evidence.slices
+    case.evidence = replace(case.evidence, waits=(wait,), slices=(replace(member, used=2),),
+                            rechecked=True, recheck_of="0" * 64)
+    assert case.run().plan.action == "hold"
+    case.evidence = replace(case.evidence, recheck_of=sha256(decision.read_bytes()))
+    assert case.run().plan.action == "check_approval"
+    case.evidence = replace(case.evidence, state=replace(case.state, findings=()), facts=())
+    assert case.run().plan.action == "hold"
+    assert case.attempts == ["adjudicate"]
 
 
 def test_recheck_after_high_downgrade_reuses_both_rulings_without_another_call(round_case):
@@ -563,15 +585,16 @@ def test_recheck_after_high_downgrade_reuses_both_rulings_without_another_call(r
     assert case.attempts == ["adjudicate", "convergence"]
 
 
+@pytest.mark.parametrize("limit,minimum", [(3, None), (2, None), (3, "High")])
 @pytest.mark.parametrize("advisory_only", [True, False])
 @pytest.mark.parametrize("reissued", [{}, {"worker": "other"}, {"wait": b"reissued wait"}])
-def test_reissued_acceptance_cannot_clear_a_rejection(round_case, advisory_only, reissued):
+def test_reissued_acceptance_cannot_clear_a_rejection(round_case, advisory_only, reissued, limit, minimum):
     case = round_case
     original, = case.evidence.waits
     if advisory_only:
         approved_advisories(case)
-    member, = case.evidence.slices
-    case.evidence = replace(case.evidence, waits=(original,), slices=(replace(member, limit=3),))
+    member = replace(case.evidence.slices[0], limit=limit, explicit_minimum=minimum)
+    case.evidence = replace(case.evidence, waits=(original,), slices=(member,))
     assert case.run().plan.action == "independent-recheck"
     attempts = case.attempts.copy()
     decision, = [path for path in case.directory.glob("*.decision.json")
@@ -581,10 +604,44 @@ def test_reissued_acceptance_cannot_clear_a_rejection(round_case, advisory_only,
     ))
     assert approval.receipt != original.receipt
     case.manifest["round"] = 2
-    case.evidence = replace(case.evidence, waits=(approval,), slices=(replace(member, used=2, limit=3),),
+    case.evidence = replace(case.evidence, waits=(approval,), slices=(replace(member, used=2),),
                             rechecked=True, recheck_of=sha256(decision.read_bytes()))
     assert case.run().plan.action == "hold"
     assert case.attempts == attempts
+
+
+@pytest.mark.parametrize("replacement,expected", [
+    (None, "check_approval"),
+    ({"worker": "new-joint", "wait": b"another fresh wait"}, "check_approval"),
+    ({"worker": "original", "wait": b"reissued"}, "hold"),
+    ({"worker": "other", "wait": b"completed wait"}, "hold"),
+])
+def test_mixed_recheck_cannot_reassign_prior_completion(round_case, replacement, expected):
+    case = round_case
+    original, = case.evidence.waits
+    approved_advisories(case)
+    member = replace(case.evidence.slices[0], limit=3)
+
+    def approval(assignment, **identity):
+        return workflow.ReviewWait.from_receipt(**receipt_options(
+            original.snapshot, case.body, assignment=assignment, verdict="APPROVE", **identity,
+        ))
+
+    joint = approval("joint", worker="joint-worker", wait=b"joint completion")
+    case.original.with_name("joint.md").write_bytes(case.body)
+    case.manifest["reports"].append({"name": "joint.md", "sha256": joint.report})
+    case.coordinator.observe = lambda *_: case.evidence
+    case.evidence = replace(case.evidence, assignments=("sol", "joint"), waits=(original, joint), slices=(member,))
+    assert case.run().plan.action == "independent-recheck"
+    decision, = case.directory.glob("*.decision.json")
+    case.manifest["round"] = 2
+    fresh = approval("sol", worker="fresh", wait=b"new sol completion")
+    if replacement:
+        joint = approval("joint", **replacement)
+    case.evidence = replace(case.evidence, waits=(fresh, joint), slices=(replace(member, used=2),),
+                            rechecked=True, recheck_of=sha256(decision.read_bytes()))
+    assert case.run().plan.action == expected
+    assert case.attempts == ["convergence"]
 
 
 def test_installed_inert_package_cannot_be_activated_by_supplied_scores():
