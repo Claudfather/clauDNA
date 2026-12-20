@@ -21,7 +21,7 @@ from typing import Iterable
 from .events import REGISTRY
 from .fsio import read_json
 from .paths import SessionPaths
-from .project import (SESSION_SCHEMA, load_activity, load_lifecycle, read_projection, segment_docs,
+from .project import (SESSION_SCHEMA, Log, load_activity, load_lifecycle, read_projection, segment_docs,
                       session_doc, session_facts, session_status)
 from .rollup import current, rollup_path, trusted
 from .store import SessionStore, capture_state, captured_lifecycle
@@ -122,22 +122,29 @@ def show(store: SessionStore, sid: str, *, wait_closed: float | None = None) -> 
         raise LookupError(f"no session {sid}")
     paths = handle.paths
     lifecycle = load_lifecycle(paths)
-    if wait_closed is not None:
-        if not math.isfinite(wait_closed) or wait_closed < 0:
-            raise ValueError("--wait-closed needs finite, nonnegative seconds")
-        # The native host may deliver SessionEnd well after its UI exits.
-        # Poll only the lifecycle, without holding the lock needed by the hook.
-        deadline = time.monotonic() + wait_closed
-        while True:
-            if not captured_lifecycle(lifecycle):
-                raise ValueError(f"cannot verify closure of {sid}: incomplete session history")
-            if session_status(lifecycle.events)[0] == "closed":
-                break
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError(f"session {sid} still open after {wait_closed:g}s")
-            time.sleep(min(remaining, 1.0))
-            lifecycle = load_lifecycle(paths)
+    if wait_closed is None:
+        return _show_snapshot(store, paths, lifecycle)
+    if not math.isfinite(wait_closed) or wait_closed < 0:
+        raise ValueError("--wait-closed needs finite, nonnegative seconds")
+    # SessionEnd may arrive well after the UI exits. Never hold the hook's lock.
+    deadline = time.monotonic() + wait_closed
+    while True:
+        if not captured_lifecycle(lifecycle):
+            raise ValueError(f"cannot verify closure of {sid}: incomplete session history")
+        if session_status(lifecycle.events)[0] == "closed":
+            report = _show_snapshot(store, paths, lifecycle)
+            # A resume can replace the projections while we assemble the report.
+            if (report["session"]["status"] == "closed"
+                    and paths.lifecycle.stat().st_size == lifecycle.projected_from["bytes"]):
+                return report
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"session {sid} still open or changed during readback after {wait_closed:g}s")
+        time.sleep(min(remaining, 1.0))
+        lifecycle = load_lifecycle(paths)
+
+
+def _show_snapshot(store: SessionStore, paths: SessionPaths, lifecycle: Log) -> dict:
     delegations = {}
     for event in lifecycle.events:
         data = event["data"]

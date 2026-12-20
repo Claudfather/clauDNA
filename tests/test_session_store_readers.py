@@ -280,6 +280,20 @@ class TestCli:
         assert main(["show", "s1", "--root", str(store.root), "--wait-closed", "0"]) == 1
         assert "still open" in capsys.readouterr().err
 
+    def test_wait_closed_rechecks_a_resume_during_readback(self, store, capsys, monkeypatch):
+        s = store.session("s1")
+        s.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None)
+        s.end_session(0, "other")
+        original = readers.session_doc
+
+        def resume_before_readback(paths, lifecycle):
+            s.open_session("resume", actor=ACTOR, origin=ORIGIN, transcript_path=None)
+            return original(paths, lifecycle)
+
+        monkeypatch.setattr(readers, "session_doc", resume_before_readback)
+        assert main(["show", "s1", "--root", str(store.root), "--wait-closed", "0"]) == 1
+        assert "still open" in capsys.readouterr().err
+
     def test_the_verbs_print_text_and_json(self, store, capsys):
         h = session_with(store, "s1", [{"title": "the title", "blocks": [BLOCK_A]}], close=False)
         h.append("tool.failed", {"tool": "Bash", "signature": "Bash: boom", "exit_code": 1})

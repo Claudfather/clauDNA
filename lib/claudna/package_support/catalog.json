@@ -859,7 +859,7 @@
     "lib/claudna/session_store/paths.py": "ee0358484c7974bc0e676399629b6794181b07e06a3f1ed87dbda423668124ba",
     "lib/claudna/session_store/project.py": "75a8c88c3751832ada0fdd90e363660b7862586b530da923ffc662ce6aeccc5d",
     "lib/claudna/session_store/prompts/segment-summary.md": "7cc39b73236d544ba9843af90dea932aef71ee43ae9ec697a5fdd6b8ae3ed6bb",
-    "lib/claudna/session_store/readers.py": "f3f56368d3127f80dc96d61c96a8909875800b194b49cda567b86cee915d6e5e",
+    "lib/claudna/session_store/readers.py": "540eda403bdf6723d703ef96957bf7019f0b94d9a059c2fb0b92d0ede5027824",
     "lib/claudna/session_store/retention.py": "a44f2c43599191fdbef1dcee52e8c409f9e0033d204bf7711a13d3adbe60fe9c",
     "lib/claudna/session_store/review_snapshot.py": "e2d1b15c5d115e8ba664264cba82f84f7e375789bb865a598401b2ed9db0b724",
     "lib/claudna/session_store/rollup.py": "c29b4d376a6172d3ea128a6a2c97f44a65dd3fd0b2007268a9187d2381c9ab1b",
