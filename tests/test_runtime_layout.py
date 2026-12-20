@@ -54,6 +54,8 @@ RUNTIME_TEST_HELPERS = {
     "test_resolve_memory_dir.py",
     "test_referee.py",
     "test_referee_eval.py",
+    "test_referee_workflow.py",
+    "test_referee_dispatch.py",
     "test_skill_usefulness.py",
     "test_host_context_scoping.py",
     "test_worktree_prune.py",

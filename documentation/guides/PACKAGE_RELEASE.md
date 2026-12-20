@@ -460,3 +460,29 @@ test identities and state so synthetic events cannot become user-history claims.
 
 Record unsupported or unavailable native steps as unknown and keep them in the
 owner queue. Fixture evidence cannot discharge those acceptance steps.
+
+## Referee release requirement
+
+The [verification checklist](REFEREE_VERIFICATION.md) separates inert package
+checks from permission to activate a route. Keep `lib/claudna/referee_routes.json`
+disabled and empty until both modes have passed the live benchmark. A preparatory
+change can still ship without enabling the feature.
+
+On the enabling candidate, freeze the cases, labels, scoring rules, approval
+scope and exact modes and routes before collecting results. Keep the answer
+key out of every worker. Require the full reviewed live evidence for every
+enabled pair, including the examples and safety vetoes in the checklist. Replace
+the preparatory `check-referee` self-test with the strict `make referee-eval`
+verification in the same activation change. Requalify affected pairs after
+input or route changes. Review the combined set again even when reusing a
+verified unchanged group. CI and release verification never start live calls.
+
+Before qualification, tagging or publication of an enabled candidate, the
+promotion owner must retrieve the independently authorized public-release review
+from outside the candidate, verify provenance and confirm that it is current.
+Set `RELEASE_REFEREE_REVIEW` only in the trusted release process to the absolute
+path of that private record outside both checkouts. Do not commit the record or
+expose it to candidate jobs. Compare the reviewed source, complete groups and
+digests of the matrix, approval and qualification. An unavailable or mismatched
+review blocks promotion. A file that agrees with itself cannot establish who
+approved the result. Preserve the ordinary package and release checks as well.

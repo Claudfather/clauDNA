@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Polish can evaluate a disputed finding and then the value of another cleanup round in one private workflow. Both modes remain inactive pending verified isolation and an independently reviewed live benchmark. Deliver forwards `--no-referee`. Offline tests exercise the decisions without launching a model.
 - Maintainers can build and inspect an OpenCode V2 project-skill export from the same portable sources. Native behavior remains unverified.
 - The portable package includes standalone Synthesize for explicitly requested, read-only synthesis of selected research. Ironclad stays in the full package.
 - Maintainers can stage and verify one copy of six portable skills for Grok Build Terminal UI and Antigravity CLI together. Single-host project layouts are also available.

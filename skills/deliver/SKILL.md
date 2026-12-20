@@ -2,7 +2,7 @@
 name: deliver
 user-invocable: true
 description: "Use when delivering or resuming a whole goal, spec or epic across slices, even from one document. For one assigned slice use /claudna:build. Replaces /build-all."
-argument-hint: "<goal | plan | --resume selected-run> [--review-target N] [--continue-above-target high|critical] [--rounds N] [--auto] [--merge | --admin]"
+argument-hint: "<goal | plan | --resume selected-run> [--review-target N] [--continue-above-target high|critical] [--rounds N] [--no-referee] [--auto] [--merge | --admin]"
 ---
 
 # Deliver
@@ -16,6 +16,11 @@ argument-hint: "<goal | plan | --resume selected-run> [--review-target N] [--con
 Confirm the objective, repositories, exclusions, acceptance checks, decision owners and authority for each action. Preserve previous instructions. `--auto` skips prompts and reports unresolved decisions. `--merge` authorizes ordinary landing within scope. `--admin` requires explicit scoped admin authority and retains Ship's gates. Neither implies deployment. Check [Polish’s required routes](../polish/SKILL.md#procedure) before promising unattended completion. In the local Grok Build Agents Window check both worker routes independently. Keep other chains moving and hand off only an unavailable operation with its evidence.
 
 Before dispatch, apply [Polish's review settings](../polish/SKILL.md#review-settings) and defaults to code review only. Restore saved settings on resume. Resolve the [referee preference](../_shared/contracts/referee-handoff.md) once for this Deliver run and pass its verified value and provenance to each Polish handoff. Deliver never dispatches referee itself.
+Forward a requested `--no-referee` and distinguish an explicit severity minimum from an
+inherited default. Show the effective target, hard limit, remaining slots, advisory
+extension permission, requested route and verified availability at startup and on
+change. Reconcile pending intents before changing unstarted work. A held slice
+keeps its original counter and owner. Preserve independent approved siblings.
 
 ### Select the work
 

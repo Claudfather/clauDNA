@@ -110,7 +110,7 @@ def test_review_modes_use_one_impact_scale_and_keep_questions_separate():
 def test_deliver_forwards_review_settings_and_polish_owns_the_defaults():
     for route in ("deliver", "polish"):
         hint = skill(route).split("---", 2)[1]
-        for flag in ("--review-target", "--continue-above-target", "--rounds"):
+        for flag in ("--review-target", "--continue-above-target", "--rounds", "--no-referee"):
             assert flag in hint
     deliver = skill("deliver")
     assert "../polish/SKILL.md#review-settings" in deliver

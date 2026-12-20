@@ -1,0 +1,320 @@
+"""Exercise the private Polish referee coordinator without providers or user state."""
+
+from dataclasses import replace
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from claudna import referee as policy
+from claudna import referee_workflow as workflow
+from claudna.session_store.continuity import canonical_scope, write_context
+from claudna.session_store.review_snapshot import sha256
+from claudna.session_store.store import SessionStore
+
+
+def matrix():
+    groups = {}
+    pins = {}
+    for mode, prefix in (("adjudicate", "A"), ("convergence", "C")):
+        key = mode, "route"
+        grades = tuple(policy.ReviewedScore(f"{prefix}{n:02}", True) for n in range(1, 13))
+        group = policy.ReviewedGroup("native", "a" * 64, "b" * 64, grades)
+        groups[key] = group
+        pins[key] = policy.GroupPins(group.behavior_digest, policy.reviewed_group_digest(key, group))
+    return pins, groups
+
+
+@pytest.fixture
+def round_case(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    op = "op-9dad5fa961d14877909c4138e2032f53"
+    directory = root / "operations" / op
+    directory.mkdir(parents=True)
+    owner, host, scope = "test-owner", "claude", "runtime:isolated"
+    monkeypatch.setenv("CLAUDE_SESSION_ID", owner)
+    store = SessionStore(root)
+    artifacts = store.session(owner).paths.artifacts
+    artifacts.mkdir(parents=True)
+    write_context(store, current_sid=owner, host=host, scope=scope, privacy="private")
+    snapshot = sha256(b"tested pair")
+    body = b"Recovery fails for one consumer."
+    original = artifacts / "review.md"
+    original.write_bytes(body)
+    manifest = artifacts / "round.json"
+    allocation = {
+        "version": 1, "scope": canonical_scope(scope), "operation": op, "slice": "1" * 64,
+        "round": 1, "snapshot": snapshot, "reports": [{"name": original.name, "sha256": sha256(body)}],
+    }
+    pref = policy.RefereePreference(True, "default")
+    wait = workflow.ReviewWait("sol", snapshot, sha256(body), "b" * 64, "reviewer", "REQUEST_CHANGES")
+    member = workflow.Slice("1" * 64, pref, 2, 1, 2, None, frozenset({"route"}))
+    findings = (policy.SlateFinding("F1", ("High", "Medium")),)
+    state = policy.SlateState(findings, pref, True, True, True, False, None, "eligible")
+    evidence = workflow.RoundEvidence(
+        ("sol",), (wait,), (member,), state, (("F1", "e" * 64),), "a" * 64, "c" * 64, ("parent",),
+    )
+    selected = workflow.Route("route", "distinct", "f" * 64, *matrix())
+    case = SimpleNamespace(
+        evidence=evidence, selected=selected, proof=(), attempts=[], recovered=[], body=body, directory=directory,
+        disposition="accepted", settled={}, injected=None, manifest=allocation, original=original, state=state,
+        response={"decision": "stop", "ids": [], "reason": "Limited benefit."},
+        rating={"decision": "rated", "severity": "Medium", "evidence": ["E1"], "reason": "Recoverable."},
+    )
+
+    def observe(binding, reports):
+        assert reports == (body,)
+        return case.evidence
+
+    def project(current, plan, originals):
+        text = originals[0]
+        neutral = (policy.NeutralExcerpt("E1", 0, text.decode(), sha256(text)),)
+        if plan.action == "adjudicate":
+            return policy.project_adjudication(
+                policy.AdjudicationSubject("Recover", (), "Expired", "Recover", "Retry", "Impact"),
+                neutral, required_ids=("E1",), source_coverage_verified=True,
+                safe_disclosure_verified=True, max_bytes=65536,
+            )
+        rows = tuple(
+            policy.EligibleAdvisory(
+                row.finding_id, row.ratings, ("E1",), "Use existing handler", "one file", "run fixture",
+            )
+            for row in current.findings if row.finding_id in plan.advisory
+        )
+        return policy.project_convergence(
+            policy.ConvergenceSubject("Recover", (), 2, 1, 0, 1, "One check",
+                                      not current.approvals_verified, ()),
+            rows, neutral, eligible_ids=plan.advisory, verified_closures=(), closure_ids=(),
+            observed_regressions=(), regression_ids=(), snapshot_verified=True,
+            eligible_slate_verified=True, safe_disclosure_verified=True, max_bytes=65536,
+        )
+
+    def dispatch(intent, packet, route):
+        assert route == selected or route == case.selected
+        assert (directory / f"referee-{intent.operation_id}.json").is_file()
+        mode = json.loads(packet.payload)["mode"]
+        case.attempts.append(mode)
+        if case.injected:
+            case.injected()
+        return case.rating if mode == "adjudicate" else case.response
+
+    def settle(intent, completed, route):
+        value = workflow.Observation(
+            policy.VerifiedSettlement(intent, json.dumps(completed), case.disposition, True, True, True, True),
+            sha256(json.dumps(completed).encode()), case.proof,
+        )
+        case.settled[intent] = value
+        return value
+
+    def recover(intent, route):
+        case.recovered.append(intent)
+        return case.settled.get(intent)
+
+    case.coordinator = SimpleNamespace(
+        observe=observe, project=project, route=lambda *_: case.selected,
+        dispatch=dispatch, settle=settle, recover=recover, unapplied=lambda _: True,
+        proof_ready=lambda _: case.proof, inseparable=lambda _: (),
+    )
+
+    def run():
+        manifest.write_text(json.dumps(case.manifest))
+        return workflow.run_polish_round(
+            store, owner=owner, host=host, scope=scope, manifest=manifest, digest=sha256(manifest.read_bytes()),
+            coordinator=case.coordinator,
+        )
+    case.run = run
+    return case
+
+
+def test_one_round_can_ask_two_distinct_questions_without_retry(round_case):
+    case = round_case
+    result = case.run()
+    assert result.plan.action == "independent-recheck" and not result.plan.required
+    assert case.attempts == ["adjudicate", "convergence"]
+    assert case.run() == result
+    assert len(case.recovered) == 2
+    case.coordinator.unapplied = lambda _: False
+    assert case.run().plan.action == "hold"
+    case.manifest["round"] += 1
+    assert case.run().plan.action == "hold"
+    assert len(case.attempts) == 2
+    assert all(p.stat().st_mode & 0o077 == 0 for p in case.directory.glob("*.json"))
+
+
+def test_stale_inputs_or_incomplete_wait_never_launch(round_case):
+    case = round_case
+    valid = case.evidence
+    for changed in (replace(valid, assignments=("sol", "joint")), replace(valid, waits=()),
+                    replace(valid, waits=(replace(valid.waits[0], snapshot="d"*64),)),
+                    replace(valid, facts=()), replace(valid, waits=(replace(valid.waits[0], verdict="unknown"),))):
+        case.evidence = changed
+        assert case.run().plan.action == "hold"
+    assert not case.attempts
+
+
+def test_post_wait_drift_and_missing_finish_never_retry(round_case):
+    case = round_case
+    case.injected = lambda: case.original.write_bytes(b"unrelated change")
+    assert case.run().plan.action == "hold"
+    case.original.write_bytes(case.body)
+    assert case.run().plan.action == "hold"
+    assert case.attempts == ["adjudicate"]
+    assert not case.settled
+
+
+def test_ambiguous_settlement_cannot_turn_into_fallback(round_case):
+    case = round_case
+    case.coordinator.settle = lambda *_: None
+    assert case.run().plan.action == "hold"
+    assert case.run().plan.action == "hold"
+    assert case.attempts == ["adjudicate"]
+
+
+def test_joint_constraints_and_model_consent_are_intersections(round_case):
+    case = round_case
+    member, = case.evidence.slices
+    joint = replace(member, identity="2"*64, allow_same_model=True)
+    case.selected = replace(case.selected, model="reviewer")
+    for a, b in ((member, joint), (joint, member)):
+        case.evidence = replace(case.evidence, slices=(a, b))
+        assert case.run().plan.action == "hold"
+        case.evidence = replace(case.evidence, slices=(a, replace(b, limit=1)))
+        assert case.run().plan.action == "hold"
+        case.evidence = replace(case.evidence, slices=(a, replace(b, preference=policy.RefereePreference(False, "explicit"))))
+        assert case.run().plan.action == "legacy"
+    assert not case.attempts
+    case.evidence = replace(case.evidence, slices=(replace(member, allow_same_model=True), joint))
+    assert case.run().plan.action == "independent-recheck"
+    assert case.attempts == ["adjudicate", "convergence"]
+
+
+def test_refutation_needs_positive_proof_and_preserves_rejection(round_case):
+    case = round_case
+    finding = policy.SlateFinding("F1", ("High",), validity_disputed=True)
+    case.evidence = replace(case.evidence, state=replace(case.state, findings=(finding,)))
+    case.rating = {"decision": "refuted", "evidence": ["E1"], "reason": "Trigger proven unreachable."}
+    assert case.run().plan.action == "independent-recheck"
+    assert case.attempts == ["adjudicate"]
+
+
+def approved_advisories(case):
+    rows = (policy.SlateFinding("F1", ("Medium",)), policy.SlateFinding("F2", ("Low",)))
+    case.evidence = replace(
+        case.evidence, state=replace(case.state, findings=rows), facts=case.evidence.facts + (("F2", "3"*64),),
+        waits=(replace(case.evidence.waits[0], verdict="APPROVE"),),
+    )
+
+
+def test_loss_of_recovery_proof_does_not_buy_a_review_for_a_label(round_case):
+    case = round_case
+    approved_advisories(case)
+    case.response = {"decision": "continue", "ids": ["F1", "F2"], "benefit": "Recover", "risk": "Shared",
+                     "check": "Both fixtures", "reason": "Reuse handler"}
+    case.proof = ("F2",)
+    assert case.run().plan.action == "check_approval"
+    assert case.attempts == ["convergence"]
+
+
+def test_recorded_rejection_recomputes_only_verified_fallback(round_case):
+    case = round_case
+    approved_advisories(case)
+    case.proof = ("F1",)
+    case.disposition = "rejected"
+    outcome = case.run()
+    assert outcome.plan.action == "advisory-fold" and outcome.plan.advisory == ("F1",)
+    assert case.run() == outcome
+    case.settled.clear()
+    assert case.run().plan.action == "hold"
+    assert case.attempts == ["convergence"]
+
+
+def test_uncheckable_low_does_not_block_independent_high(round_case):
+    case = round_case
+    approved_advisories(case)
+    rows = (policy.SlateFinding("F1", ("High",)), policy.SlateFinding("F2", ("Low",), verification_possible=False))
+    case.evidence = replace(case.evidence, state=replace(case.state, findings=rows))
+    plan = case.run().plan
+    assert plan.action == "mandatory" and plan.required == ("F1",) and plan.deferred == ("F2",)
+    assert not case.attempts
+
+
+def test_joint_closure_needs_matching_results_for_both_consumers():
+    a, b = ("F1", "consumer1"), ("F1", "consumer2")
+    checks = {a: "a"*64, b: "b"*64}
+    pins = {"consumer1": "c"*64, "consumer2": "d"*64}
+    outcomes = {a: (pins[a[1]], checks[a], True)}
+    assert workflow.verified_closures(checks, outcomes, pins) == ()
+    outcomes[b] = (pins[b[1]], checks[a], True)
+    assert workflow.verified_closures(checks, outcomes, pins) == ()
+    outcomes[b] = (pins[b[1]], checks[b], True)
+    assert workflow.verified_closures(checks, outcomes, pins) == ("F1",)
+
+
+def test_private_policy_helper_has_no_dispatch_or_authority_flags(round_case, tmp_path):
+    from dataclasses import asdict
+    import subprocess
+    import sys
+
+    request = asdict(round_case.state)
+    argv = [sys.executable, "-B", "-I", "-S", str(policy.__file__)]
+    child = subprocess.run(argv, cwd=tmp_path, input=json.dumps(request), text=True, capture_output=True, check=True)
+    assert json.loads(child.stdout)["policy"]["action"] == "adjudicate"
+    for bad in (json.dumps(dict(request, qualified=True)), '{"findings":[],"findings":[]}', "x"*65537):
+        child = subprocess.run(argv, cwd=tmp_path, input=bad, text=True, capture_output=True)
+        assert child.returncode == 2 and json.loads(child.stdout) == {"error": "invalid policy input"}
+    assert not list(tmp_path.glob("*.pyc"))
+
+
+def test_assigned_receipt_binds_wait_and_report_separately_from_approval():
+    snapshot, plan, report, wait = "b"*64, "c"*64, b"first verdict", b"completed wait"
+    acceptance = json.dumps({
+        "format": 1, "host": "codex", "base": "base", "snapshot_sha256": snapshot,
+        "reviewer_snapshot_sha256": snapshot, "plan_sha256": plan, "reviewer_plan_sha256": plan,
+        "review_verdict": "REQUEST_CHANGES", "assignment": "joint", "reviewer_model": "sol",
+        "spawn_id": "original", "completed_wait_id": "original", "verdict": "accepted",
+        "completed_wait_sha256": sha256(wait), "report_sha256": sha256(report), "role_sha256": "a"*64,
+        "findings": [], "verification_limits": [],
+    }).encode()
+    opts = dict(acceptance=acceptance, acceptance_digest=sha256(acceptance), assignment="joint", model="sol",
+                wait=wait, report=report, snapshot=snapshot, plan=plan, base="base", verdict="REQUEST_CHANGES")
+    assert workflow.ReviewWait.from_receipt(**opts).verdict == "REQUEST_CHANGES"
+    for substitution in ({"report": b"later"}, {"wait": b"other"}, {"verdict": "APPROVE"}, {"assignment": "solo"}):
+        with pytest.raises(ValueError):
+            workflow.ReviewWait.from_receipt(**(opts | substitution))
+
+
+def test_unchanged_rejection_never_reopens_work(round_case):
+    case = round_case
+    case.evidence = replace(case.evidence, rechecked=True)
+    assert case.run().plan.action == "hold"
+    assert not case.attempts
+
+
+def test_accepted_answer_survives_interruption_before_decision_record(round_case, monkeypatch):
+    case = round_case
+    original = workflow._record
+
+    def interrupt(path, record):
+        if path.name.endswith(".decision.json"):
+            raise OSError("lost after independent settlement")
+        original(path, record)
+
+    monkeypatch.setattr(workflow, "_record", interrupt)
+    assert case.run().plan.action == "hold"
+    monkeypatch.setattr(workflow, "_record", original)
+    assert case.run().plan.action == "independent-recheck"
+    assert case.attempts == ["adjudicate", "convergence"]
+    assert len(case.recovered) == 1
+
+
+def test_unqualified_or_exhausted_route_never_launches(round_case):
+    case = round_case
+    case.selected = None
+    assert case.run().plan.action == "hold"
+    approved_advisories(case)
+    case.proof = ("F1",)
+    assert case.run().plan.advisory == ("F1",)
+    member, = case.evidence.slices
+    case.evidence = replace(case.evidence, slices=(replace(member, limit=member.used),))
+    assert case.run().plan.action == "check_approval"
+    assert not case.attempts

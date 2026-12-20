@@ -1376,3 +1376,78 @@ def run_private_review_round(store, *, owner, host, scope, manifest, digest,
         round_id=binding.round_id, report_pins=binding.report_pins, preflight=validate,
         select_route=select_route, transport=transport, verify_settlement=verify_settlement,
     )
+
+
+def referee_inputs(root, mode: str) -> dict[str, str]:
+    """Pin the shared implementation and just this mode's evaluation inputs.
+
+    An isolated clean candidate supplies the trusted root. The approved route
+    entry is bound separately, so replacing a sibling group cannot rewrite a
+    score. No output, approval, catalog totals or global version in this hash.
+    """
+    from hashlib import sha256
+    from pathlib import Path
+
+    if mode not in ("adjudicate", "convergence"):
+        raise ValueError("unknown referee mode")
+    root = Path(root).resolve(strict=True)
+    runtime = root / "lib/claudna"
+    paths = {
+        "lib/claudna/" + name for name in (
+            "referee.py", "referee_workflow.py", "referee_dispatch.py", "redact.py",
+            "delegation.py", "session_store/cli.py", "session_store/store.py",
+            "session_store/continuity.py", "session_store/review_snapshot.py",
+        )
+    }
+    paths.update((
+        "skills/review-work/referee.md", "skills/review-work/severity-categories.md",
+        "skills/review-work/SKILL.md", "skills/review-work/multi-pr.md",
+        "skills/polish/SKILL.md", "skills/deliver/SKILL.md",
+        "skills/_shared/contracts/referee-handoff.md", "skills/_shared/contracts/polish-result.md",
+        "skills/_shared/workflow-continuity.md", "skills/delegate/native-clis.md",
+        "scripts/referee_eval.py", "scripts/redact.py",
+        f"tests/fixtures/referee/{mode}/cases.json", f"tests/fixtures/referee/{mode}/expected.json",
+    ))
+    # Conservative closure over loaded runtime helpers, including package entrypoints.
+    for path in runtime.rglob("*"):
+        if path.is_symlink():
+            raise ValueError("aliased referee input")
+        if path.suffix == ".py":
+            paths.add(path.relative_to(root).as_posix())
+    inventory = {}
+    for relative in sorted(paths):
+        path = root / relative
+        if path.resolve(strict=True) != path or not path.is_file():
+            raise ValueError("invalid referee input")
+        inventory[relative] = sha256(path.read_bytes()).hexdigest()
+    return inventory
+
+
+def main() -> int:
+    """One offline disposition calculation. No dispatch, credentials or claim of approval."""
+    import sys
+    from dataclasses import asdict
+
+    try:
+        raw = sys.stdin.buffer.read(65537)
+        if len(raw) > 65536 or len(sys.argv) != 1:
+            raise ValueError("invalid policy request")
+        data = decode_reply(raw.decode())
+        if not isinstance(data["findings"], list):
+            raise ValueError("expected findings")
+        for item in data["findings"]:
+            if not isinstance(item["ratings"], list):
+                raise ValueError("expected ratings")
+            item["ratings"] = tuple(item["ratings"])
+        data["findings"] = tuple(SlateFinding(**row) for row in data["findings"])
+        data["preference"] = RefereePreference(**data["preference"])
+        plan = classify_slate(SlateState(**data))
+        print(json.dumps({"policy": asdict(plan)}, sort_keys=True, allow_nan=False))
+        return 0
+    except (ValueError, TypeError, KeyError, RecursionError):
+        print('{"error":"invalid policy input"}')
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

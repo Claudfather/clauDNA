@@ -46,31 +46,102 @@ count. It does not prove assigned reviewers completed, binding correctness
 outside private custody, eligibility, dispatch authority, or any route or
 result qualification. Never accept any such claims from the manifest.
 
+## Offline policy check
+
+For a single disposition calculation, supply the private `SlateState` fields
+on stdin to the installed `python3 -B -I -S "<plugin-root>/lib/claudna/referee.py"`.
+Use JSON arrays for findings and ratings and an object for the verified preference.
+The only successful output is a `policy` object giving the proposed action,
+required, blocked, deferred and optional IDs, any disputed ID and unresolved
+impact ranges. A malformed state, nonzero exit or missing evidence holds.
+This calculation cannot verify a host, settle a call, authorize work or approve.
+
 ## Round boundary
 
-After required reviewers have returned and the inputs and stable finding IDs
-are rechecked, use only their accepted original reports, never the synthesized
-view, to establish eligibility. Evaluate first the supported single-rating
-dispute, or a convergence decision for an exact optional slate. Do not dispatch
-for disputed validity, interacting disputes, incomplete reviews, or missing
-evidence. Preserve the existing hold for action-changing disputes if no outcome
-can be verified. On a skipped convergence check, keep Polish's ordinary rules.
+Use the installed policy and the private `run_polish_round` adapter in
+`lib/claudna/referee_workflow.py`. The host supplies independently observed
+completion, policy, route and settlement evidence. Never pass private claims as
+command-line switches. Without a trusted adapter or qualification, retain the
+ordinary table, hold material disputes and record the reason without launching.
 
-Before any native call, require a concrete installed runner with independently
-verified current authorization, model identity, exact input scope, isolation
-and accepted evidence handling, and the approved benchmark qualification for
-this exact mode and route. For adjudication require a proven distinct model
-or explicit owner consent for the same model on this run. Do not substitute
-routes or use the general delegation skill as a fallback. The Python referee
-policy does not supply an installed runner or authenticate qualification.
-Until that runner and its evidence are available, record a private skipped or
-held disposition without launching.
+1. Reopen the unchanged manifest and accepted originals. Match each assigned
+   individual and joint reviewer to its actual completed wait, verdict, model,
+   report digest and input snapshot. Verify exact tested and remote revisions,
+   approved scope, counterevidence and all prior obligations. Never infer these
+   from a report, an optional synthesis or a worker's summary. Preserve the
+   independent reviewer and coordinator ratings, reasons and proposed remedies.
+2. Intersect permissions across affected original slices, including billing,
+   disclosure, transfer, route pins, work and remaining reviews. A single
+   opt-out keeps the shared question on ordinary rules. Apply each target and
+   explicit threshold to its own slice. Resolve prior attempts first. Missing
+   evidence, a repeated required failure, a reopened required defect, or a cap
+   with rejection holds without a call. An already complete approval survives
+   a cap. Charge each affected slice once per full cycle.
+3. In stable ID order compare all consequences of each disputed rating or
+   validity, including required closure even when the edit list agrees.
+   Recompute after each binding adjudication. Preserve Low/Medium uncertainty
+   as a range where both actions agree. An independent verifier must check
+   every material trigger. Refutation requires positive contrary evidence for
+   **every** supported basis. Refuting the worst consequence alone leaves the
+   remaining harm to rate. A lower rating alone never closes prior required work.
+4. Project the complete, verified union of neutral source anchors and contrary
+   evidence into the [referee](../../review-work/referee.md) packet.
+   Supply the installed severity rubric verbatim for adjudication. Exclude
+   identities, ratings, arguments, transcripts and desired outcomes. Never
+   truncate. Apply the shared deterministic redactor to structured strings and
+   serialized evidence before sending, returning, retaining or transferring it.
+   Hold on a changed required fact. A changed answer yields only a safe
+   rejection bound to its own digest. It cannot be reused, retried or scored.
+5. Required work follows the ordinary thresholds. Exclude uncheckable advisories
+   and unchanged failed remedies. A separately fixable High still proceeds. For
+   an eligible advisory-only slate, send all eligible IDs in one convergence
+   packet with impact ranges, verified progress, remaining allowance, costs of
+   editing and renewed individual and joint reviews, dependencies and risks.
+   A new required regression ends optional work. Charge each advisory regression
+   against one closure of at least equal impact. Require a surplus even using the
+   conservative bound. Unknown progress stops extensions.
+6. Stop defers all. Continue selects exactly the named IDs. Record benefit, check,
+   evidence owner and affected consumers for each selected ID before Build.
+   Losing proof for any convergence choice defers the entire group without
+   another call. Never transfer its justification to a cheaper subset. For a
+   mixed round or permitted fallback, drop unsupported optional IDs and linked
+   dependents while preserving independent required fixes. Require verified
+   results against all new affected pins and independent closure before credit.
+7. Recheck all pins after each wait. With no edits and an outstanding rejection,
+   allow at most one independent Sol recheck on identical facts if allowance
+   remains. Send the rubric, requirements, tested diff, neutral failure cases
+   and checks together. Withhold ratings, arguments, ruling, desired outcome
+   and budget. A repeat rejection or missing approval holds. A joint verdict
+   replaces only its corresponding rejection. Referee never approves a round,
+   executes a fix, repeats cleanup or resets a counter.
 
-An eligible implementation must bind one durable, exclusive attempt to the
-operation, original slice, round and exact input pins, read it back before
-dispatch, then reconcile using independently observed terminal evidence. Do
-not retry an ambiguous attempt. Apply an outcome only through validated replay
-against the current pins and semantic evidence. A lower rating alone cannot
-drop required work; if any optional convergence selection loses proof, defer
-the whole optional batch and retain required work and independent rechecks.
-Referee never approves a round, executes a fix, or resets the review count.
+## Routes and recovery
+
+| Mode | First candidate | Alternate candidate |
+| --- | --- | --- |
+| Adjudicate | Claude Fable, high | `gpt-6.3-astra`, high |
+| Convergence | Claude Sonnet, medium | `gpt-6.2-sol`, medium |
+
+These preferences confer no authorization. Require a qualified, isolated,
+tool-free route with observed identity and exact input. Apply pins first. Resolve
+aliases against **all** original assessors and the current coordinator. Same-model
+or unknown independence for adjudication needs explicit consent for this run from
+every affected owner. Record reduced independence. Convergence permits a fresh
+instance of the same model. No general Delegate fallback, voting or route shopping.
+
+Reserve the operation and case before dispatch. Bind case identity to the original
+repository and slice set, stable defect, requirement, material evidence, rubric
+and mode. For convergence include the entire slate and verified progress.
+Changing the coordinator, round, argument, label or unrelated head cannot earn
+a new attempt. Revalidate current permissions, pins and the actual original wait,
+result digest and parent settlement on resume. Transfer only to an authorized
+successor after the prior owner stops. Never settle on the original owner's
+behalf. Incomplete or ambiguous delivery permits readback only. A rejected
+adjudication holds. Only verified non-submission or a settled convergence rejection
+can use the permitted ordinary table. Restore a fallback only if the recomputed
+disposition agrees. Apply new settings to unstarted work after reconciling intent.
+
+In unattended output, report the responsible owner and next action per slice.
+A held slice makes the aggregate blocked while independent approved siblings may
+still proceed. Do not announce approval, a posted comment or a release without
+its independent evidence.

@@ -1,0 +1,366 @@
+"""Polish's private referee handoff. No worker text, CLI flag or file can install a host."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, replace
+
+from . import referee as policy
+from .redact import redact_strings, redact_text
+from .session_store.fsio import atomic_write_json, exclusive_lock, read_json
+from .session_store.paths import operation_path
+from .session_store.review_snapshot import read_verified, receipt_matches, require_sha256, sha256
+
+
+def _digest(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode())
+
+
+@dataclass(frozen=True)
+class ReviewWait:
+    """The independent wait observer's result, never fields from the report itself."""
+
+    assignment: str
+    snapshot: str
+    report: str
+    receipt: str
+    model: str
+    verdict: str
+
+    @classmethod
+    def from_receipt(cls, *, assignment, acceptance, acceptance_digest, wait, snapshot, plan, base,
+                     report, model, verdict):
+        """Bind the parent's accepted-reader bytes to a separately observed wait.
+
+        The parent verifies origin, scope, model identity and verdict against the
+        full report before calling. Acceptance means receipt of the review only.
+        """
+        receipt_matches(acceptance, acceptance_digest, snapshot=snapshot, plan=plan, wait=sha256(wait), base=base)
+        record = policy.decode_reply(acceptance.decode())
+        if not wait or not report or (
+            record.get("assignment"), record.get("report_sha256"), record.get("reviewer_model"),
+            record.get("review_verdict"),
+        ) != (assignment, sha256(report), model, verdict):
+            raise ValueError("independent review binding mismatch")
+        return cls(assignment, snapshot, sha256(report), acceptance_digest, model, verdict)
+
+
+@dataclass(frozen=True)
+class Slice:
+    # identity pins repository and original slice, including across custody transfer.
+    identity: str
+    preference: policy.RefereePreference
+    review_target: int
+    used: int
+    limit: int | None
+    explicit_minimum: str | None
+    # Routes already permitted for billing, disclosure, transport, pins and custody.
+    routes: frozenset[str]
+    allow_same_model: bool = False
+
+
+@dataclass(frozen=True)
+class RoundEvidence:
+    """Reconstructed by the coordinator from verified assignments and current pins."""
+
+    assignments: tuple[str, ...]
+    waits: tuple[ReviewWait, ...]
+    slices: tuple[Slice, ...]
+    state: policy.SlateState
+    # Stable defect ID -> digest of requirement and complete material evidence.
+    facts: tuple[tuple[str, str], ...]
+    rubric: str
+    # Pin the private coordinator assessments, original perspectives and remedies.
+    assessments: str
+    coordinator_models: tuple[str, ...]
+    rechecked: bool = False
+
+
+@dataclass(frozen=True)
+class Observation:
+    """The owner has verified original finish, settlement and the independent receipt."""
+
+    settlement: policy.VerifiedSettlement
+    receipt_digest: str
+    proof_ready: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Route:
+    """Supplied by a trusted host after resolving aliases and inspecting isolation."""
+
+    name: str
+    model: str
+    capability_digest: str
+    approved: dict
+    observed: dict
+
+
+def joint_state(evidence, binding):
+    """Require a bijection between assignments, independent waits and accepted files."""
+    waits, members = evidence.waits, evidence.slices
+    assigned = sorted(evidence.assignments)
+    if (
+        not assigned or not all(assigned) or len(set(assigned)) != len(assigned)
+        or sorted(w.assignment for w in waits) != assigned
+        or len({w.receipt for w in waits}) != len(waits)
+        or sorted(w.report for w in waits) != sorted(pin for _, pin in binding.report_pins)
+        or any(w.snapshot != binding.snapshot_digest or w.verdict not in ("APPROVE", "REQUEST_CHANGES")
+               for w in waits)
+        or not members or len({m.identity for m in members}) != len(members)
+        or type(evidence.rechecked) is not bool
+    ):
+        raise ValueError("missing or stale independent review")
+    for pin in (evidence.rubric, evidence.assessments, *(w.receipt for w in waits)):
+        require_sha256(pin)
+    for member in members:
+        require_sha256(member.identity)
+        if (type(member.used) is not int or member.used < 1
+                or type(member.review_target) is not int or member.review_target < 1
+                or (member.limit is not None and (type(member.limit) is not int or member.limit < 1))
+                or member.explicit_minimum not in (None, "High", "Critical")
+                or type(member.preference.enabled) is not bool or type(member.allow_same_model) is not bool):
+            raise ValueError("incomplete settings provenance")
+    if sorted(k for k, _ in evidence.facts) != sorted(row.finding_id for row in evidence.state.findings):
+        raise ValueError("missing evidence identity")
+    for _, pin in evidence.facts:
+        require_sha256(pin)
+    thresholds = [m.explicit_minimum for m in members if m.used >= m.review_target]
+    threshold = "Critical" if "Critical" in thresholds else "High" if "High" in thresholds else None
+    preference = evidence.state.preference
+    if not all(m.preference.enabled for m in members):
+        preference = policy.RefereePreference(False, "recorded")
+    return replace(
+        evidence.state, preference=preference,
+        approvals_verified=all(w.verdict == "APPROVE" for w in waits),
+        review_slot=all(m.limit is None or m.used < m.limit for m in members),
+        before_target=not thresholds, explicit_minimum=threshold,
+    )
+
+
+def case_key(evidence, plan, packet):
+    """Do not use transient labels, round counters, PR heads, route or coordinator."""
+    ids = (plan.dispute_id,) if plan.action == "adjudicate" else plan.advisory
+    facts = dict(evidence.facts)
+    parts = [sorted(m.identity for m in evidence.slices), evidence.rubric, plan.action,
+             sorted((finding, facts[finding]) for finding in ids)]
+    if plan.action == "convergence":
+        obj = policy.decode_reply(packet.payload.decode())
+        parts.extend([obj["advisories"], obj["verified_closures"], obj["observed_regressions"],
+                      evidence.state.discretionary_progress])
+    return _digest(parts)
+
+
+def _eligible(evidence, state, mode, route):
+    if not isinstance(route, Route) or not route.name or not route.model or not route.model.strip():
+        return False
+    require_sha256(route.capability_digest)
+    models = (*evidence.coordinator_models, *(w.model for w in evidence.waits))
+    distinct = bool(evidence.coordinator_models) and all(
+        isinstance(model, str) and model.strip() and model != route.model for model in models
+    )
+    pair = mode, route.name
+    return policy.select_referee_candidate(
+        state.preference, pair, approved=route.approved, observed=route.observed,
+        route_authorized=all(route.name in m.routes for m in evidence.slices),
+        current_route_verified=True, distinct_adjudicator_verified=distinct,
+        scoped_same_model_consent=all(m.allow_same_model for m in evidence.slices),
+    ) == "candidate"
+
+
+def _hold(reason):
+    return policy.OutcomeReplay(policy.SlatePlan("hold", reason=reason))
+
+
+def _record(path, record):
+    # The private carrier stores pins and the disposition. The verified original
+    # reports, wait, ruling and proof stay in their own scoped artifacts.
+    encoded = json.dumps(record, sort_keys=True, allow_nan=False)
+    if redact_text(encoded) != encoded or redact_strings(json.loads(encoded)) != json.loads(encoded):
+        raise ValueError("unsafe evidence record")
+    if path.is_symlink() or path.exists():
+        raise ValueError("existing decision record")
+    atomic_write_json(path, record, durable=True)
+    if read_json(path) != json.loads(encoded):
+        raise ValueError("decision readback failed")
+
+
+def _decision(outcome):
+    plan = outcome.plan
+    return dict(action=plan.action, required=plan.required, deferred=plan.deferred or outcome.deferred,
+                blocked=plan.blocked_required, advisory=plan.advisory, rating=outcome.applied_rating,
+                ranges=plan.advisory_ranges, refuted=outcome.refuted, reason=plan.reason)
+
+
+def _attempt(operation, evidence, binding, state, plan, host, project):
+    packet = project()
+    if not policy.packet_matches(state, packet):
+        return _hold("incomplete or unsafe evidence")
+    if plan.action == "convergence":
+        data = policy.decode_reply(packet.payload.decode())
+        if any(member.limit is not None and data["remaining_review_slots"] > member.limit - member.used
+               for member in evidence.slices):
+            return _hold("overstated review allowance")
+        if data["stop_needs_independent_recheck"] != (not state.approvals_verified):
+            return _hold("unverified recheck cost")
+    key = case_key(evidence, plan, packet)
+    intent = policy.ReplayIntent(key, binding.snapshot_digest, packet.digest)
+    path = operation / ("referee-" + key + ".json")
+    terminal = path.with_suffix(".decision.json")
+    legacy = operation / ("referee-" + binding.round_id + ".json")
+    # The enclosing private workflow lock covers every dispute and the following
+    # convergence decision. A legacy round reservation cannot be attributed safely.
+    if legacy.exists() or legacy.is_symlink() or path.is_symlink() or terminal.is_symlink():
+        return _hold("earlier intent needs reconciliation")
+    mode = plan.action
+    recovered = path.exists()
+    route = host.route(evidence, mode)
+    qualified = _eligible(evidence, state, mode, route)
+    if not qualified and mode != "convergence":
+        return _hold("no permitted qualified route")
+    reservation = dict(
+        **asdict(intent), mode=mode, round=binding.round_id, assessments=evidence.assessments,
+        waits=sorted(w.receipt for w in evidence.waits), reports=sorted(w.report for w in evidence.waits),
+        slices=sorted(m.identity for m in evidence.slices),
+        route=route.name if qualified else None, capability=route.capability_digest if qualified else None,
+        model=route.model if qualified else None,
+        scoped_consent=all(m.allow_same_model for m in evidence.slices),
+    )
+    if not recovered:
+        if terminal.exists():
+            return _hold("orphaned disposition")
+        _record(path, reservation)
+    elif read_json(path) != reservation:
+        return _hold("prior case needs independent reconciliation")
+
+    def revalidate():
+        if (project() != packet or read_json(path) != reservation or host.route(evidence, mode) != route
+                or _eligible(evidence, state, mode, route) != qualified):
+            raise ValueError("round changed")
+
+    revalidate()
+    if not qualified:
+        if recovered and not terminal.exists():
+            return _hold("unresolved prior intent, readback only")
+        # No submitted call. An uncertain submission must never enter this branch.
+        result = policy.fallback_convergence(
+            state, proof_ready=host.proof_ready(state),
+            stop_needs_independent_recheck=not state.approvals_verified,
+        )
+        receipt, disposition = None, "not-submitted"
+    else:
+        if recovered:
+            # Read original external evidence again. Journal bytes alone are insufficient.
+            observed = host.recover(intent, route)
+        else:
+            completed = host.dispatch(intent, packet, route)
+            revalidate()
+            observed = host.settle(intent, completed, route)
+        if not isinstance(observed, Observation):
+            return _hold("missing settlement, readback only")
+        receipt = observed.receipt_digest
+        require_sha256(receipt)
+        settled = observed.settlement
+        if (settled.disposition not in ("accepted", "rejected")
+                or settled.intent != intent or settled.authorization_verified is not True
+                or settled.settlement_verified is not True):
+            return _hold("unverified settlement")
+        disposition = settled.disposition
+        result = policy.replay_outcome(
+            state, intent, intent, packet, settled, already_applied=False, proof_ready=observed.proof_ready,
+        )
+    revalidate()
+    final = dict(case=key, receipt=receipt, disposition=disposition, **_decision(result))
+    if recovered and host.unapplied(intent) is not True:
+        return _hold("prior decision unavailable or already applied")
+    if recovered and terminal.exists():
+        if read_json(terminal) != json.loads(json.dumps(final)):
+            return _hold("prior disposition changed")
+    elif recovered and (disposition != "accepted" or result.plan.action == "hold"):
+        # A rejected result can restore a recorded fallback, never invent one.
+        return _hold("original disposition unavailable, readback only")
+    else:
+        _record(terminal, final)
+    return result
+
+
+def run_polish_round(store, *, owner, host, scope, manifest, digest, coordinator):
+    """Run on trusted host observations only, never a caller-supplied verdict.
+
+    The same verified reader must re-observe assignments, permissions, tested
+    heads, prior obligations, proof and job authority after waits and on resume.
+    No result here grants approval. A recheck is a separate one-shot assignment.
+    """
+    def read():
+        current = policy.read_private_review_round(
+            store, owner=owner, host=host, scope=scope, manifest=manifest, digest=digest,
+        )
+        originals = tuple(read_verified(root, locator, pin) for locator, pin in current.report_pins)
+        return current, originals, coordinator.observe(current, originals)
+
+    def project():
+        if read() != (binding, originals, evidence):
+            raise ValueError("private round changed")
+        return coordinator.project(state, plan, originals)
+
+    try:
+        root = store.root.resolve(strict=True)
+        binding, originals, evidence = read()
+        state = joint_state(evidence, binding)
+        if evidence.rechecked and not state.approvals_verified:
+            return _hold("repeat rejection on unchanged evidence")
+        operation = operation_path(root, binding.operation_id)
+        if operation.resolve(strict=True) != operation or not operation.is_dir():
+            return _hold("missing original operation")
+        lock = operation / "polish-referee.lock"
+        if lock.is_symlink():
+            return _hold("unsafe operation")
+        with exclusive_lock(lock, blocking=False) as acquired:
+            if not acquired or read() != (binding, originals, evidence):
+                return _hold("busy or stale operation")
+            # At most one adjudication per distinct open finding and one final
+            # convergence question. No retry even after a coordinator handoff.
+            for _ in range(len(state.findings) + 1):
+                plan = policy.classify_slate(state)
+                if plan.action == "mandatory":
+                    plan = policy.screen_mixed(
+                        plan, proof_ready=coordinator.proof_ready(state),
+                        inseparable=coordinator.inseparable(state),
+                    )
+                    result = policy.OutcomeReplay(plan, deferred=plan.deferred)
+                elif plan.action in ("adjudicate", "convergence"):
+                    result = _attempt(operation, evidence, binding, state, plan, coordinator, project)
+                    if result.next_state is not None:
+                        state = result.next_state
+                        continue
+                else:
+                    result = policy.OutcomeReplay(plan, deferred=plan.deferred)
+                if read() != (binding, originals, evidence):
+                    return _hold("changed round after proof")
+                if result.plan.action in ("check_approval", "independent-recheck") and not state.approvals_verified:
+                    if not state.review_slot or evidence.rechecked:
+                        return _hold("original rejection needs owner resolution")
+                    result = replace(result, plan=replace(result.plan, action="independent-recheck"))
+                return result
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+        return _hold("missing or uncertain referee evidence, readback only")
+    return _hold("unresolved disputes")
+
+
+def verified_closures(assignments, observations, tested_pins):
+    """Credit an advisory only when every assigned consumer has verified closure.
+
+    Keys are (finding, consumer). The host supplies independently observed check
+    digests and closure verdicts. An extra result cannot cover a missing consumer.
+    """
+    covered = {}
+    for (finding, consumer), check in assignments.items():
+        require_sha256(check)
+        snapshot = tested_pins.get(consumer)
+        outcome = observations.get((finding, consumer))
+        passed = (snapshot is not None and outcome is not None
+                  and outcome[:2] == (snapshot, check) and len(outcome) == 3 and outcome[2] is True)
+        if passed:
+            require_sha256(snapshot)
+        covered[finding] = covered.get(finding, True) and passed
+    return tuple(sorted(finding for finding, passed in covered.items() if passed))

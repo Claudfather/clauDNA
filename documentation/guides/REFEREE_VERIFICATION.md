@@ -12,19 +12,37 @@ Referee is intended to default on for qualified routes on new runs. Explicit opt
 
 ## 1. Offline evidence
 
-Targeted development and Python 3.9 tests exercise the default and opt-out choices, route screening, same-case deferral, the neutral adjudication packet, strict reply validation, and the per-route score gate. The test-only coordinator uses a fake runner: one attempt for an eligible default-on case; none for opt-out, legacy, an unqualified route, or a previously attempted case. These checks are not proof that Polish is wired to the policy, that native dispatch works, or that any application or provider does not retain data. The verifier cannot authenticate its own evidence.
+Use `make check-referee` to reconstruct the 24 synthetic packets, validate the
+candidate key and prove the release inventory is inert. The cases and grading
+key are **proposed** until an independent maintainer freezes them. No live
+score, provider receipt or approval ships with an inert inventory.
+`make referee-eval` is the strict offline verification of previously collected
+live evidence. It must fail while the required qualification is absent. Neither
+command contacts a model.
 
-The offline policy can classify a verified slate with at most one rating dispute or a single validity dispute with one proposed severity, project an exact packet, and replay a supported settled outcome against current pins. It requires independent caller evidence for authorization, settlement, source coverage, and semantic support. It holds on rejected or uncertain replies rather than selecting a fallback itself. Refutation requires independently verified positive contradiction of every supported trigger, and cannot erase earlier closure obligations. Interacting disputes, native receipt collection, workflow wiring, and release activation are outside this verifier.
+The session-store `referee-readiness` command reports the owner preference
+and currently returns `runner-unavailable` or `disabled`. The read-only
+`referee-round-read` command verifies private custody only. See the
+[handoff](../../skills/_shared/contracts/referee-handoff.md) for the host's
+separate independent completion, route and proof responsibilities.
 
-The private internal round adapter also has a synthetic subprocess test using
-session-store verified reads of actual report files, an exclusive lock and a
-durable reservation readback. It consumes independently supplied preflight,
-route and settlement adapters, none of which can be set by CLI flags or
-received from worker text. The packaged readiness command still reports
-runner unavailable: the skills do not register a native adapter. The private round custody reader
-is used both by the packaged read-only command and by the synthetic round
-adapter. It checks exact original bytes and current-owner scope, but does not
-authenticate workflow completion or native route claims.
+The internal Polish adapter exercises these decisions with synthetic
+independent waits, including a rating dispute followed by a discretionary
+question in the same round. Test original evidence, reversed joint settings,
+an interrupted attempt, repeated rejection, a changed assessment, a missing
+verification path, and a decision that loses one selected check. Refuting a
+violation requires contrary evidence for every supported trigger. It never
+erases an earlier closure obligation.
+
+The private dispatch adapter is scoped to synthetic evaluation. It verifies
+the selected role, exact message, installed binary and observed controls,
+reserves one attempt and binds completion to a separate receiver observation.
+A verified wait alone cannot prove the loaded request or authorize settlement.
+The tests supply a controlled inspector and subprocess. An installed host must
+supply real independent observations before an evaluation can run. In particular,
+Claude CLI user-message replay acknowledges stdin. It cannot by itself establish
+the complete loaded context, inherited hooks, tool inventory or side effects.
+Never use a generic delegation call or change host protections to fill a gap.
 
 ## 2. Synthetic native test
 
