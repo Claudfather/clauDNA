@@ -574,18 +574,36 @@ def _project_excerpts(
         return None
 
 
+def _redactor():
+    if __package__:
+        from . import redact
+        return redact
+    # The isolated file entry point (-I -S) has no package search path.
+    # Load the adjacent stdlib-only module without consulting the project.
+    from importlib.util import module_from_spec, spec_from_file_location
+    from pathlib import Path
+
+    path = Path(__file__).resolve().with_name("redact.py")
+    spec = spec_from_file_location("claudna.redact", path)
+    if path.is_symlink() or spec is None or spec.loader is None:
+        raise ImportError("redactor unavailable")
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _safe_payload(packet: dict, max_bytes: int) -> bytes | None:
     """Never rewrite a required fact. Check decoded strings and the wire bytes."""
     try:
-        from .redact import redact_strings, redact_text
+        redactor = _redactor()
 
         raw = json.dumps(packet, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
         payload = raw.encode("utf-8")
-        if len(payload) > max_bytes or redact_text(raw) != raw:
+        if len(payload) > max_bytes or redactor.redact_text(raw) != raw:
             return None
         # Convert tuples to their wire representation before walking the strings.
         decoded = decode_reply(raw)
-        return payload if redact_strings(decoded) == decoded else None
+        return payload if redactor.redact_strings(decoded) == decoded else None
     except (ImportError, ValueError, TypeError, RecursionError):
         return None
 
@@ -1168,10 +1186,10 @@ def _apply_reply(state, plan, packet_obj, raw_reply, proof_ready, full_refutatio
         return OutcomeReplay(SlatePlan("hold", reason=reason, independent_required=plan.independent_required))
 
     try:
-        from .redact import MASK, redact_strings, redact_text
+        redactor = _redactor()
 
         if (not isinstance(raw_reply, str) or len(raw_reply.encode("utf-8")) > 65536
-                or redact_text(raw_reply) != raw_reply):
+                or redactor.redact_text(raw_reply) != raw_reply):
             return hold("unsafe or oversized reply")
         # Walk decoded strings only after the shallow reply shape is validated.
         allowed = ([anchor["id"] for anchor in packet_obj["evidence"]]
@@ -1179,7 +1197,7 @@ def _apply_reply(state, plan, packet_obj, raw_reply, proof_ready, full_refutatio
         reply = validate_reply(plan.action, raw_reply, allowed)
         # Reject escaped masking markers as well as invalid UTF-8 evidence.
         decoded = json.dumps(reply, ensure_ascii=False).encode("utf-8")
-        if MASK.encode() in decoded or redact_strings(reply) != reply:
+        if redactor.MASK.encode() in decoded or redactor.redact_strings(reply) != reply:
             return hold("unsafe or oversized reply")
     except (ImportError, ReplyError, UnicodeError, KeyError, TypeError, RecursionError):
         return hold("malformed packet or reply")
@@ -1621,10 +1639,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    import sys
-    from pathlib import Path
-
-    # -I -S omits the checkout. Resolve only this installed package's redactor.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    __package__ = "claudna"
     raise SystemExit(main())

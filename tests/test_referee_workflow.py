@@ -289,6 +289,7 @@ def test_private_policy_helper_rebuilds_anchored_input_without_dispatch_or_autho
             assert result == {"error": "invalid policy input"}
         return result
 
+    (tmp_path / "redact.py").write_text("raise RuntimeError('project redactor executed')\n")
     initial = invoke(request)
     assert initial["policy"]["action"] == mode
     assert initial["packet"]["evidence"] == [{"id": "E1", "excerpt": case.body.decode()}]
