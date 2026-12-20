@@ -69,7 +69,7 @@ If it exceeds Delegate's 64 KiB task limit, use verified read-only access to the
 full pinned material for the ordinary reviewer where supported or hold. Never
 truncate or grant file access to the [referee](referee.md).
 
-## Finalize a private round for Polish
+### Finalize a private round for Polish
 
 Polish calls this handoff once after it receives the verified independent
 individual and required joint results for an unchanged private round, and only
