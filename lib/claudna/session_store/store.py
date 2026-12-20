@@ -568,7 +568,8 @@ class SessionHandle:
             events = log.events
             if not captured_lifecycle(log):
                 raise StoreError("delegation requires intact captured parent history")
-            provider = session_facts(events).agent_cli
+            facts = session_facts(events)
+            provider = facts.agent_cli
             if parent_agent_cli is not None and provider != parent_agent_cli:
                 raise StoreError("delegation parent provider changed")
             if kind == "delegation.updated" and provider == data["provider"]:
@@ -597,6 +598,11 @@ class SessionHandle:
                     if event["data"] != data:
                         raise StoreError("conflicting delegation replay")
                     return event
+            # Serialize a new Codex admission with SessionEnd. A previously
+            # admitted job may still replay, finish and settle after closure.
+            if (kind == "delegation.updated" and data["phase"] == "started"
+                    and provider == "codex" and facts.status == "closed"):
+                raise NotAppendable("Codex parent session is closed")
             return self._append_locked(kind, data, seg=None)
 
     def link_child(self, child_sid: str, *, relation: str = "continuation", child_agent_cli: str | None = None,

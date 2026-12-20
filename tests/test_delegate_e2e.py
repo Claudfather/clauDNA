@@ -113,6 +113,53 @@ def capture_parent(harness, provider="codex", *, sid=SID):
     assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
 
 
+def claude_shell(harness, sid):
+    env = dict(harness, CLAUDE_SESSION_ID=sid)
+    env.pop("CODEX_THREAD_ID")
+    env.pop("CODEX_SESSION_ID")
+    return env
+
+
+def test_scoped_handoff_round_trip_across_captured_hosts(harness):
+    """Use real packaged SessionStart commands and a fresh store CLI process at each step."""
+    harness["CLAUDNA_HANDOFF_LEGACY_COPY"] = "0"
+    home = Path(harness["HOME"])
+    scope = f"workspace:{home.resolve()}"
+    store = [sys.executable, "-B", "-S", str(ROOT / "lib/claudna/session_store")]
+
+    def write(env, host, sid, note):
+        text = (f"---\ncwd: {home.resolve()}\nlast_updated: 2026-11-16T12:00:00Z\nschema_version: 2\n---\n"
+                f"## Next Steps\n- 2026-11-16T12:00:00Z — {note}\n")
+        result = subprocess.run([*store, "handoff-write", "--session", sid, "--host", host, "--json"],
+                                cwd=home, env=env, input=text, text=True, capture_output=True, timeout=10, check=True)
+        record = json.loads(result.stdout)
+        assert record["publish"]["status"] == "published" and record["legacy_copy"]["status"] == "off"
+        path = home / ".claudna/sessions" / sid / "handoff.md"
+        assert Path(record["handoff_path"]) == path and path.read_text() == text
+        return path
+
+    def resolve(env, host, sid):
+        result = process(env, [*store, "continuity", "resolve", "--host", host, "--session", sid,
+                               "--scope", scope, "--kind", "handoff", "--workflow", "session", "--json"])
+        return json.loads(result.stdout)
+
+    capture_parent(harness)
+    first = write(harness, "codex", SID, "Original")
+    saved = first.read_bytes()
+    claude = claude_shell(harness, "claude-middle")
+    capture_parent(claude, "claude", sid="claude-middle")
+    wrong = resolve(dict(claude, CLAUDE_SESSION_ID="other"), "claude", "claude-middle")
+    assert wrong["status"] == "unavailable" and not wrong["handoff_path"]
+    found = resolve(claude, "claude", "claude-middle")
+    assert found["source_sid"] == SID and found["handoff_path"] == str(first)
+    second = write(claude, "claude", "claude-middle", "Continuation")
+    fresh = dict(harness, CODEX_THREAD_ID="codex-next", CODEX_SESSION_ID="codex-next")
+    capture_parent(fresh, sid="codex-next")
+    found = resolve(fresh, "codex", "codex-next")
+    assert found["source_sid"] == "claude-middle" and found["handoff_path"] == str(second)
+    assert first.read_bytes() == saved and not (home / ".claude/session.md").exists()
+
+
 @pytest.mark.parametrize(("mode", "outcome", "decision"), [
     ("", "completed", "accepted"),
     ("wrong-answer", "completed", "rejected"),
@@ -436,6 +483,14 @@ def test_grok_artifact_owner_survives_first_dispatch(grok, tmp_path):
     assert allocate().returncode != 0
 
 
+def test_codex_preflight_rejects_inherited_identity_in_grok(grok):
+    capture_parent(grok)
+    grok["CODEX_THREAD_ID"] = SID
+    rc, info = cli(grok, "delegate.py", "preflight")
+    assert rc == 1 and info["reason"] == "conflicting_native_identity"
+    assert not Path(grok["STATUS_CALLS"]).exists()
+
+
 def fixture_job(harness, tmp_path, parent, provider):
     workspace = tmp_path / "work"
     workspace.mkdir()
@@ -450,6 +505,36 @@ def fixture_job(harness, tmp_path, parent, provider):
         "owned_paths": ["probe.txt"], "task": "Fixture consultation", "deadline_seconds": 5,
         "workspace_owned": True, "read_only": True,
     }
+
+
+@pytest.mark.parametrize("case", ["stale", "conflicting", "missing", "wrong-host",
+                                  "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "GROK_SESSION_ID"])
+def test_launch_rechecks_current_codex_identity(harness, tmp_path, case):
+    other = "00000000-0000-4000-8000-000000000002"
+    capture_parent(harness)
+    payload = fixture_job(harness, tmp_path, "codex", "claude")
+    assert cli(harness, "delegate.py", "preflight")[1]["outcome"] == "ready"
+    if case == "stale":
+        capture_parent(harness, sid=other)
+        harness.update(CODEX_THREAD_ID=other, CODEX_SESSION_ID=other)
+    elif case == "conflicting":
+        harness.update(CODEX_SESSION_ID=other)
+    elif case == "missing":
+        harness.pop("CODEX_THREAD_ID")
+        harness.pop("CODEX_SESSION_ID")
+    elif case == "wrong-host":
+        capture_parent(claude_shell(harness, other), "claude", sid=other)
+        payload.update(parent_provider="claude", parent_sid=other, provider="codex")
+    else:
+        harness[case] = other
+        assert cli(harness, "delegate.py", "preflight") == (
+            1, {"outcome": "blocked", "reason": "conflicting_native_identity"})
+    rc, result = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
+    assert rc == 1 and result["outcome"] == "blocked" and "identity" in result["error"], result
+    assert not Path(harness["WORKER_STARTED"]).exists()
+    sessions = Path(harness["HOME"]) / ".claudna/sessions"
+    assert not list(sessions.glob("*/delegation/*.json"))
+    assert not (sessions.parent / "delegation").exists()
 
 
 @contextmanager
@@ -480,7 +565,8 @@ def running_worker(harness, payload, marker):
 def test_concurrent_cross_host_consults_and_independent_worktree_edits(harness, tmp_path):
     other = "00000000-0000-4000-8000-000000000002"
     capture_parent(harness)
-    capture_parent(harness, "claude", sid=other)
+    claude = claude_shell(harness, other)
+    capture_parent(claude, "claude", sid=other)
     first = fixture_job(harness, tmp_path, "codex", "claude")
     work = Path(first["cwd"])
     assert process(harness, ["git", "-C", str(work), "add", "probe.txt"]).returncode == 0
@@ -495,7 +581,8 @@ def test_concurrent_cross_host_consults_and_independent_worktree_edits(harness, 
     edit = dict(second, read_only=False, cwd=str(linked))
 
     def conflict(payload):
-        rc, result = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
+        env = claude if payload["parent_provider"] == "claude" else harness
+        rc, result = cli(env, "delegate.py", "run", "--request", "-", payload=payload)
         assert rc == 1 and result["outcome"] == "busy" and not result["job_id"], result
         assert result["coordination"]["category"] == "workspace_conflict"
         assert result["coordination"]["job_id"] and result["coordination"]["parent_sid"]
@@ -504,8 +591,8 @@ def test_concurrent_cross_host_consults_and_independent_worktree_edits(harness, 
     with ExitStack() as stack:
         stack.enter_context(running_worker(harness, first, tmp_path / "reader1"))
         assert cli(harness, "delegate.py", "preflight")[1]["outcome"] == "ready"
-        stack.enter_context(running_worker(harness, edit, tmp_path / "editor"))
-        with running_worker(harness, second, tmp_path / "reader2"):
+        stack.enter_context(running_worker(claude, edit, tmp_path / "editor"))
+        with running_worker(claude, second, tmp_path / "reader2"):
             status = cli(harness, "delegate.py", "status", "--parent", SID)[1]
             assert len({job["job_id"] for job in status["active"]["jobs"]}) == 3
             conflict(dict(edit, cwd=str(alias / "nested")))
@@ -528,6 +615,7 @@ def test_concurrent_cross_host_consults_and_independent_worktree_edits(harness, 
 @pytest.mark.parametrize(("parent", "provider"), [("claude", "codex"), ("grok-build", "codex"), ("grok-build", "claude")])
 def test_launcher_and_settlement(harness, tmp_path, parent, provider, request):
     if parent == "claude":
+        harness = claude_shell(harness, SID)
         capture_parent(harness, parent)
     else:
         request.getfixturevalue("grok")

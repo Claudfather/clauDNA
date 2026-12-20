@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Delegate rechecks the current Codex thread before launching a worker. Missing, conflicting or stale host identities and closed Codex sessions block new launches. Existing jobs can still finish after the parent closes.
+
+### Added
+- Portable package inspection can check the declared skills, references and discovery files in an existing project against a verified export without modifying the project.
+- Portable Audit can check documentation against the inspected source and compare one operation across named interfaces. Both checks use the existing shared skill and report in chat.
+- Portable Audit can scan technical debt or check a single safeguard. Portable Investigate App can trace an incident using redacted evidence supplied in chat. These workflows stop before live operations, changes or remediation plans.
+- Portable Product Vision and Product Enhance now guide feature exploration, issue triage and gap discovery through user selection in chat. Design documents and reviewed handoffs remain in the full workflows.
+
 ## [0.39.1] - 2026-12-20
 ### Fixed
 - Claude Code can request one-command permission to record a verified Delegate decision when its sandbox blocks the session store. It checks for an existing decision before trying to write.
