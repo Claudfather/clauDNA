@@ -196,9 +196,6 @@ class SessionHandle:
         spec = ev.REGISTRY.get(kind)
         if spec is None:
             raise ev.EventError(f"unknown event kind: {kind}")
-        if (kind == "delegation.updated" and isinstance(data, dict)
-                and str(data.get("job_id", "")).startswith("referee-")):
-            raise StoreError("referee jobs require the delegation writer")
         self._refuse_first_write(kind, data, seg=seg)
         with self._locked():
             current = None
@@ -527,8 +524,7 @@ class SessionHandle:
                 return None
             return self._seal_open_locked(lifecycle)
 
-    def _append_once(self, kind: str, data: dict, key: tuple[str, ...], *, parent_agent_cli: str | None = None,
-                     referee_guard=None) -> dict:
+    def _append_once(self, kind: str, data: dict, key: tuple[str, ...], *, parent_agent_cli: str | None = None) -> dict:
         """Replay a delegation transition under the same lock as its durable append."""
         data = ev.cap_text(kind, data)
         ev.check_data(kind, data)
@@ -539,8 +535,7 @@ class SessionHandle:
             events = log.events
             if not captured_lifecycle(log):
                 raise StoreError("delegation requires intact captured parent history")
-            facts = session_facts(events)
-            provider = facts.agent_cli
+            provider = session_facts(events).agent_cli
             if parent_agent_cli is not None and provider != parent_agent_cli:
                 raise StoreError("delegation parent provider changed")
             if kind == "delegation.updated" and provider == data["provider"]:
@@ -556,16 +551,6 @@ class SessionHandle:
                 if finishes != [expected]:
                     raise StoreError("delegation requires one matching observed finish")
             if decision:
-                if data["job_id"].startswith("referee-"):
-                    # A restored or deleted sidecar must never turn this into an
-                    # ordinary CLI settlement. Re-open the original binding and
-                    # coordinating authority while this writer holds the lock.
-                    native = os.environ.get("CODEX_THREAD_ID") or os.environ.get("CODEX_SESSION_ID")
-                    if (referee_guard is None or provider != "codex" or native != self.sid
-                            or os.environ.get("CODEX_SESSION_ID", native) != native
-                            or facts.status != "open" or not facts.private):
-                        raise StoreError("referee settlement requires the current original parent")
-                    referee_guard()
                 for event in job_events:
                     prior = event["data"]
                     if prior["phase"] in ("accepted", "rejected"):

@@ -66,8 +66,8 @@ For a whole plan, use `/deliver` even if the spec is one file. Add `--merge` for
 
 Use `--no-referee` on either command to keep the ordinary review table. New runs
 prefer a referee, but **live decisions are unavailable until qualification**.
-A qualified referee can settle a disputed finding or decide whether a specific
-set of optional fixes justifies another full review. It cannot approve changes.
+Polish can ask one fresh worker to settle a disputed finding or decide which
+optional fixes justify another review. The worker cannot approve changes.
 See [costs and limits](CONFIGURATION.md#referee) and the
 [release gate](documentation/guides/REFEREE_VERIFICATION.md).
 

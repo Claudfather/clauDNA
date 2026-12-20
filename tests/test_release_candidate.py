@@ -71,6 +71,10 @@ def fixture_targets(root):
         shutil.copy2(ROOT / "scripts" / name, root / "scripts" / name)
     shutil.copytree(ROOT / "lib" / "claudna", root / "lib" / "claudna")
     shutil.copytree(ROOT / "tests/fixtures/referee", root / "tests/fixtures/referee")
+    roles = root / "skills/review-work"
+    roles.mkdir(parents=True)
+    for name in ("referee.md", "severity-categories.md"):
+        shutil.copy2(ROOT / "skills/review-work" / name, roles / name)
     production = (ROOT / "Makefile").read_text()
     recipes = production[production.index(".PHONY: check-referee"):production.index("\ndeps:")]
     (root / "Makefile").write_text(

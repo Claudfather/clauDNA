@@ -495,8 +495,8 @@ before resuming affected work. Preserve all required findings, verdicts, used
 rounds and remaining allowance. Apply legacy rules only to unstarted work.
 
 Review a revert of activation as a unit. Restore the empty disabled inventory,
-remove active evidence claims, close the runner and restore the offline
-self-test. Retain prior private evidence. Verify that ordinary requests cannot
-launch or settle referee work, then repeat the full source and package checks
+remove active evidence claims and restore the offline self-test. Retain prior
+private evidence. Verify that Polish cannot start a new referee assignment,
+then repeat the full source and package checks
 on the exact revert. An opt-out or missing receipt cannot qualify an enabled
 revision for release.

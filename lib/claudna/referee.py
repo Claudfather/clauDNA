@@ -1,4 +1,4 @@
-"""Referee policy and internal offline-testable adapter; no registered live runner."""
+"""Referee decisions and blind assignment preparation. Only the native host can dispatch."""
 
 from __future__ import annotations
 
@@ -1233,79 +1233,6 @@ def _apply_reply(state, plan, packet_obj, raw_reply, proof_ready, full_refutatio
     return _advisory_outcome(plan, screened.optional, packet_obj["stop_needs_independent_recheck"])
 
 
-def run_pinned_round(
-    *, root, operation_id, round_id, report_pins, preflight, select_route,
-    transport, verify_settlement,
-) -> OutcomeReplay:
-    """Internal adapter; no registered transport or public attestation inputs.
-
-    The host must supply a private existing operation, the persisted canonical
-    round id, and accepted-reader report pins from the verified workflow.
-    Its preflight must project the packet from those exact original bytes and
-    validate all other round pins. Its route and settlement adapters must
-    provide independent observations, never assertions parsed from worker data.
-    Only the reservation is durable here. An interrupted or repeated attempt
-    holds, including if a completion was observed but not applied by Polish.
-    """
-    from dataclasses import asdict
-    from hashlib import sha256
-
-    from .session_store.fsio import atomic_write_json, exclusive_lock, read_json
-    from .session_store.paths import operation_path
-    from .session_store.review_snapshot import read_verified, require_sha256
-
-    def hold(reason):
-        return OutcomeReplay(SlatePlan("hold", reason=reason))
-
-    try:
-        require_sha256(round_id)
-        if not report_pins or transport is None:
-            return hold("originals or registered runner unavailable")
-        operation = operation_path(root, operation_id)
-        if operation.resolve(strict=True) != operation or not operation.is_dir():
-            return hold("private operation unavailable")
-        lock = operation / ("referee-" + round_id + ".lock")
-        journal = operation / ("referee-" + round_id + ".json")
-        if lock.is_symlink():
-            return hold("invalid attempt lock")
-
-        def evaluate():
-            originals = tuple(read_verified(root, locator, pin) for locator, pin in report_pins)
-            return preflight(originals)
-
-        with exclusive_lock(lock, blocking=False) as acquired:
-            if not acquired or journal.exists() or journal.is_symlink():
-                return hold("previous or concurrent referee attempt")
-            state, packet, snapshot_digest = evaluate()
-            plan = classify_slate(state)
-            if plan.action not in ("adjudicate", "convergence"):
-                return OutcomeReplay(plan)
-            packet_type = AdjudicationPacket if plan.action == "adjudicate" else ConvergencePacket
-            if not isinstance(packet, packet_type) or sha256(packet.payload).hexdigest() != packet.digest:
-                return hold("invalid packet")
-            require_sha256(snapshot_digest)
-            if select_route(state.preference, plan.action) != "candidate":
-                return hold("referee route not qualified")
-            intent = ReplayIntent(round_id, snapshot_digest, packet.digest)
-            record = asdict(intent)
-            atomic_write_json(journal, record, durable=True)
-            if read_json(journal) != record or evaluate() != (state, packet, snapshot_digest):
-                return hold("reservation or inputs changed")
-            if select_route(state.preference, plan.action) != "candidate":
-                return hold("referee route changed")
-            observed = transport(intent, packet.payload)
-            if read_json(journal) != record or evaluate() != (state, packet, snapshot_digest):
-                return hold("reservation or inputs changed after dispatch")
-            settlement, proof_ready = verify_settlement(intent, observed)
-            if read_json(journal) != record or evaluate() != (state, packet, snapshot_digest):
-                return hold("reservation or inputs changed during settlement verification")
-            return replay_outcome(
-                state, intent, intent, packet, settlement, already_applied=False, proof_ready=proof_ready,
-            )
-    except (OSError, ValueError, TypeError, RuntimeError):
-        return hold("referee attempt unavailable or uncertain")
-
-
 @dataclass(frozen=True)
 class PrivateReviewRound:
     """Owner-scoped custody data, not reviewer completion or route authority."""
@@ -1380,42 +1307,25 @@ def read_private_review_round(store, *, owner, host, scope, manifest, digest):
     )
 
 
-def run_private_review_round(store, *, owner, host, scope, manifest, digest,
-                             preflight, select_route, transport, verify_settlement):
-    """Compose trusted host checks with the same read-only manifest reader as the CLI."""
-    def reopen():
-        return read_private_review_round(
-            store, owner=owner, host=host, scope=scope, manifest=manifest, digest=digest,
-        )
-
-    try:
-        binding = reopen()
-    except (OSError, ValueError, TypeError, RuntimeError):
-        return OutcomeReplay(SlatePlan("hold", reason="private round custody unavailable"))
-
-    def validate(originals):
-        if reopen() != binding:
-            raise ValueError("round custody changed")
-        state, packet, snapshot_digest = preflight(binding, originals)
-        if snapshot_digest != binding.snapshot_digest:
-            raise ValueError("review snapshot mismatch")
-        return state, packet, snapshot_digest
-
-    return run_pinned_round(
-        root=store.root.resolve(strict=True), operation_id=binding.operation_id,
-        round_id=binding.round_id, report_pins=binding.report_pins, preflight=validate,
-        select_route=select_route, transport=transport, verify_settlement=verify_settlement,
-    )
+# The host selects one previously qualified native worker. No subprocess,
+# provider switching or separate handling for a synthetic transport.
+_MODEL_ROUTES = {
+    "adjudicate": ("fable", "gpt-6.3-astra", "high"),
+    "convergence": ("sonnet", "gpt-6.2-sol", "medium"),
+}
 
 
-_MODEL_ROUTES = {"adjudicate": ("fable", "high"), "convergence": ("sonnet", "medium")}
-
-
-def route_model_matches(mode, model, effort):
-    family, expected = _MODEL_ROUTES.get(mode, (None, None))
-    return bool(family and effort == expected and isinstance(model, str)
-                and re.fullmatch(rf"claude-{family}-[0-9][a-z0-9.-]*", model)
-                and not model.endswith("-latest"))
+def _native_model(pair):
+    if pair["mode"] not in _MODEL_ROUTES or pair["method"] != "native":
+        return False
+    family, codex_model, effort = _MODEL_ROUTES[pair["mode"]]
+    if pair["effort"] != effort:
+        return False
+    if pair["host"] == "codex":
+        return pair["model"] == codex_model
+    model = pair["model"]
+    return (pair["host"] == "claude" and not model.endswith("-latest")
+            and re.fullmatch(rf"claude-{family}-[0-9][a-z0-9.-]*", model))
 
 
 def read_referee_input(root, relative):
@@ -1423,6 +1333,28 @@ def read_referee_input(root, relative):
     if not path.is_file() or path.resolve() != root.resolve() / relative:
         raise ValueError("missing or indirect referee input")
     return path.read_bytes()
+
+
+def render_request(state, packet, *, root=None) -> bytes:
+    """Build the single blind assignment used by both Polish and the live benchmark."""
+    from pathlib import Path
+
+    if not packet_matches(state, packet):
+        raise ValueError("packet does not match the permitted question")
+    root = Path(__file__).resolve().parents[2] if root is None else root
+    role = read_referee_input(root, "skills/review-work/referee.md")
+    if not role.strip():
+        raise ValueError("missing referee instructions")
+    request = b"## Referee\n" + role
+    if isinstance(packet, AdjudicationPacket):
+        rubric = read_referee_input(root, "skills/review-work/severity-categories.md")
+        if not rubric.strip():
+            raise ValueError("missing severity rubric")
+        request += b"\n## Severity rubric\n" + rubric
+    request += b"\n## Evidence packet\n" + packet.payload
+    if len(request) > 65536 or _redactor().redact_text(request.decode()) != request.decode():
+        raise ValueError("unsafe or oversized referee assignment")
+    return request
 
 
 def load_referee_routes(root):
@@ -1436,15 +1368,14 @@ def load_referee_routes(root):
             raise ValueError("disabled inventory must be empty")
         return {}
     matrix = {}
-    fields = set("mode route host runtime method model effort parent_version native_sha256 capabilities_sha256".split())
+    fields = set("mode route host runtime method model effort capabilities_sha256".split())
     for pair in manifest["pairs"]:
         if (not isinstance(pair, dict) or pair.keys() != fields
                 or not all(isinstance(v, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{0,127}", v)
                            for v in pair.values())
-                or pair["host"] != "codex" or pair["method"] != "claude-cli"
-                or not route_model_matches(pair["mode"], pair["model"], pair["effort"])
-                or not all(re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", pair[k]) for k in ("runtime", "parent_version"))
-                or not all(re.fullmatch("[0-9a-f]{64}", pair[k]) for k in ("native_sha256", "capabilities_sha256"))):
+                or not _native_model(pair)
+                or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", pair["runtime"])
+                or not re.fullmatch("[0-9a-f]{64}", pair["capabilities_sha256"])):
             raise ValueError("invalid referee route")
         key = pair["mode"], pair["route"]
         if key in matrix:
@@ -1508,8 +1439,7 @@ def referee_inputs(root, mode: str) -> dict[str, str]:
     runtime = root / "lib/claudna"
     paths = {
         "lib/claudna/" + name for name in (
-            "referee.py", "referee_workflow.py", "referee_dispatch.py", "redact.py",
-            "delegation.py", "session_store/cli.py", "session_store/store.py",
+            "referee.py", "referee_workflow.py", "redact.py", "session_store/cli.py", "session_store/store.py",
             "session_store/continuity.py", "session_store/review_snapshot.py",
         )
     }
@@ -1518,9 +1448,8 @@ def referee_inputs(root, mode: str) -> dict[str, str]:
         "skills/review-work/SKILL.md", "skills/review-work/multi-pr.md",
         "skills/polish/SKILL.md", "skills/deliver/SKILL.md",
         "skills/_shared/contracts/referee-handoff.md", "skills/_shared/contracts/polish-result.md",
-        "skills/_shared/workflow-continuity.md", "skills/delegate/native-clis.md",
-        "skills/_shared/codex-tools.md", "skills/delegate/SKILL.md",
-        "scripts/referee_eval.py", "scripts/redact.py", "scripts/delegate.py",
+        "skills/_shared/workflow-continuity.md", "skills/_shared/codex-tools.md",
+        "scripts/referee_eval.py", "scripts/redact.py",
         f"tests/fixtures/referee/{mode}/cases.json", f"tests/fixtures/referee/{mode}/expected.json",
     ))
     # Conservative closure over loaded runtime helpers, including package entrypoints.
@@ -1581,7 +1510,7 @@ def _policy_request(request):
     from dataclasses import asdict
 
     apply = request.get("op") == "apply"
-    expected = {"op", "state", "packet_sha256", "reply"} if apply else {"op", "state"}
+    expected = {"op", "state", "assignment_sha256", "reply"} if apply else {"op", "state"}
     if request.keys() != expected or request["op"] not in ("classify", "apply"):
         raise ValueError("invalid operation")
     data = request["state"].copy()
@@ -1605,10 +1534,12 @@ def _policy_request(request):
     if body is None or (plan.action == "convergence"
                         and body["stop_needs_independent_recheck"] == state.approvals_verified):
         raise ValueError("inconsistent packet")
+    assignment = render_request(state, packet)
+    pin = sha256(assignment).hexdigest()
     if not apply:
-        return {"policy": asdict(plan), "packet": body, "packet_sha256": packet.digest}
-    if packet.digest != request["packet_sha256"]:
-        raise ValueError("changed packet")
+        return {"policy": asdict(plan), "assignment": assignment.decode(), "assignment_sha256": pin}
+    if pin != request["assignment_sha256"]:
+        raise ValueError("changed assignment")
     reply = request["reply"]
     raw = reply if isinstance(reply, str) else json.dumps(reply, separators=(",", ":"), allow_nan=False)
     # Only established, individually checked counterevidence IDs can supply

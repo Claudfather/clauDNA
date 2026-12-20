@@ -42,7 +42,6 @@ def round_case(tmp_path, monkeypatch):
     body = b"Recovery fails for one consumer."
     original = artifacts / "review.md"
     original.write_bytes(body)
-    manifest = artifacts / "round.json"
     allocation = {
         "version": 1, "scope": canonical_scope(scope), "operation": op, "slice": "1" * 64,
         "round": 1, "snapshot": snapshot, "reports": [{"name": original.name, "sha256": sha256(body)}],
@@ -55,7 +54,7 @@ def round_case(tmp_path, monkeypatch):
     evidence = workflow.RoundEvidence(
         ("sol",), (wait,), (member,), state, (("F1", "e" * 64),), "a" * 64, "c" * 64, ("parent",),
     )
-    selected = workflow.Route("route", "distinct", "f" * 64, *matrix())
+    selected = workflow.Route("route", "distinct", "f" * 64, *matrix(), identity={"host": host})
     case = SimpleNamespace(
         evidence=evidence, selected=selected, proof=(), attempts=[], recovered=[], body=body, directory=directory,
         disposition="accepted", settled={}, injected=None, manifest=allocation, original=original, state=state,
@@ -90,19 +89,26 @@ def round_case(tmp_path, monkeypatch):
             eligible_slate_verified=True, safe_disclosure_verified=True, max_bytes=65536,
         )
 
-    def dispatch(intent, packet, route):
-        assert route == selected or route == case.selected
-        assert (directory / f"referee-{intent.operation_id}.json").is_file()
-        mode = json.loads(packet.payload)["mode"]
+    def dispatch(intent, assignment, route):
+        assert route == case.selected
+        reserved = json.loads((directory / f"referee-{intent.operation_id}.json").read_bytes())
+        prompt, packet = assignment.split("\n## Evidence packet\n")
+        mode = json.loads(packet)["mode"]
+        assert ("## Severity rubric" in prompt) == (mode == "adjudicate")
+        assert sha256(packet.encode()) == intent.packet_digest
+        assert sha256(assignment.encode()) == reserved["assignment"]
+        assert "REQUEST_CHANGES" not in packet and "reviewer" not in packet and "coordinator" not in packet
         case.attempts.append(mode)
         if case.injected:
             case.injected()
-        return case.rating if mode == "adjudicate" else case.response
+        return assignment, case.rating if mode == "adjudicate" else case.response
 
-    def settle(intent, completed, route):
+    def verify_wait(intent, completed, route):
+        assignment, answer = completed
+        worker = "fresh-" + str(len(case.attempts))
         value = workflow.Observation(
-            policy.VerifiedSettlement(intent, json.dumps(completed), case.disposition, True, True, True, True),
-            sha256(json.dumps(completed).encode()), case.proof,
+            policy.VerifiedSettlement(intent, json.dumps(answer), case.disposition, True, True, True, True),
+            sha256(json.dumps(answer).encode()), case.proof, worker, worker, route.model, sha256(assignment.encode()),
         )
         case.settled[intent] = value
         return value
@@ -113,11 +119,20 @@ def round_case(tmp_path, monkeypatch):
 
     case.coordinator = SimpleNamespace(
         observe=observe, project=project, route=lambda *_: case.selected,
-        dispatch=dispatch, settle=settle, recover=recover, unapplied=lambda _: True,
+        dispatch=dispatch, verify_wait=verify_wait, recover=recover, unapplied=lambda _: True,
         proof_ready=lambda _: case.proof, inseparable=lambda _: (),
     )
 
-    def run():
+    def run(owner=owner):
+        if owner != "test-owner":
+            monkeypatch.setenv("CLAUDE_SESSION_ID", owner)
+            dest = store.session(owner).paths.artifacts
+            dest.mkdir(parents=True, exist_ok=True)
+            write_context(store, current_sid=owner, host=host, scope=scope, privacy="private")
+            (dest / original.name).write_bytes(body)
+        else:
+            dest = artifacts
+        manifest = dest / "round.json"
         manifest.write_text(json.dumps(case.manifest))
         return workflow.run_polish_round(
             store, owner=owner, host=host, scope=scope, manifest=manifest, digest=sha256(manifest.read_bytes()),
@@ -140,6 +155,48 @@ def test_one_round_can_ask_two_distinct_questions_without_retry(round_case):
     assert case.run().plan.action == "hold"
     assert len(case.attempts) == 2
     assert all(p.stat().st_mode & 0o077 == 0 for p in case.directory.glob("*.json"))
+
+
+def test_each_question_needs_a_fresh_worker(round_case):
+    verify = round_case.coordinator.verify_wait
+    round_case.coordinator.verify_wait = lambda *args: replace(
+        verify(*args), worker_id="reused", completed_wait_id="reused",
+    )
+    outcome = round_case.run()
+    assert outcome.plan.action == "hold" and "readback only" in outcome.plan.reason
+    assert len(list(round_case.directory.glob("*.decision.json"))) == 1
+
+
+def test_transfer_reuses_the_original_decision_and_never_dispatches_again(round_case):
+    case = round_case
+    approved_advisories(case)
+    result = case.run()
+    assert result.plan.action == "check_approval"
+    assert case.run(owner="successor") == result
+    assert case.attempts == ["convergence"] and len(case.recovered) == 1
+
+
+def test_corrupt_prior_intent_or_foreign_host_never_launches(round_case):
+    case = round_case
+    selected = case.selected
+    case.selected = replace(selected, identity={"host": "codex"})
+    assert case.run().plan.action == "hold"
+    case.selected = selected
+    (case.directory / ("referee-" + "a" * 64 + ".json")).write_text("{")
+    assert case.run().plan.action == "hold"
+    assert not case.attempts
+
+
+@pytest.mark.parametrize("field,value", [
+    ("worker_id", ""), ("completed_wait_id", "other"), ("model", "other"), ("assignment_digest", "f" * 64),
+])
+def test_mismatched_native_wait_cannot_supply_a_decision(round_case, field, value):
+    case = round_case
+    verify = case.coordinator.verify_wait
+    case.coordinator.verify_wait = lambda *args: replace(verify(*args), **{field: value})
+    assert case.run().plan.action == "hold"
+    assert not list(case.directory.glob("*.decision.json"))
+    assert case.attempts == ["adjudicate"]
 
 
 def test_stale_inputs_or_incomplete_wait_never_launch(round_case):
@@ -165,7 +222,7 @@ def test_post_wait_drift_and_missing_finish_never_retry(round_case):
 
 def test_ambiguous_settlement_cannot_turn_into_fallback(round_case):
     case = round_case
-    case.coordinator.settle = lambda *_: None
+    case.coordinator.verify_wait = lambda *_: None
     assert case.run().plan.action == "hold"
     assert case.run().plan.action == "hold"
     assert case.attempts == ["adjudicate"]
@@ -292,9 +349,12 @@ def test_private_policy_helper_rebuilds_anchored_input_without_dispatch_or_autho
     (tmp_path / "redact.py").write_text("raise RuntimeError('project redactor executed')\n")
     initial = invoke(request)
     assert initial["policy"]["action"] == mode
-    assert initial["packet"]["evidence"] == [{"id": "E1", "excerpt": case.body.decode()}]
-    assert "verdicts" not in json.dumps(initial["packet"])
-    apply = dict(request, op="apply", packet_sha256=initial["packet_sha256"], reply=reply)
+    prompt, packet = initial["assignment"].split("\n## Evidence packet\n")
+    assert ("## Severity rubric" in prompt) == (mode == "adjudicate")
+    assert json.loads(packet)["evidence"] == [{"id": "E1", "excerpt": case.body.decode()}]
+    assert "verdicts" not in packet
+    assert sha256(initial["assignment"].encode()) == initial["assignment_sha256"]
+    apply = dict(request, op="apply", assignment_sha256=initial["assignment_sha256"], reply=reply)
     result = invoke(apply)
     if mode == "adjudicate":
         assert result["rating"] == "Medium" and result["policy"]["action"] == "convergence"
@@ -304,7 +364,7 @@ def test_private_policy_helper_rebuilds_anchored_input_without_dispatch_or_autho
         assert invoke(masked)["policy"]["action"] == "hold"
     else:
         assert result["policy"]["action"] == "advisory-fold" and result["policy"]["advisory"] == ["F1"]
-    for bad in (dict(request, qualified=True), dict(apply, packet_sha256="a"*64),
+    for bad in (dict(request, qualified=True), dict(apply, assignment_sha256="a"*64),
                 dict(request, state=dict(request["state"], approvals_verified=True)),
                 '{"findings":[],"findings":[]}', "x"*65537):
         invoke(bad, error=True)
@@ -378,7 +438,7 @@ def test_foreign_slice_or_stale_counter_cannot_spend_a_round(round_case, drift):
 
 def test_interrupted_job_precedes_opt_out_or_a_new_slate(round_case):
     case = round_case
-    case.coordinator.settle = lambda *_: None
+    case.coordinator.verify_wait = lambda *_: None
     assert case.run().plan.action == "hold"
     approved_advisories(case)
     assert case.run().plan.action == "hold"

@@ -298,11 +298,27 @@ def test_malformed_reply_cannot_grant_verdict_or_retry(offline_round_fixture):
     assert len(packets) == 1
 
 
+@pytest.mark.parametrize("role", ["x" * 65536, "password=synthetic-secret"], ids=["oversized", "sensitive"])
+def test_complete_assignment_is_screened_including_instructions(tmp_path, monkeypatch, role):
+    from pathlib import Path
+
+    from claudna.referee import render_request
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    import referee_eval as evaluation
+
+    case = next(iter(evaluation.load_cases("convergence").values()))
+    directory = tmp_path / "skills/review-work"
+    directory.mkdir(parents=True)
+    (directory / "referee.md").write_text(role)
+    with pytest.raises(ValueError, match="unsafe or oversized"):
+        render_request(case.state, case.packet, root=tmp_path)
+
+
 def test_packets_do_not_read_labels_and_a_prior_obligation_requires_no_second_call(monkeypatch):
     from pathlib import Path
 
-    from claudna.referee import classify_slate, finding_gate
-    from claudna.referee_dispatch import render_request
+    from claudna.referee import classify_slate, finding_gate, render_request
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
     import referee_eval as evaluation
@@ -318,7 +334,7 @@ def test_packets_do_not_read_labels_and_a_prior_obligation_requires_no_second_ca
         cases = evaluation.load_cases(mode)
         key = evaluation.decode(read(evaluation.ROOT, evaluation.FIXTURES / mode / "expected.json"))
         for name, case in cases.items():
-            request = render_request(case.packet)
+            request = render_request(case.state, case.packet)
             label = key["labels"][name]
             assert name.encode() not in request and label["criterion"].encode() not in request
             assert b"freeze_ref" not in request and b"private-marker" not in request
@@ -334,4 +350,6 @@ def test_packets_do_not_read_labels_and_a_prior_obligation_requires_no_second_ca
                     label["decision"], evidence_verified=True, before_target=prior.before_target,
                     review_slot=prior.review_slot, explicit_minimum=prior.explicit_minimum, prior_unclosed="High",
                 ).required_closure
-                assert render_request(companion.packet) == request
+                assert companion.packet == case.packet
+                with pytest.raises(ValueError, match="permitted question"):
+                    render_request(prior, companion.packet)

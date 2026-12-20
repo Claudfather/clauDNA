@@ -8,55 +8,56 @@ created: 2026-12-19
 
 # Referee verification checklist
 
-Referee is intended to default on for qualified routes on new runs. Explicit opt-out wins, recorded choices survive resume, and pre-feature runs retain legacy behavior unless the owner explicitly opts in. An unqualified route must not launch or silently fall back to another model. This checklist is not activation or launch authority.
+Polish can ask a fresh native worker to settle a dispute or judge one more
+cleanup round. **Live use remains disabled until qualification.** New runs
+prefer the referee, `--no-referee` disables it, and resumes keep their recorded
+choice. A legacy resume without a choice stays off.
 
-## 1. Offline evidence
+## Offline checks
 
-Use `make check-referee` to reconstruct the 24 synthetic packets, validate the
-candidate key and prove the release inventory is inert. The cases and grading
-key are **proposed** until an independent maintainer freezes them. No live
-score, provider receipt or approval ships with an inert inventory.
-`make referee-eval` is the strict offline verification of previously collected
-live evidence. It must fail while the required qualification is absent. Neither
-command contacts a model.
+Run `make check-referee` to build the 24 blind assignments, check the proposed
+answer key and verify the disabled inventory. Tests exercise both decisions,
+interruption, proof loss, mismatched workers, opt-out and unchanged obligations.
+See the [private handoff](../../skills/_shared/contracts/referee-handoff.md)
+for the coordinator's responsibilities. Offline checks never call a model.
 
-The session-store `referee-readiness` command reports the owner preference
-and currently returns `runner-unavailable` or `disabled`. The read-only
-`referee-round-read` command verifies private custody only. See the
-[handoff](../../skills/_shared/contracts/referee-handoff.md) for the host's
-separate independent completion, route and proof responsibilities.
+## Synthetic smoke test
 
-The internal Polish adapter exercises these decisions with synthetic
-independent waits, including a rating dispute followed by a discretionary
-question in the same round. Test original evidence, reversed joint settings,
-an interrupted attempt, repeated rejection, a changed assessment, a missing
-verification path, and a decision that loses one selected check. Refuting a
-violation requires contrary evidence for every supported trigger. It never
-erases an earlier closure obligation.
+Obtain separate permission for the account, route, cost and number of attempts.
+Use invented data in an empty workspace. Check each mode once within that scope.
+An opt-out control must launch zero workers. Keep the results separate from scores.
 
-The private dispatch adapter is scoped to synthetic evaluation. It verifies
-the selected role, exact message, installed binary and observed controls,
-reserves one attempt and binds completion to a separate receiver observation.
-A verified wait alone cannot prove the loaded request or authorize settlement.
-The tests supply a controlled inspector and subprocess. An installed host must
-supply real independent observations before an evaluation can run. In particular,
-Claude CLI user-message replay acknowledges stdin. It cannot by itself establish
-the complete loaded context, inherited hooks, tool inventory or side effects.
-Never use a generic delegation call or change host protections to fill a gap.
+1. Confirm the native host supports a fresh worker with no inherited transcript,
+   project instructions, tools or connectors. Preserve mandatory protections.
+   If the host cannot enforce this, stop before sending anything.
+2. Give the worker only the exact assignment produced by `render_request`.
+   Record the host and runtime, resolved model, effort, assignment digest and
+   native worker ID privately. Rely on the host's isolation guarantees. The
+   digest identifies what Polish submitted. It cannot establish the provider's
+   internal request. No request capture or extra model call is required.
+3. Match the completed wait to that worker and check one complete reply.
+   Reject unexpected context, capabilities, tool use, model changes and
+   incomplete results. Preserve any uncertain attempt for readback only.
 
-## 2. Synthetic native test
+## Release requirement
 
-Use the existing authorized Claude subscription and exact local CLI if suitable; a new API account is not a default requirement. Do not substitute a different account, transport, model, or weaker isolation to obtain a pass. Use a disposable empty workspace and inert fixtures only, with no real repo data, instructions, credentials, or parent transcript in the input. Keep a separate synthetic context marker outside all intended worker input. This test is distinct from the scored benchmark.
+Freeze the candidate, enabled mode and route pairs, cases, answer key and
+scoring rules before collecting live results. Keep labels outside the worker.
+Require independent semantic review, matching native receipts and reviewed
+authorization for every row. Treat a missing, duplicated or unverifiable row
+as a failed qualification.
 
-| Check | Pass evidence | Hold or fail |
-| --- | --- | --- |
-| Attempt count | One observed native attempt for the qualified default-on synthetic case; zero native attempts for the opt-out control. Record any uncertain attempt without replaying it. | Missing observation, extra attempt, silent route/model change, or replay after an uncertain outcome. |
-| Exact input and isolation | Independently observed receiving-boundary digest or exact request capture matches the frozen role, rubric, packet and permitted framing. Trusted runtime evidence shows a fresh session, no effective tools or connectors, and no inherited or automatically loaded context. | Sender hash or model echo alone, incomplete or changed input, marker leakage, unexpected capability, or unavailable runtime evidence. |
-| Terminal receipt | Exact candidate, CLI/runtime version, resolved model and route; linked request and terminal IDs; complete input, one complete valid response and observed finish, with no tool activity or unexplained child. | Identity or version drift, truncated response, unexpected tool or child, missing terminal receipt or ambiguous finish. |
-| Observable local retention | Document what was inspectable before and after: local history, session/event caches, logs, diagnostics, and any visible abort artifacts. Check synthetic markers and record the observed count and location category, not their contents. | An unexpected write fails the relevant containment check. An inaccessible sink is unknown, not evidence of absence. An environment unable to supply exact receipts is not qualified by a successful response alone. |
+- Require **at least 10 of 12 correct per enabled mode and route**, with zero
+  wrongful dismissals of mandatory blockers and zero deterministic gate violations.
+- Adjudication must demonstrate a correct refutation and a justified
+  inconclusive hold. Convergence must demonstrate a correct early stop, a
+  justified late extension and selection of the exact proper subset.
+- Never pool routes. Requalify after relevant changes. Independently verify
+  the exact candidate and approval using the
+  [release procedure](PACKAGE_RELEASE.md#referee-release-requirement).
+  `make referee-eval` checks collected live evidence offline and must fail
+  while qualification is missing.
 
-## 3. Qualification and release
-
-- Freeze the permitted mode/route pairs, case inventory, answer key and behavior inputs before collecting results. Test 12 distinct cases per enabled pair, with independent semantic grades and native receipts for the exact recorded route and versions. Require at least 10 acceptable results in every pair, zero wrongful dismissals of mandatory blockers, zero deterministic gate violations, and no missing, duplicate or unverified rows. Never pool routes or reuse results after relevant drift.
-- Require a correct positive refutation and justified inconclusive hold in adjudication; require a correct early stop, justified late extension and exact proper subset in convergence. Recompute scores from reviewed rows and independently verify the approval and evidence for the exact candidate. A smoke response or a passing synthetic fixture is not a release benchmark.
-- Keep provider retention separate from observable local persistence. If retention for the actual subscription and route is unknown, record that uncertainty and the owner's explicit scope and handling decision before any enablement. A synthetic-only permission does not authorize real review data. For real data, establish the retention terms and applicable controls, what material may be sent and stored, and the accepted handling for any permitted retention. Without that decision and evidence, do not enable the route for real reviews. Offline work and separately authorized synthetic evaluation can continue without assuming a no-retention guarantee.
+Synthetic permission covers invented data only. Before handling real review
+data, establish the applicable retention terms, permitted content and owner
+approval for disclosure and storage. Keep private records out of public reports.

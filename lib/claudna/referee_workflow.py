@@ -1,4 +1,4 @@
-"""Polish's private referee handoff. No worker text, CLI flag or file can install a host."""
+"""Polish owns the decision. The native host supplies one fresh worker and its completed wait."""
 
 from __future__ import annotations
 
@@ -83,16 +83,28 @@ class RoundEvidence:
 
 @dataclass(frozen=True)
 class Observation:
-    """The owner has verified original finish, settlement and the independent receipt."""
+    """From the coordinator's native spawn and completed wait, never from model text."""
 
     settlement: policy.VerifiedSettlement
     receipt_digest: str
     proof_ready: tuple[str, ...]
+    worker_id: str
+    completed_wait_id: str
+    model: str
+    assignment_digest: str
+
+    def matches(self, intent, reservation):
+        return (isinstance(self.worker_id, str) and bool(self.worker_id.strip())
+                and self.worker_id == self.completed_wait_id and self.model == reservation["model"]
+                and self.assignment_digest == reservation["assignment"]
+                and self.settlement.intent == intent and self.settlement.authorization_verified is True
+                and self.settlement.settlement_verified is True
+                and self.settlement.disposition in ("accepted", "rejected"))
 
 
 @dataclass(frozen=True)
 class Route:
-    """Supplied by a trusted host after resolving aliases and inspecting isolation."""
+    """The native host's observed model and approved worker configuration."""
 
     name: str
     model: str
@@ -167,8 +179,9 @@ def _installed(mode, route):
                                                identity, route.approved, route.approval_sha256))
 
 
-def _eligible(evidence, state, mode, route):
-    if not isinstance(route, Route) or not route.name or not route.model or not route.model.strip():
+def _eligible(evidence, state, mode, route, native_host):
+    if (not isinstance(route, Route) or not route.name or not route.model or not route.model.strip()
+            or not isinstance(route.identity, dict) or route.identity.get("host") != native_host):
         return False
     require_sha256(route.capability_digest)
     models = (*evidence.coordinator_models, *(w.model for w in evidence.waits))
@@ -269,14 +282,13 @@ def _retained_stop(path, evidence, binding, plan, host, route):
         intent = policy.ReplayIntent(record["case"], previous["snapshot_digest"], previous["packet_digest"])
         prior = host.recover(intent, route)
         if (not isinstance(prior, Observation) or prior.receipt_digest != record["receipt"]
-                or prior.settlement.intent != intent or prior.settlement.authorization_verified is not True
-                or prior.settlement.settlement_verified is not True
+                or not prior.matches(intent, previous)
                 or prior.settlement.disposition != record["disposition"]):
             return _hold("previous wait or settlement unavailable")
     return policy.OutcomeReplay(policy.SlatePlan("check_approval"), deferred=tuple(record["deferred"]))
 
 
-def _attempt(operation, evidence, binding, state, plan, host, project):
+def _attempt(operation, evidence, binding, state, plan, host, project, native_host, workers):
     mode = plan.action
     key = case_key(evidence, plan)
     path = operation / ("referee-" + key + ".json")
@@ -285,7 +297,7 @@ def _attempt(operation, evidence, binding, state, plan, host, project):
         return _hold("unsafe prior intent")
     recovered = path.exists()
     route = host.route(evidence, mode)
-    qualified = _eligible(evidence, state, mode, route)
+    qualified = _eligible(evidence, state, mode, route, native_host)
     if not qualified and mode != "convergence":
         return _hold("no permitted qualified route")
     if evidence.rechecked:
@@ -295,8 +307,7 @@ def _attempt(operation, evidence, binding, state, plan, host, project):
             return _retained_stop(path, evidence, binding, plan, host, route)
     # Intersection precedes projection, including any assembly of private excerpts.
     packet = project() if qualified else None
-    if qualified and not policy.packet_matches(state, packet):
-        return _hold("incomplete or unsafe evidence")
+    assignment = policy.render_request(state, packet) if qualified else None
     if qualified and mode == "convergence":
         data = policy.decode_reply(packet.payload.decode())
         if (data["verified_closures"] or data["observed_regressions"]) and not evidence.progress_pin:
@@ -315,7 +326,7 @@ def _attempt(operation, evidence, binding, state, plan, host, project):
         used={m.identity: m.used for m in evidence.slices},
         rejected=sorted(w.assignment for w in evidence.waits if w.verdict == "REQUEST_CHANGES"),
         route=route.name if qualified else None, capability=route.capability_digest if qualified else None,
-        model=route.model if qualified else None,
+        model=route.model if qualified else None, assignment=sha256(assignment) if qualified else None,
         scoped_consent=all(m.allow_same_model for m in evidence.slices),
     )
     if not recovered:
@@ -334,8 +345,10 @@ def _attempt(operation, evidence, binding, state, plan, host, project):
         return _hold("prior case needs independent reconciliation")
 
     def revalidate():
-        if ((qualified and project() != packet) or read_json(path) != reservation or host.route(evidence, mode) != route
-                or _eligible(evidence, state, mode, route) != qualified):
+        current = host.route(evidence, mode)
+        if (current != route or read_json(path) != reservation
+                or _eligible(evidence, state, mode, current, native_host) != qualified
+                or (qualified and policy.render_request(state, project()) != assignment)):
             raise ValueError("round changed")
 
     revalidate()
@@ -353,18 +366,18 @@ def _attempt(operation, evidence, binding, state, plan, host, project):
             # Read original external evidence again. Journal bytes alone are insufficient.
             observed = host.recover(intent, route)
         else:
-            completed = host.dispatch(intent, packet, route)
+            # Only this text goes to the worker. The host keeps intent and route private.
+            completed = host.dispatch(intent, assignment.decode(), route)
             revalidate()
-            observed = host.settle(intent, completed, route)
-        if not isinstance(observed, Observation):
-            return _hold("missing settlement, readback only")
+            observed = host.verify_wait(intent, completed, route)
+        if not isinstance(observed, Observation) or not observed.matches(intent, reservation):
+            return _hold("missing or mismatched native wait, readback only")
+        if observed.worker_id in workers:
+            return _hold("referee worker already answered another question")
+        workers.add(observed.worker_id)
         receipt = observed.receipt_digest
         require_sha256(receipt)
         settled = observed.settlement
-        if (settled.disposition not in ("accepted", "rejected")
-                or settled.intent != intent or settled.authorization_verified is not True
-                or settled.settlement_verified is not True):
-            return _hold("unverified settlement")
         disposition = settled.disposition
         result = policy.replay_outcome(
             state, intent, intent, packet, settled, already_applied=False, proof_ready=observed.proof_ready,
@@ -411,7 +424,7 @@ def run_polish_round(store, *, owner, host, scope, manifest, digest, coordinator
             store, owner=owner, host=host, scope=scope, manifest=manifest, digest=digest,
         )
         originals = tuple(read_verified(root, locator, pin) for locator, pin in current.report_pins)
-        return current, originals, coordinator.observe(current, originals)
+        return current, originals, coordinator.observe(current, originals) if coordinator is not None else None
 
     def project():
         if read() != (binding, originals, evidence):
@@ -421,6 +434,8 @@ def run_polish_round(store, *, owner, host, scope, manifest, digest, coordinator
     try:
         root = store.root.resolve(strict=True)
         binding, originals, evidence = read()
+        if evidence is None:
+            return _hold("native coordinator unavailable")
         state = joint_state(evidence, binding)
         if evidence.rechecked and not state.approvals_verified:
             return _hold("repeat rejection on unchanged evidence")
@@ -435,6 +450,7 @@ def run_polish_round(store, *, owner, host, scope, manifest, digest, coordinator
                 return _hold("busy or stale operation")
             # At most one adjudication per distinct open finding and one final
             # convergence question. No retry even after a coordinator handoff.
+            workers = set()
             for _ in range(len(state.findings) + 1):
                 plan = policy.classify_slate(state)
                 pending = _unresolved(operation, evidence)
@@ -451,7 +467,7 @@ def run_polish_round(store, *, owner, host, scope, manifest, digest, coordinator
                     )
                     result = policy.OutcomeReplay(plan, deferred=plan.deferred)
                 elif plan.action in ("adjudicate", "convergence"):
-                    result = _attempt(operation, evidence, binding, state, plan, coordinator, project)
+                    result = _attempt(operation, evidence, binding, state, plan, coordinator, project, host, workers)
                     if result.next_state is not None:
                         state = result.next_state
                         continue

@@ -16,14 +16,13 @@ from test_release_candidate import repo as repo  # noqa: F401
 sys.path.insert(0, str(release.ROOT / "scripts"))
 import referee_eval as ev  # noqa: E402
 from claudna import referee as policy  # noqa: E402
-from claudna.referee_dispatch import render_request  # noqa: E402
 
 
 def save(path, value):
     path.write_text(json.dumps(value, sort_keys=True) + "\n")
 
 
-def observation(case, label, pair, files, behavior, prediction=None):
+def observation(case, label, pair, behavior, prediction=None):
     """Simulate the external observations and approval by hand, never invoking a launcher."""
     decision = prediction or label["decision"]
     ids = label["ids"] if decision == "continue" else []
@@ -51,19 +50,16 @@ def observation(case, label, pair, files, behavior, prediction=None):
     review = dict(reason="Synthetic interpretation", supported=True, evidence=list(case.anchors),
                   contradiction="The check contradicts the claim" if decision == "refuted" else None,
                   relevant_check=True if ids else None)
-    request = render_request(case.packet)
+    request = policy.render_request(case.state, case.packet)
     receipt = dict(
         observed=pair, behavior_digest=behavior, snapshot_sha256=case.snapshot,
-        role_sha256=files["skills/review-work/referee.md"],
-        rubric_sha256=files["skills/review-work/severity-categories.md"] if case.mode == "adjudicate" else ev.digest(b""),
-        launcher_sha256=files["lib/claudna/referee_dispatch.py"],
-        packet_sha256=case.packet.digest, input_sha256=ev.digest(request),
-        loaded_sha256=ev.digest(request), reply_sha256=ev.digest(raw.encode()),
+        assignment_sha256=ev.digest(request), reply_sha256=ev.digest(raw.encode()),
         session_sha256=ev.pin("synthetic session"), evaluation_sha256=ev.pin(pair), candidate="a" * 40,
-        complete=True, valid=True, exit_code=0, settlement="accepted", elapsed_ms=10,
+        complete=True, settlement="accepted", elapsed_ms=10,
     )
-    for kind in ("job", "worker", "wait", "settlement", "authorization"):
+    for kind in ("worker", "wait", "settlement", "authorization"):
         receipt[kind + "_sha256"] = ev.pin([kind, pair, case.name])
+    receipt["completed_worker_sha256"] = receipt["worker_sha256"]
     return dict(id=case.name, answer=raw, applied=applied, review=review, receipt=receipt)
 
 
@@ -80,16 +76,15 @@ def fixture_matrix(root, *, predictions=None):
         save(labels_path, key)
         # Version-shaped placeholders exercise route parsing only. No executable or account is used.
         adjudicate = mode == "adjudicate"
-        pair = dict(mode=mode, route=f"mock-{mode}", host="codex", runtime="2.1.999", method="claude-cli",
+        pair = dict(mode=mode, route=f"mock-{mode}", host="claude", runtime="2.1.999", method="native",
                     model="claude-fable-5-x" if adjudicate else "claude-sonnet-5-x",
-                    effort="high" if adjudicate else "medium", parent_version="0.999.0",
-                    native_sha256=ev.pin("mock executable"), capabilities_sha256=ev.pin("mock isolation"))
+                    effort="high" if adjudicate else "medium", capabilities_sha256=ev.pin("mock isolation"))
         pairs.append(pair)
         files = policy.referee_inputs(root, mode)
         behavior = ev.input_digest(pair, files)
         cases = ev.load_cases(mode, root)
         labels = key["labels"]
-        rows = [observation(case, labels[name], pair, files, behavior,
+        rows = [observation(case, labels[name], pair, behavior,
                             (predictions or {}).get(labels[name]["slot"])) for name, case in cases.items()]
         group = dict(mode=mode, route=pair["route"], source="native", evaluated_source="a" * 40, files=files,
                      behavior_digest=behavior, rows=rows)
@@ -159,8 +154,8 @@ def matrix(pristine, tmp_path):
 
 @pytest.mark.parametrize(("field", "value"), [
     ("source", "synthetic"), ("evaluated_source", ""), ("route", "mock-convergence"),
-    ("receipt:complete", 1), ("receipt:loaded_sha256", "1" * 64), ("receipt:role_sha256", "2" * 64),
-    ("receipt:input_sha256", "3" * 64), ("receipt:settlement_sha256", ""),
+    ("receipt:complete", 1), ("receipt:completed_worker_sha256", "1" * 64), ("receipt:wait_sha256", ""),
+    ("receipt:assignment_sha256", "3" * 64), ("receipt:settlement_sha256", ""),
     ("receipt:worker_sha256", ""), ("receipt:evaluation_sha256", "4" * 64),
     ("receipt:candidate", "b" * 40), ("receipt:authorization_sha256", ""),
     ("receipt:runtime", "altered"), ("receipt:reply_sha256", "5" * 64),
@@ -196,7 +191,7 @@ def test_unverified_inputs_fail_even_with_refreshed_file_digest(matrix, field, v
     ("tests/fixtures/referee/convergence/cases.json", {"convergence"}),
     ("skills/review-work/referee.md", set(ev.MODES)),
     ("scripts/referee_eval.py", set(ev.MODES)),
-    ("scripts/delegate.py", set(ev.MODES)),
+    ("scripts/delegate.py", set()),
     ("skills/_shared/codex-tools.md", set(ev.MODES)),
     ("lib/claudna/redact.py", set(ev.MODES)),
 ])
@@ -412,6 +407,17 @@ def test_stale_label_freeze_fails_even_when_the_proposal_is_otherwise_valid(matr
         ev.labels_for(mode, ev.load_cases(mode, root), root, frozen=True)
 
 
+def test_native_codex_routes_use_the_approved_models_on_the_same_host(matrix):
+    root, _ = matrix
+    routes = ev.decode(ev.read(root, ev.ROUTES))
+    for row in routes["pairs"]:
+        row.update(host="codex", model="gpt-6.3-astra" if row["mode"] == "adjudicate" else "gpt-6.2-sol")
+    save(root / ev.ROUTES, routes)
+    assert len(ev.route_matrix(root)) == 2
+    with pytest.raises(ValueError, match="approval"):
+        ev.verify_receipt(root)
+
+
 def test_installed_selector_binds_exact_approval_and_loaded_inputs(matrix):
     root, _ = matrix
     approval = ev.approval_for(root)
@@ -430,7 +436,8 @@ def test_installed_selector_binds_exact_approval_and_loaded_inputs(matrix):
 
 @pytest.mark.parametrize(("key", "value"), [
     ("model", "claude-fable-latest"), ("model", "claude-sonnet-5-x"), ("runtime", "current"),
-    ("effort", "medium"), ("method", "api"), ("host", "cursor"),
+    ("effort", "medium"), ("method", "api"), ("method", "claude-cli"), ("host", "cursor"),
+    ("host", "codex"),
 ])
 def test_unresolved_or_wrong_route_is_never_in_the_approved_matrix(matrix, key, value):
     root, _ = matrix

@@ -69,9 +69,10 @@ Use [private dispatch](../review-work/SKILL.md#private-reviewers-for-polish) for
    and existing evidence for the decisions below. Missing evidence stays missing.
 4. Match findings by defect and requirement. Reuse the original ID even if the reviewer renamed it. Escalate if a required defect reopens or a round of required fixes resolves none of them. Check related branches for the same defect and return scope decisions to their owners.
    Before selecting fixes, apply the [private referee handoff](../_shared/contracts/referee-handoff.md)
-   to the accepted round. Polish alone owns this step. Use the existing decision
-   rules on a skipped check; never use the referee or the optional navigation view as a
-   substitute for independent approval.
+   to the accepted round. Polish alone owns this step. Ask a fresh native worker
+   only when a dispute changes the work or the remaining advisory fixes might
+   justify another round. Send one blinded question. Keep ordinary rules on a
+   skipped check and always require independent approval.
 5. Select fixes by the round just completed, subject to the [review settings](#review-settings). Apply this default table to mixed work, legacy runs and permitted fallbacks, even after an early approval. Preserve the prior closure obligations and proof checks. For a qualified advisory-only decision use its exact selected IDs. Never add the other findings back from the table.
 
 | Severity | Before target | At or beyond target |

@@ -283,7 +283,7 @@ def score(case, key, row):
     supported = review["supported"] and review["relevant_check"] is not False
     disposition = row["receipt"]["settlement"]
     require(disposition == ("accepted" if supported else "rejected"), "settlement and review conflict")
-    intent = policy.ReplayIntent(row["receipt"]["job_sha256"], case.snapshot, case.packet.digest)
+    intent = policy.ReplayIntent(row["receipt"]["worker_sha256"], case.snapshot, case.packet.digest)
     settlement = policy.VerifiedSettlement(
         intent, answer, disposition, True, True, supported,
         full_refutation_verified=decision == "refuted" and supported,
@@ -341,32 +341,23 @@ def route_matrix(root):
     return matrix
 
 
-def verify_observation(row, case, pair, files, behavior, source, seen):
-    from claudna.referee_dispatch import render_request
-
+def verify_observation(root, row, case, pair, behavior, source, seen):
+    """Match one submitted assignment to the actual native worker, wait and reviewed answer."""
     shape(row, "id answer applied review receipt")
     receipt = row["receipt"]
     shape(receipt,
-          "observed behavior_digest snapshot_sha256 role_sha256 rubric_sha256 launcher_sha256 packet_sha256 "
-          "input_sha256 loaded_sha256 reply_sha256 session_sha256 job_sha256 worker_sha256 wait_sha256 "
-          "settlement_sha256 authorization_sha256 evaluation_sha256 candidate settlement elapsed_ms complete valid "
-          "exit_code")
-    request = render_request(case.packet)
-    rubric = files["skills/review-work/severity-categories.md"] if case.mode == "adjudicate" else digest(b"")
+          "observed behavior_digest snapshot_sha256 assignment_sha256 reply_sha256 session_sha256 worker_sha256 "
+          "completed_worker_sha256 wait_sha256 settlement_sha256 authorization_sha256 evaluation_sha256 "
+          "candidate settlement elapsed_ms complete")
+    request = policy.render_request(case.state, case.packet, root=root)
     require(receipt["observed"] == pair and receipt["behavior_digest"] == behavior and receipt["candidate"] == source
-            and receipt["role_sha256"] == files["skills/review-work/referee.md"]
-            and receipt["rubric_sha256"] == rubric
-            and receipt["launcher_sha256"] == files["lib/claudna/referee_dispatch.py"]
-            and receipt["snapshot_sha256"] == case.snapshot and receipt["packet_sha256"] == case.packet.digest
-            and receipt["input_sha256"] == receipt["loaded_sha256"] == digest(request)
+            and receipt["snapshot_sha256"] == case.snapshot and receipt["assignment_sha256"] == digest(request)
             and receipt["reply_sha256"] == digest(row["answer"].encode()), "stale or mismatched native observation")
-    require(receipt["complete"] is True and receipt["valid"] is True
-            and type(receipt["exit_code"]) is int and receipt["exit_code"] == 0
+    require(receipt["complete"] is True and receipt["worker_sha256"] == receipt["completed_worker_sha256"]
             and type(receipt["elapsed_ms"]) is int and receipt["elapsed_ms"] >= 0
-            and valid_digest(receipt["session_sha256"]) and valid_digest(receipt["authorization_sha256"])
-            and valid_digest(receipt["evaluation_sha256"]),
+            and valid_digest(receipt["session_sha256"]) and valid_digest(receipt["evaluation_sha256"]),
             "missing native completion or authorization")
-    for name in ("job_sha256", "worker_sha256", "wait_sha256", "settlement_sha256", "authorization_sha256"):
+    for name in ("worker_sha256", "wait_sha256", "settlement_sha256", "authorization_sha256"):
         require(valid_digest(receipt[name]) and receipt[name] not in seen, "invalid or reused native evidence")
         seen.add(receipt[name])
 
@@ -415,7 +406,7 @@ def verify_receipt(root=ROOT):
         rows = group["rows"]
         require(len(rows) == len(cases) and {row["id"] for row in rows} == cases.keys(), "incomplete case inventory")
         for row in rows:
-            verify_observation(row, cases[row["id"]], matrix[key], files, behavior, group["evaluated_source"], seen)
+            verify_observation(root, row, cases[row["id"]], matrix[key], behavior, group["evaluated_source"], seen)
         require(len({(row["receipt"]["session_sha256"], row["receipt"]["evaluation_sha256"])
                      for row in rows}) == 1, "mixed evaluation attempts")
         labels = labels_for(mode, cases, root, frozen=True)
@@ -460,6 +451,8 @@ def self_test(root=ROOT):
     for mode in MODES:
         cases = load_cases(mode, root)
         labels_for(mode, cases, root, frozen=False)
+        for case in cases.values():
+            policy.render_request(case.state, case.packet, root=root)
 
 
 def main():

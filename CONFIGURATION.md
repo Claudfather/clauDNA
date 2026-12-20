@@ -148,7 +148,7 @@ referee, resumes keep the recorded choice, and older runs without a choice keep
 ordinary behavior. The current release has no qualified route. A preference never
 starts a call by itself. There are no model flags or background outcome logs.
 
-Each material dispute can cost one isolated call. A separate call can assess the
+Each material dispute can cost one fresh native worker call. A separate call can assess the
 remaining eligible advisory findings as a group. A qualified ruling may end cleanup
 early or justify a specific extra round with verified progress. An explicit
 `--continue-above-target high` or `critical` excludes all advisory fixes at and

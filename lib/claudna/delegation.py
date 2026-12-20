@@ -212,7 +212,6 @@ class NativeObservation:
         self.provider, self.sid, self.response = provider, None, ""
         self.completed = self.failed = self.invalid = False
         self.cancelled = False
-        self.sent_bytes = 0
         self.permission_denials = []
         self.simplify = None
         self.protocol_problem = ""
@@ -842,6 +841,8 @@ def reconcile(store: SessionStore, *, dry_run: bool = False) -> dict:
 
 def _observe(command: list[str], request: Request) -> tuple[int | None, NativeObservation, bool, str]:
     observation = NativeObservation(request.provider)
+    timed_out, tail, buffer, dropping = False, b"", b"", False
+    deadline = time.monotonic() + request.deadline_seconds
     try:
         if request.native_simplify is not None:
             observation.simplify = SimplifyEvidence(request)
@@ -851,18 +852,7 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
             if size > 30_000:
                 command = [*command, "--settings", json.dumps({"bashOutputMaxChars": min(size, 128_000)})]
         prompt = worker_prompt(request).encode()
-    except (OSError, ValueError) as exc:
-        return None, observation, False, redact_text(str(exc))
-    return _exchange(command, request.cwd, {**os.environ, CHILD_ENV: "1"}, prompt,
-                     request.deadline_seconds, observation)
-
-
-def _exchange(command, cwd, env, prompt: bytes, deadline_seconds, observation: NativeObservation):
-    """Pump both pipes while delivering input. Only count bytes actually written."""
-    timed_out, tail, buffer, dropping = False, b"", b"", False
-    deadline = time.monotonic() + deadline_seconds
-    try:
-        process = subprocess.Popen(command, cwd=cwd, env=env,
+        process = subprocess.Popen(command, cwd=request.cwd, env={**os.environ, CHILD_ENV: "1"},
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    start_new_session=True)
     except (OSError, ValueError) as exc:
@@ -886,7 +876,6 @@ def _exchange(command, cwd, env, prompt: bytes, deadline_seconds, observation: N
                         if stream is process.stdin:
                             try:
                                 count = os.write(stream.fileno(), prompt[:65536])
-                                observation.sent_bytes += count
                                 prompt = prompt[count:]
                             except BrokenPipeError:
                                 prompt = b""
@@ -914,7 +903,7 @@ def _exchange(command, cwd, env, prompt: bytes, deadline_seconds, observation: N
                 if buffer.strip() and not timed_out:
                     observation.read(buffer)
             if timed_out:
-                raise subprocess.TimeoutExpired(command, deadline_seconds)
+                raise subprocess.TimeoutExpired(command, request.deadline_seconds)
             exit_code = process.wait(timeout=max(0.01, deadline - time.monotonic()))
         except BaseException as exc:
             # A leader that exited may still have helpers holding the pipes.
@@ -936,19 +925,6 @@ def _exchange(command, cwd, env, prompt: bytes, deadline_seconds, observation: N
     return exit_code, observation, timed_out, redact_text(tail.decode(errors="replace"))
 
 
-def _start_job(parent, path, job_id, *, parent_provider, provider, cwd, base):
-    """Publish the v1 job and pointer under the shared lock before starting a worker."""
-    state = {"version": 1, "job_id": job_id, "parent_sid": parent.sid, "parent_provider": parent_provider,
-             "provider": provider, "cwd": cwd, "base": base, "phase": "running", "outcome": "incomplete",
-             "child_sid": None, "exit_code": None, "coordination_cleared": False}
-    payload_path = parent.paths.delegation_record(job_id)
-    ensure_dir(payload_path.parent)
-    _save_payload(payload_path, state)
-    record_delegation(parent, job_id, "started", _data(state))
-    _save_pointer(path, state)
-    return state, payload_path
-
-
 def run_job(request: Request, store: SessionStore) -> Result:
     root = ensure_dir(store.root / "delegation")
     path = root / "active.json"
@@ -968,8 +944,16 @@ def run_job(request: Request, store: SessionStore) -> Result:
                 raise DelegationError(f"{request.provider}: {problem}")
             parent.bind_grok_coordinator(os.getcwd())
         job_id = str(uuid.uuid4())
-        state, payload_path = _start_job(parent, path, job_id, parent_provider=request.parent_provider,
-                                         provider=request.provider, cwd=request.cwd, base=base)
+        state = {"version": 1, "job_id": job_id, "parent_sid": request.parent_sid,
+                 "parent_provider": request.parent_provider,
+                 "provider": request.provider, "cwd": request.cwd, "base": base,
+                 "phase": "running", "outcome": "incomplete", "child_sid": None, "exit_code": None,
+                 "coordination_cleared": False}
+        payload_path = parent.paths.delegation_record(job_id)
+        ensure_dir(payload_path.parent)
+        _save_payload(payload_path, state)
+        record_delegation(parent, job_id, "started", _data(state))
+        _save_pointer(path, state)
         try:
             exit_code, observed, timed_out, diagnostic = _observe(command, request)
         except (OSError, ValueError, subprocess.TimeoutExpired):

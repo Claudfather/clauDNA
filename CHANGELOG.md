@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native Sonnet Simplify requests enough inline Bash output for large diffs up to Claude Code’s limit. It reports missing diff evidence separately from duplicate reviewers. Full patch verification remains required.
 
 ### Added
-- Polish can evaluate a disputed finding and then the value of another cleanup round in one private workflow. Both modes remain inactive pending verified isolation and an independently reviewed live benchmark. Deliver forwards `--no-referee`. Offline tests exercise the decisions without launching a model.
+- Polish prepares one private question for a fresh native worker to settle a dispute or weigh another cleanup round. Deliver forwards `--no-referee`. Live use remains disabled pending native isolation checks and an independently reviewed benchmark.
 - Maintainers can build and inspect an OpenCode V2 project-skill export from the same portable sources. Native behavior remains unverified.
 - The portable package includes standalone Synthesize for explicitly requested, read-only synthesis of selected research. Ironclad stays in the full package.
 - Maintainers can stage and verify one copy of six portable skills for Grok Build Terminal UI and Antigravity CLI together. Single-host project layouts are also available.
