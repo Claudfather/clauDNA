@@ -125,6 +125,41 @@ def test_shared_lifecycle_recorded_runtime_owner_and_compact(isolated, host):
     assert session_facts(load_lifecycle(store.session(SID).paths).events).agent_cli == host
 
 
+def test_wait_closed_observes_delayed_codex_exit_without_synthetic_close(isolated, monkeypatch, capsys):
+    from claudna.session_store import readers
+    from claudna.session_store.cli import main
+
+    store, path = isolated
+    env = {"CLAUDNA_STATE_DIR": str(store.root)}
+
+    def fire(prefix):
+        payload = {**captured(prefix), "transcript_path": str(path), "cwd": str(path.parent)}
+        run_hook(payload["hook_event_name"], json.dumps(payload), env, host="codex")
+
+    fire("sessionstart-startup")
+    args = ["show", SID, "--root", str(store.root), "--json"]
+    log = store.session(SID).paths.lifecycle
+    original = log.read_bytes()
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["session"]["status"] == "open"
+    assert main([*args, "--wait-closed", "0"]) == 1
+    assert "still open" in capsys.readouterr().err
+    assert log.read_bytes() == original
+
+    def delayed_exit(seconds):
+        assert 0 < seconds <= 1
+        assert log.read_bytes() == original
+        fire("sessionend-other")
+
+    monkeypatch.setattr(readers.time, "sleep", delayed_exit)
+    assert main([*args, "--wait-closed", "90"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["session"]["status"] == "closed" and report["session"]["close_reason"] == "other"
+    assert report["segments"][-1]["status"] == "sealed"
+    assert main([*args, "--wait-closed", "0"]) == 0
+    assert [e["kind"] for e in load_lifecycle(store.session(SID).paths).events].count("session.closed") == 1
+
+
 def test_codex_compaction_and_close_do_not_spawn_unqualified_summary(isolated, monkeypatch):
     store, path = isolated
     env = {"CLAUDNA_STATE_DIR": str(store.root), "CLAUDNA_SESSION_SUMMARY": "1"}

@@ -923,8 +923,12 @@ interface and approve the intended installed commands there as a separate operat
 action. After updating or refreshing the marketplace, follow the
 [Codex upgrade checks](documentation/guides/PACKAGE_SUPPORT.md#review-sessionstart-after-an-upgrade) before
 using Delegate. Startup briefing matches only `startup` and has a five-second
-timeout. SessionEnd has a three-second timeout. The other store commands and
-their matchers are unchanged.
+timeout. Codex can deliver SessionEnd about a minute after the CLI exits. Its
+three-second hook timeout starts on delivery. From another shell, run
+`python3 -B "<loaded-package>/lib/claudna/session_store" show <session-id> --wait-closed 90 --json`
+using the exact ID from the exited chat. Look for a sealed last segment and a
+closed session. A close reason of `abandoned` indicates later recovery. A timeout
+leaves the session untouched and exits with code 1.
 Commands use quoted `PLUGIN_ROOT`; store handlers explicitly choose `--host codex`.
 Default direct store calls remain Claude-compatible. No permission, notification,
 formatting or compact capture prompt is ported by this change.

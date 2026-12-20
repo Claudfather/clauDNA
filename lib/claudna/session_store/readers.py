@@ -12,6 +12,7 @@ Each function returns plain data; the CLI prints it as text or ``--json``.
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -21,9 +22,9 @@ from .events import REGISTRY
 from .fsio import read_json
 from .paths import SessionPaths
 from .project import (SESSION_SCHEMA, load_activity, load_lifecycle, read_projection, segment_docs,
-                      session_doc, session_facts)
+                      session_doc, session_facts, session_status)
 from .rollup import current, rollup_path, trusted
-from .store import SessionStore, capture_state
+from .store import SessionStore, capture_state, captured_lifecycle
 
 _SINCE = re.compile(r"^(\d+)([mhdw])$")
 _SINCE_MINUTES = {"m": 1, "h": 60, "d": 60 * 24, "w": 60 * 24 * 7}
@@ -114,13 +115,29 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
     return rows[:limit]
 
 
-def show(store: SessionStore, sid: str) -> dict:
+def show(store: SessionStore, sid: str, *, wait_closed: float | None = None) -> dict:
     """One session: ``session.json``, its segments, the rollup and its lineage."""
     handle = store.session(sid)
     if handle.capture_state() == "artifact-only" or not handle.exists():
         raise LookupError(f"no session {sid}")
     paths = handle.paths
     lifecycle = load_lifecycle(paths)
+    if wait_closed is not None:
+        if not math.isfinite(wait_closed) or wait_closed < 0:
+            raise ValueError("--wait-closed needs finite, nonnegative seconds")
+        # The native host may deliver SessionEnd well after its UI exits.
+        # Poll only the lifecycle, without holding the lock needed by the hook.
+        deadline = time.monotonic() + wait_closed
+        while True:
+            if not captured_lifecycle(lifecycle):
+                raise ValueError(f"cannot verify closure of {sid}: incomplete session history")
+            if session_status(lifecycle.events)[0] == "closed":
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"session {sid} still open after {wait_closed:g}s")
+            time.sleep(min(remaining, 1.0))
+            lifecycle = load_lifecycle(paths)
     delegations = {}
     for event in lifecycle.events:
         data = event["data"]
