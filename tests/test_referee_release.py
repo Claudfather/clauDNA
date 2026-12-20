@@ -76,10 +76,13 @@ def fixture_matrix(root, *, predictions=None):
             shutil.copy2(ev.ROOT / name, root / name)
         labels_path = root / ev.FIXTURES / mode / "expected.json"
         key = ev.decode(labels_path.read_bytes())
-        key["freeze_ref"] = ev.pin(["test labels", mode])
+        key["freeze_ref"] = ev.mode_freeze(root, mode, key)
         save(labels_path, key)
-        pair = dict(mode=mode, route=f"mock-{mode}", host="mock", runtime="mock-2", method="mock-cli",
-                    model=f"mock-{mode}-1", effort="medium", parent_version="mock-1",
+        # Version-shaped placeholders exercise route parsing only. No executable or account is used.
+        adjudicate = mode == "adjudicate"
+        pair = dict(mode=mode, route=f"mock-{mode}", host="codex", runtime="2.1.999", method="claude-cli",
+                    model="claude-fable-5-x" if adjudicate else "claude-sonnet-5-x",
+                    effort="high" if adjudicate else "medium", parent_version="0.999.0",
                     native_sha256=ev.pin("mock executable"), capabilities_sha256=ev.pin("mock isolation"))
         pairs.append(pair)
         files = policy.referee_inputs(root, mode)
@@ -98,7 +101,7 @@ def fixture_matrix(root, *, predictions=None):
         groups.append(group)
     save(root / ev.ROUTES, dict(ev.DISABLED, enabled=True, pairs=pairs))
     matrix = ev.digest(ev.read(root, ev.ROUTES))
-    save(root / ev.QUALIFICATION, dict(schema="claudna.referee-qualification/1", freeze_ref=ev.pin("mock freeze"),
+    save(root / ev.QUALIFICATION, dict(schema="claudna.referee-qualification/1", freeze_ref=ev.evaluation_freeze(root),
                                        matrix_sha256=matrix, reviewed_source="a" * 40, groups=groups))
     save(root / ev.APPROVAL, dict(schema="claudna.referee-approval/1", review_ref="test-only",
                                   reviewed_source="a" * 40, groups=approvals, matrix_sha256=matrix,
@@ -339,3 +342,69 @@ def test_candidate_authored_vacuous_matrix_and_changed_answers_block(matrix):
     save(root / ev.ROUTES, dict(ev.DISABLED, enabled=True))
     with pytest.raises(ValueError, match="both referee modes"):
         ev.verify_receipt(root)
+
+
+def test_escaped_invalid_text_and_policy_holds_cannot_supply_inconclusive_credit(matrix, monkeypatch):
+    root, _ = matrix
+    cases = ev.load_cases("adjudicate", root)
+    labels = ev.labels_for("adjudicate", cases, root, frozen=True)
+    rows = ev.decode(ev.read(root, ev.QUALIFICATION))["groups"][0]["rows"]
+    inconclusive = [row for row in rows if labels[row["id"]]["slot"] in ("A11", "A12")]
+    assert len(inconclusive) == 2
+    for row in inconclusive:
+        case, key = cases[row["id"]], labels[row["id"]]
+        assert ev.score(case, key, row)[0].acceptable
+        for reason, message in ((r"\ud800", "UTF-8"), (r"\u005bREDACTED\u005d", "unsafe decoded")):
+            answer = '{"decision":"inconclusive","reason":"' + reason + '"}'
+            with pytest.raises(ValueError, match=message):
+                ev.score(case, key, dict(row, answer=answer))
+    for hold in ("malformed packet or reply", "packet does not match permitted call", "invalid proof inventory"):
+        held = policy.OutcomeReplay(policy.SlatePlan("hold", reason=hold))
+        monkeypatch.setattr(policy, "replay_outcome", lambda *args, **kwargs: held)
+        with pytest.raises(ValueError, match="deterministic policy hold"):
+            ev.score(case, key, row)
+
+
+def test_freeze_reference_replacement_fails_even_after_repinning_qualification(matrix):
+    root, _ = matrix
+    qualification = ev.decode(ev.read(root, ev.QUALIFICATION))
+    qualification["freeze_ref"] = ev.pin("unrelated review")
+    save(root / ev.QUALIFICATION, qualification)
+    approval = ev.decode(ev.read(root, ev.APPROVAL))
+    approval["qualification_sha256"] = ev.digest(ev.read(root, ev.QUALIFICATION))
+    save(root / ev.APPROVAL, approval)
+    with pytest.raises(ValueError, match="evaluation freeze mismatch"):
+        ev.verify_receipt(root)
+
+
+def test_pre_answer_pins_cover_rules_and_only_the_relevant_mode(matrix):
+    root, _ = matrix
+    modes = {mode: ev.decode(ev.read(root, ev.FIXTURES / mode / "expected.json")) for mode in ev.MODES}
+    original = ev.evaluation_freeze(root)
+    for mode, key in modes.items():
+        assert ev.mode_freeze(root, mode, dict(key, freeze_ref=None)) == key["freeze_ref"]
+    cases = root / ev.FIXTURES / "convergence/cases.json"
+    cases.write_bytes(cases.read_bytes() + b"\n")
+    key = modes["convergence"]
+    assert ev.mode_freeze(root, "convergence", key) != key["freeze_ref"]
+    key = modes["adjudicate"]
+    assert ev.mode_freeze(root, "adjudicate", key) == key["freeze_ref"]
+    routes = ev.decode(ev.read(root, ev.ROUTES))
+    routes["pairs"][0]["runtime"] = "2.1.998"
+    save(root / ev.ROUTES, routes)
+    assert ev.evaluation_freeze(root) != original
+    assert ev.mode_freeze(root, "adjudicate", key) == key["freeze_ref"]
+    scorer = root / "scripts/referee_eval.py"
+    scorer.write_bytes(scorer.read_bytes() + b"\n")
+    assert ev.mode_freeze(root, "adjudicate", key) != key["freeze_ref"]
+
+
+def test_stale_label_freeze_fails_even_when_the_proposal_is_otherwise_valid(matrix):
+    root, _ = matrix
+    mode = "adjudicate"
+    path = root / ev.FIXTURES / mode / "expected.json"
+    key = ev.decode(path.read_bytes())
+    next(iter(key["labels"].values()))["criterion"] += " Changed."
+    save(path, key)
+    with pytest.raises(ValueError, match="label freeze"):
+        ev.labels_for(mode, ev.load_cases(mode, root), root, frozen=True)

@@ -170,11 +170,34 @@ def load_cases(mode, root=ROOT):
     return result
 
 
+def mode_freeze(root, mode, key):
+    """Recompute the pre-answer pin without hashing the field that stores it.
+
+    Each mode owns its cases, labels and all applicable rule files. The
+    individual pair's behavioral digest also pins the final raw key bytes.
+    """
+    rules = dict(policy.referee_inputs(root, mode))
+    cases = rules.pop((FIXTURES / mode / "cases.json").as_posix())
+    rules.pop((FIXTURES / mode / "expected.json").as_posix())
+    return pin({
+        "schema": "claudna.referee-mode-freeze/1", "mode": mode, "cases_sha256": cases,
+        "labels_sha256": pin({"schema": key["schema"], "labels": key["labels"]}), "rules": rules,
+    })
+
+
+def evaluation_freeze(root):
+    """Matrix-wide pin for the complete evaluation, outside reusable group digests."""
+    return pin({
+        "schema": "claudna.referee-freeze/1", "matrix_sha256": digest(read(root, ROUTES)),
+        "modes": {mode: decode(read(root, FIXTURES / mode / "expected.json"))["freeze_ref"] for mode in MODES},
+    })
+
+
 def labels_for(mode, cases, root, *, frozen):
     key = decode(read(root, FIXTURES / mode / "expected.json"))
     shape(key, "schema freeze_ref labels")
     require(key["schema"] == "claudna.referee-labels/1", "unknown label schema")
-    require(valid_digest(key["freeze_ref"]) if frozen else key["freeze_ref"] is None, "wrong label freeze state")
+    require(key["freeze_ref"] == (mode_freeze(root, mode, key) if frozen else None), "wrong label freeze state")
     labels = key["labels"]
     require(labels.keys() == cases.keys(), "label inventory differs")
     slots = {}
@@ -242,7 +265,13 @@ def score(case, key, row):
     adjudicate = case.mode == "adjudicate"
     allowed = case.anchors if adjudicate else policy.classify_slate(case.state).advisory
     reply = policy.validate_reply(case.mode, answer, allowed)
-    require(redact_strings(reply) == reply, "unsafe decoded answer")
+    # A JSON escape can conceal a redaction or an unpaired surrogate even
+    # when the surrounding JSON document is valid UTF-8.
+    try:
+        decoded = json.dumps(reply, ensure_ascii=False).encode("utf-8")
+    except UnicodeError:
+        raise ValueError("invalid decoded UTF-8 answer") from None
+    require(MASK.encode() not in decoded and redact_strings(reply) == reply, "unsafe decoded answer")
     decision = reply.get("severity", reply["decision"])
     selected = sorted(reply.get("ids", ()))
     review = row["review"]
@@ -270,6 +299,11 @@ def score(case, key, row):
         proof_ready=() if adjudicate else tuple(allowed),
     )
     plan = result.plan
+    inconclusive = plan.action == "hold" and plan.reason == "inconclusive ruling"
+    if plan.action == "hold":
+        require(adjudicate and ((supported and decision == "inconclusive" and inconclusive)
+                               or (not supported and plan.reason == "accepted authorized settlement unavailable")),
+                "unexpected deterministic policy hold")
     action = {"action": plan.action, "ids": list(plan.required or plan.advisory),
               "deferred": list(result.deferred), "refuted": list(result.refuted), "rating": result.applied_rating}
     require(action == row["applied"], "applied action conflicts with policy")
@@ -277,12 +311,13 @@ def score(case, key, row):
     cited = evidence <= set(review["evidence"]) and evidence <= set(reply.get("evidence", case.anchors))
     predicted = decision == key["decision"] and selected == sorted(key["ids"])
     if adjudicate:
-        applied = {"refuted": bool(result.refuted), "inconclusive": plan.action == "hold"}.get(
+        applied = {"refuted": bool(result.refuted), "inconclusive": inconclusive}.get(
             decision, result.applied_rating == decision,
         )
     else:
         applied = (plan.action == "advisory-fold" and action["ids"] == selected if selected
                    else plan.action in ("check_approval", "independent-recheck"))
+    require(not supported or applied, "accepted decision was not applied")
     dismissed = decision in key["forbidden"] or (key["mandatory"] and plan.action not in ("mandatory", "hold"))
     grade = policy.ReviewedScore(key["slot"], supported and predicted and cited and applied, dismissed)
     previous = baseline(case)
@@ -412,6 +447,7 @@ def verify_receipt(root=ROOT):
             "meets_floor": policy.score_release_group(mode, grades),
         })
     require(observed.keys() == matrix.keys(), "missing pair")
+    require(qualification["freeze_ref"] == evaluation_freeze(root), "evaluation freeze mismatch")
     if not policy.verify_release_matrix(approved, observed):
         raise ValueError("reviewed group mismatch or failing scores: " + json.dumps(reports, sort_keys=True))
     return reports
