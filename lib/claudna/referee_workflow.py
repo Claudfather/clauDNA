@@ -527,6 +527,8 @@ def run_polish_round(store, *, owner, host, scope, manifest, digest, coordinator
                 if read() != (binding, originals, evidence):
                     return _hold("changed round after proof")
                 if result.plan.action in ("check_approval", "independent-recheck") and not state.approvals_verified:
+                    if plan.action == "check_approval" and not workers:
+                        return _hold("no referee decision to recheck")
                     if not state.review_slot or evidence.rechecked:
                         return _hold("original rejection needs owner resolution")
                     result = replace(result, plan=replace(result.plan, action="independent-recheck"))

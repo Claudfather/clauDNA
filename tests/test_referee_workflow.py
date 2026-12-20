@@ -543,6 +543,17 @@ def test_independent_approval_retains_the_pinned_no_fold_decision(round_case, le
     assert case.attempts == ["convergence"]
 
 
+@pytest.mark.parametrize("verdict,expected", [("REQUEST_CHANGES", "hold"), ("APPROVE", "check_approval")])
+def test_no_recheck_without_a_referee_decision(round_case, verdict, expected):
+    case = round_case
+    finding = policy.SlateFinding("F1", ("Medium",), verification_possible=False)
+    wait, = case.evidence.waits
+    case.evidence = replace(case.evidence, state=replace(case.state, findings=(finding,)),
+                            waits=(replace(wait, verdict=verdict),))
+    assert case.run().plan.action == expected
+    assert not case.attempts
+
+
 def test_verdict_recheck_needs_the_final_ruling_even_without_advisories(round_case):
     case = round_case
     finding = policy.SlateFinding("F1", ("High",), validity_disputed=True)
