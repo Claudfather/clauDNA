@@ -63,6 +63,8 @@ if action == "unsafe":
     answer = answer.replace("Reason", secret)
 if action == "escaped":
     answer = answer.replace("Reason", secret.replace("a", "\\u0061"))
+if action == "masked":
+    answer = answer.replace("Reason", "\\u005bREDACTED\\u005d")
 if action == "invalid":
     answer = '{"decision":"rated"}'
 send("assistant", message=dict(role="assistant", model="wrong" if action == "model" else model,
@@ -372,7 +374,7 @@ def test_renderer_rejects_unexpected_labels_or_private_context(prepare):
 
 @pytest.mark.parametrize("action", [
     "early", "tools", "denied", "model", "different", "tool-event", "missing", "extra", "truncated",
-    "unsafe", "escaped", "invalid", "diagnostic", "nonzero", "missing-load", "partial-load", "runtime-drift",
+    "unsafe", "escaped", "masked", "invalid", "diagnostic", "nonzero", "missing-load", "partial-load", "runtime-drift",
 ])
 def test_bad_evidence_is_only_a_safe_rejection(prepare, action):
     driver = prepare(action, mode="convergence")

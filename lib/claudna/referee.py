@@ -1159,10 +1159,17 @@ def replay_outcome(
         )
     if settlement.semantic_support_verified is not True or settlement.disposition != "accepted":
         return hold("accepted authorized settlement unavailable")
-    try:
-        from .redact import redact_strings, redact_text
+    return _apply_reply(state, plan, packet_obj, settlement.raw_reply, proof_ready, settlement.full_refutation_verified)
 
-        raw_reply = settlement.raw_reply
+
+def _apply_reply(state, plan, packet_obj, raw_reply, proof_ready, full_refutation_verified):
+    """Pure policy partition. Only replay_outcome can consume a verified settlement."""
+    def hold(reason):
+        return OutcomeReplay(SlatePlan("hold", reason=reason, independent_required=plan.independent_required))
+
+    try:
+        from .redact import MASK, redact_strings, redact_text
+
         if (not isinstance(raw_reply, str) or len(raw_reply.encode("utf-8")) > 65536
                 or redact_text(raw_reply) != raw_reply):
             return hold("unsafe or oversized reply")
@@ -1170,10 +1177,10 @@ def replay_outcome(
         allowed = ([anchor["id"] for anchor in packet_obj["evidence"]]
                    if plan.action == "adjudicate" else plan.advisory)
         reply = validate_reply(plan.action, raw_reply, allowed)
-        if redact_strings(reply) != reply:
+        # Reject escaped masking markers as well as invalid UTF-8 evidence.
+        decoded = json.dumps(reply, ensure_ascii=False).encode("utf-8")
+        if MASK.encode() in decoded or redact_strings(reply) != reply:
             return hold("unsafe or oversized reply")
-        # Escaped, unpaired surrogates are not valid UTF-8 evidence.
-        json.dumps(reply, ensure_ascii=False).encode("utf-8")
     except (ImportError, ReplyError, UnicodeError, KeyError, TypeError, RecursionError):
         return hold("malformed packet or reply")
 
@@ -1184,7 +1191,7 @@ def replay_outcome(
         refuted = ()
         rating = reply.get("severity")
         if reply["decision"] == "refuted":
-            if settlement.full_refutation_verified is not True:
+            if full_refutation_verified is not True:
                 return hold("complete refutation proof unavailable")
             if disputed.prior_unclosed is None:
                 refuted = (plan.dispute_id,)
@@ -1494,7 +1501,8 @@ def referee_inputs(root, mode: str) -> dict[str, str]:
         "skills/polish/SKILL.md", "skills/deliver/SKILL.md",
         "skills/_shared/contracts/referee-handoff.md", "skills/_shared/contracts/polish-result.md",
         "skills/_shared/workflow-continuity.md", "skills/delegate/native-clis.md",
-        "scripts/referee_eval.py", "scripts/redact.py",
+        "skills/_shared/codex-tools.md", "skills/delegate/SKILL.md",
+        "scripts/referee_eval.py", "scripts/redact.py", "scripts/delegate.py",
         f"tests/fixtures/referee/{mode}/cases.json", f"tests/fixtures/referee/{mode}/expected.json",
     ))
     # Conservative closure over loaded runtime helpers, including package entrypoints.
@@ -1512,31 +1520,111 @@ def referee_inputs(root, mode: str) -> dict[str, str]:
     return inventory
 
 
-def main() -> int:
-    """One offline disposition calculation. No dispatch, credentials or claim of approval."""
-    import sys
+def _array(value):
+    if not isinstance(value, list):
+        raise ValueError("array required")
+    return tuple(value)
+
+
+def _project_request(plan, projection):
+    """Rebuild from indexed facts. Never accept a serialized packet as input."""
+    if not isinstance(projection, dict) or not isinstance(projection["subject"], dict):
+        raise ValueError("invalid projection")
+    fields = projection.copy()
+    subject = fields.pop("subject").copy()
+    subject["exclusions"] = _array(subject["exclusions"])
+    excerpts = tuple(NeutralExcerpt(**row) for row in _array(fields.pop("excerpts")))
+    required = _array(fields.pop("required_ids"))
+    if _project_excerpts(excerpts, required) is None:
+        raise ValueError("incomplete evidence")
+    if plan.action == "adjudicate" and fields == {"finding_id": plan.dispute_id}:
+        return project_adjudication(
+            AdjudicationSubject(**subject), excerpts, required_ids=required, source_coverage_verified=True,
+            safe_disclosure_verified=True, max_bytes=65536,
+        )
+    if plan.action != "convergence" or fields.keys() != {"advisories", "closures", "regressions"}:
+        raise ValueError("unexpected projection")
+    subject["downstream_dependencies"] = _array(subject["downstream_dependencies"])
+
+    def history(name, cls=AdvisoryHistory):
+        return tuple(cls(**dict(item, impact=_array(item["impact"]), evidence_ids=_array(item["evidence_ids"])))
+                     for item in _array(fields[name]))
+
+    closed, regressions = history("closures"), history("regressions")
+    return project_convergence(
+        ConvergenceSubject(**subject), history("advisories", EligibleAdvisory), excerpts,
+        eligible_ids=plan.advisory, verified_closures=closed, closure_ids=tuple(row.finding_id for row in closed),
+        observed_regressions=regressions, regression_ids=tuple(row.finding_id for row in regressions),
+        snapshot_verified=True, eligible_slate_verified=True, safe_disclosure_verified=True, max_bytes=65536,
+    )
+
+
+def _policy_request(request):
     from dataclasses import asdict
+
+    apply = request.get("op") == "apply"
+    expected = {"op", "state", "packet_sha256", "reply"} if apply else {"op", "state"}
+    if request.keys() != expected or request["op"] not in ("classify", "apply"):
+        raise ValueError("invalid operation")
+    data = request["state"].copy()
+    verdicts = _array(data.pop("verdicts"))
+    if not verdicts or any(v not in ("APPROVE", "REQUEST_CHANGES") for v in verdicts):
+        raise ValueError("incomplete verdicts")
+    projection = data.pop("projection", None)
+    ready = _array(data.pop("proof_ready", []))
+    contradictions = _array(data.pop("refutation_checks", []))
+    data["findings"] = tuple(SlateFinding(**dict(item, ratings=_array(item["ratings"])))
+                             for item in _array(data["findings"]))
+    data["preference"] = RefereePreference(**data["preference"])
+    state = SlateState(**data, approvals_verified=all(v == "APPROVE" for v in verdicts))
+    plan = classify_slate(state)
+    if plan.action not in ("adjudicate", "convergence"):
+        if apply or projection is not None:
+            raise ValueError("no permitted question")
+        return {"policy": asdict(plan)}
+    packet = _project_request(plan, projection)
+    body = _packet_data(state, plan, packet)
+    if body is None or (plan.action == "convergence"
+                        and body["stop_needs_independent_recheck"] == state.approvals_verified):
+        raise ValueError("inconsistent packet")
+    if not apply:
+        return {"policy": asdict(plan), "packet": body, "packet_sha256": packet.digest}
+    if packet.digest != request["packet_sha256"]:
+        raise ValueError("changed packet")
+    reply = request["reply"]
+    raw = reply if isinstance(reply, str) else json.dumps(reply, separators=(",", ":"), allow_nan=False)
+    # Only established, individually checked counterevidence IDs can supply
+    # coverage. The parent still has to verify their relevance and completeness.
+    cited = decode_reply(raw).get("evidence", [])
+    refuted = bool(contradictions) and all(check in cited for check in contradictions)
+    result = _apply_reply(state, plan, body, raw, ready, refuted)
+    return {"policy": asdict(result.plan), "rating": result.applied_rating, "refuted": result.refuted}
+
+
+def main() -> int:
+    """One offline calculation, without dispatch, job authority or a verdict."""
+    import sys
 
     try:
         raw = sys.stdin.buffer.read(65537)
         if len(raw) > 65536 or len(sys.argv) != 1:
             raise ValueError("invalid policy request")
-        data = decode_reply(raw.decode())
-        if not isinstance(data["findings"], list):
-            raise ValueError("expected findings")
-        for item in data["findings"]:
-            if not isinstance(item["ratings"], list):
-                raise ValueError("expected ratings")
-            item["ratings"] = tuple(item["ratings"])
-        data["findings"] = tuple(SlateFinding(**row) for row in data["findings"])
-        data["preference"] = RefereePreference(**data["preference"])
-        plan = classify_slate(SlateState(**data))
-        print(json.dumps({"policy": asdict(plan)}, sort_keys=True, allow_nan=False))
+        result = _policy_request(decode_reply(raw.decode()))
+        payload = _safe_payload(result, 65536)
+        if payload is None:
+            raise ValueError("unsafe policy output")
+        sys.stdout.buffer.write(payload + b"\n")
         return 0
-    except (ValueError, TypeError, KeyError, RecursionError):
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError, ImportError, OSError):
         print('{"error":"invalid policy input"}')
         return 2
 
 
 if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+
+    # -I -S omits the checkout. Resolve only this installed package's redactor.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    __package__ = "claudna"
     raise SystemExit(main())

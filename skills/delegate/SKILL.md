@@ -27,6 +27,11 @@ Infer the lens from ordinary intent and announce it; the user need not write a d
 
 Derive a compact five-part brief from the conversation and inspected source: **objective; source/base and owned scope; preservation constraints; expected output and evidence/check; time bound**. Fill known details yourself; clarify only a material ambiguity that blocks authorized work.
 
+For a private Polish referee intent, follow [referee isolation](native-clis.md#referee-isolation).
+Ordinary Delegate requests cannot run or settle it. Preserve the original job
+and binding for owner readback. An unknown launch or finish blocks work on the
+affected slice. Never convert the question to a consult or resubmit it.
+
 ## Route by native host
 
 For `status`, go directly to Step 2. For a new task use the host running this skill, even when its chat model comes from another provider. A coordinator needs a verified way to own the job. It need not be available as a worker.

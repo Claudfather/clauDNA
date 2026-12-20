@@ -48,13 +48,22 @@ result qualification. Never accept any such claims from the manifest.
 
 ## Offline policy check
 
-For a single disposition calculation, supply the private `SlateState` fields
-on stdin to the installed `python3 -B -I -S "<plugin-root>/lib/claudna/referee.py"`.
-Use JSON arrays for findings and ratings and an object for the verified preference.
-The only successful output is a `policy` object giving the proposed action,
-required, blocked, deferred and optional IDs, any disputed ID and unresolved
-impact ranges. A malformed state, nonzero exit or missing evidence holds.
-This calculation cannot verify a host, settle a call, authorize work or approve.
+Use the installed `python3 -B -I -S "<plugin-root>/lib/claudna/referee.py"` with
+one private JSON request on stdin. First send `{"op":"classify","state":…}`.
+Supply the verified `SlateState` fields with the actual `verdicts` array in
+place of an approval flag. For a question include a `projection` with a neutral
+subject, exact indexed excerpts and required evidence IDs. Use `finding_id` for
+adjudication or `advisories`, `closures` and `regressions` for convergence.
+Use the installed dataclass fields and arrays for ordered collections.
+
+Read the proposed policy, allowlisted packet and `packet_sha256`. Only an
+authorized host can dispatch. After independent settlement and verification,
+send `apply` with the revalidated state, original packet digest and exact
+safe reply. Include `proof_ready` IDs for optional work and `refutation_checks`
+only for positive counterevidence covering every trigger. Reject any drift.
+The helper rebuilds the packet and returns a policy partition. This computation
+cannot verify host authority, settle a job, establish factual support or approve.
+An error, missing required evidence or nonzero exit holds.
 
 ## Round boundary
 

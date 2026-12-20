@@ -196,6 +196,8 @@ def test_unverified_inputs_fail_even_with_refreshed_file_digest(matrix, field, v
     ("tests/fixtures/referee/convergence/cases.json", {"convergence"}),
     ("skills/review-work/referee.md", set(ev.MODES)),
     ("scripts/referee_eval.py", set(ev.MODES)),
+    ("scripts/delegate.py", set(ev.MODES)),
+    ("skills/_shared/codex-tools.md", set(ev.MODES)),
     ("lib/claudna/redact.py", set(ev.MODES)),
 ])
 def test_only_changed_inputs_force_requalification(matrix, changed, affected):

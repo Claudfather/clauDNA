@@ -77,6 +77,17 @@ sequential execution may proceed with that limit stated. A required independent
 review remains unsatisfied; self-review cannot satisfy it. Do not report a spawned
 reviewer from a shell command or final-answer self-report alone.
 
+### Referee isolation
+
+No same-host referee is qualified. A non-inheriting spawn can still load tools
+or other instructions. The [private referee handoff](contracts/referee-handoff.md)
+requires a fresh worker, verified empty tool and connector inventories, no
+inherited material or side effects, and independent proof of the complete loaded
+request. Preserve the actual spawn ID, served model, effort, terminal wait and
+single safe reply. A denial, unexpected child, tool event, incomplete output or
+uncertain wait blocks use. Never retry a submitted question or substitute a
+general reviewer. Keep the original intent until the owner verifies settlement.
+
 ## Root, worktree and continuity boundaries
 
 Ordinary skill shell calls do not inherit a hook environment. Resolve an absolute

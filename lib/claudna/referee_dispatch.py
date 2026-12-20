@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Protocol, Union
 
 from . import delegation as delegate
-from .redact import redact_strings, redact_text
+from .redact import MASK, redact_strings, redact_text
 from .referee import (
     AdjudicationPacket, AdjudicationSubject, ConvergencePacket, ConvergenceSubject, decode_reply, route_model_matches,
     validate_reply,
@@ -287,7 +287,9 @@ def _receipt(inspector, observed, state, host, message, wire, ids, diagnostic):
             _require(redact_text(raw) == raw)
             mode = "adjudicate" if host.effort == "high" else "convergence"
             reply = validate_reply(mode, raw, ids)
-            _safe(_json(reply), reply)
+            decoded = _json(reply)
+            _safe(decoded, reply)
+            _require(MASK.encode() not in decoded)
             valid = True
         except (OSError, ValueError, TypeError, AttributeError, RuntimeError):
             pass

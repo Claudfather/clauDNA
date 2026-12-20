@@ -486,3 +486,17 @@ expose it to candidate jobs. Compare the reviewed source, complete groups and
 digests of the matrix, approval and qualification. An unavailable or mismatched
 review blocks promotion. A file that agrees with itself cannot establish who
 approved the result. Preserve the ordinary package and release checks as well.
+
+### Withdrawing the last qualified route
+
+If the last valid approval for either mode is withdrawn, stop new referee
+dispatches and hold promotion. Have each original owner reconcile issued jobs
+before resuming affected work. Preserve all required findings, verdicts, used
+rounds and remaining allowance. Apply legacy rules only to unstarted work.
+
+Review a revert of activation as a unit. Restore the empty disabled inventory,
+remove active evidence claims, close the runner and restore the offline
+self-test. Retain prior private evidence. Verify that ordinary requests cannot
+launch or settle referee work, then repeat the full source and package checks
+on the exact revert. An opt-out or missing receipt cannot qualify an enabled
+revision for release.

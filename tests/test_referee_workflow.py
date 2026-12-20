@@ -251,18 +251,64 @@ def test_joint_closure_needs_matching_results_for_both_consumers():
     assert workflow.verified_closures(checks, outcomes, pins) == ("F1",)
 
 
-def test_private_policy_helper_has_no_dispatch_or_authority_flags(round_case, tmp_path):
+@pytest.mark.parametrize("mode", ["adjudicate", "convergence"])
+def test_private_policy_helper_rebuilds_anchored_input_without_dispatch_or_authority(round_case, tmp_path, mode):
     from dataclasses import asdict
     import subprocess
     import sys
 
-    request = asdict(round_case.state)
-    argv = [sys.executable, "-B", "-I", "-S", str(policy.__file__)]
-    child = subprocess.run(argv, cwd=tmp_path, input=json.dumps(request), text=True, capture_output=True, check=True)
-    assert json.loads(child.stdout)["policy"]["action"] == "adjudicate"
-    for bad in (json.dumps(dict(request, qualified=True)), '{"findings":[],"findings":[]}', "x"*65537):
-        child = subprocess.run(argv, cwd=tmp_path, input=bad, text=True, capture_output=True)
-        assert child.returncode == 2 and json.loads(child.stdout) == {"error": "invalid policy input"}
+    case = round_case
+    if mode == "convergence":
+        approved_advisories(case)
+    state = asdict(case.evidence.state)
+    del state["approvals_verified"]
+    state["verdicts"] = [case.evidence.waits[0].verdict]
+    fact = policy.NeutralExcerpt("E1", 0, case.body.decode(), sha256(case.body))
+    projection = dict(excerpts=[asdict(fact)], required_ids=["E1"])
+    if mode == "adjudicate":
+        subject = policy.AdjudicationSubject("Recover", (), "Expired", "Recover", "Retry", "Impact")
+        projection.update(subject=asdict(subject), finding_id="F1")
+        reply = case.rating
+    else:
+        subject = policy.ConvergenceSubject("Recover", (), 2, 1, 0, 1, "One check", False, ())
+        rows = [asdict(policy.EligibleAdvisory(row.finding_id, row.ratings, ("E1",), "Reuse", "one file", "test"))
+                for row in case.evidence.state.findings]
+        projection.update(subject=asdict(subject), advisories=rows, closures=[], regressions=[])
+        reply = dict(decision="continue", ids=["F1"], benefit="Consistent retry", risk="Regression",
+                     check="Run test", reason="Verify recovery")
+        state["proof_ready"] = ["F1"]
+    request = {"op": "classify", "state": dict(state, projection=projection)}
+
+    def invoke(value, error=False):
+        argv = [sys.executable, "-B", "-I", "-S", str(policy.__file__)]
+        raw = value if isinstance(value, str) else json.dumps(value)
+        child = subprocess.run(argv, cwd=tmp_path, input=raw, text=True, capture_output=True)
+        assert child.returncode == (2 if error else 0), child.stdout
+        result = json.loads(child.stdout)
+        if error:
+            assert result == {"error": "invalid policy input"}
+        return result
+
+    initial = invoke(request)
+    assert initial["policy"]["action"] == mode
+    assert initial["packet"]["evidence"] == [{"id": "E1", "excerpt": case.body.decode()}]
+    assert "verdicts" not in json.dumps(initial["packet"])
+    apply = dict(request, op="apply", packet_sha256=initial["packet_sha256"], reply=reply)
+    result = invoke(apply)
+    if mode == "adjudicate":
+        assert result["rating"] == "Medium" and result["policy"]["action"] == "convergence"
+        refute = dict(apply, reply=dict(decision="refuted", evidence=["E1"], reason="No trigger"))
+        assert invoke(refute)["policy"]["action"] == "hold"
+        masked = dict(apply, reply=dict(reply, reason="[REDACTED]"))
+        assert invoke(masked)["policy"]["action"] == "hold"
+    else:
+        assert result["policy"]["action"] == "advisory-fold" and result["policy"]["advisory"] == ["F1"]
+    for bad in (dict(request, qualified=True), dict(apply, packet_sha256="a"*64),
+                dict(request, state=dict(request["state"], approvals_verified=True)),
+                '{"findings":[],"findings":[]}', "x"*65537):
+        invoke(bad, error=True)
+    projection["excerpts"][0]["text"] = "changed"
+    invoke(apply, error=True)
     assert not list(tmp_path.glob("*.pyc"))
 
 
