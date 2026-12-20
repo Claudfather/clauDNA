@@ -7,6 +7,7 @@ import shlex
 import subprocess
 import sys
 import time
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import pytest
@@ -52,6 +53,9 @@ if expected_config := os.environ.get("EXPECTED_GIT_CONFIG"):
     assert os.environ.get("GIT_CONFIG_GLOBAL") == expected_config
     assert "GIT_DIR" not in os.environ and "GIT_INDEX_FILE" not in os.environ
 Path(os.environ["WORKER_STARTED"]).touch()
+if release := os.environ.get("RELEASE_WORKER"):
+    while not Path(release).exists():
+        time.sleep(0.02)
 if os.environ.get("FIXTURE_MODE") == "timeout":
     time.sleep(30)
 records = json.loads((Path(os.environ["FIXTURE_ROOT"]) / "delegation" / (provider + ".json")).read_text())["records"]
@@ -66,7 +70,7 @@ if provider == "claude":
         answer = " " + answer + " "
     records[-1]["result"] = "wrong answer" if mode == "wrong-answer" else answer
 else:
-    assert sys.argv[1:] == ["exec", "--sandbox", "read-only", "--json", "-"]
+    assert sys.argv[1:] == ["exec", "--sandbox", os.environ.get("SANDBOX", "read-only"), "--json", "-"]
 for record in records:
     print(json.dumps(record), flush=True)
 """, encoding="utf-8")
@@ -434,6 +438,79 @@ def fixture_job(harness, tmp_path, parent, provider):
         "owned_paths": ["probe.txt"], "task": "Fixture consultation", "deadline_seconds": 5,
         "workspace_owned": True, "read_only": True,
     }
+
+
+@contextmanager
+def running_worker(harness, payload, marker):
+    """Wait for a real child of a separate launcher to reach its release barrier."""
+    release = marker.with_suffix(".release")
+    env = dict(harness, WORKER_STARTED=str(marker), RELEASE_WORKER=str(release),
+               SANDBOX="read-only" if payload["read_only"] else "workspace-write")
+    command = [sys.executable, "-B", "-S", str(ROOT / "scripts/delegate.py"), "run", "--request", "-"]
+    with subprocess.Popen(command, env=env, cwd=harness["HOME"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as handle:
+        try:
+            handle.stdin.write(json.dumps(dict(payload, deadline_seconds=30)))
+            handle.stdin.close()
+            handle.stdin = None
+            deadline = time.monotonic() + 12
+            while not marker.exists() and handle.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert marker.exists(), handle.communicate(timeout=1)
+            yield
+        finally:
+            release.touch()
+            stdout, stderr = handle.communicate(timeout=8)
+        assert handle.returncode == 0 and not stderr, (stdout, stderr)
+        assert json.loads(stdout)["cleanup"] == "complete"
+
+
+def test_concurrent_cross_host_consults_and_independent_worktree_edits(harness, tmp_path):
+    other = "00000000-0000-4000-8000-000000000002"
+    capture_parent(harness)
+    capture_parent(harness, "claude", sid=other)
+    first = fixture_job(harness, tmp_path, "codex", "claude")
+    work = Path(first["cwd"])
+    assert process(harness, ["git", "-C", str(work), "add", "probe.txt"]).returncode == 0
+    assert process(harness, ["git", "-C", str(work), "-c", "user.name=Test", "-c",
+                             "user.email=test@example.invalid", "commit", "-qm", "track probe"]).returncode == 0
+    alias = tmp_path / "alias"
+    alias.symlink_to(work, target_is_directory=True)
+    (work / "nested").mkdir()
+    linked = tmp_path / "linked"
+    assert process(harness, ["git", "-C", str(work), "worktree", "add", "-q", "--detach", str(linked)]).returncode == 0
+    second = dict(first, parent_provider="claude", provider="codex", parent_sid=other, cwd=str(alias))
+    edit = dict(second, read_only=False, cwd=str(linked))
+
+    def conflict(payload):
+        rc, result = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
+        assert rc == 1 and result["outcome"] == "busy" and not result["job_id"], result
+        assert result["coordination"]["category"] == "workspace_conflict"
+        assert result["coordination"]["job_id"] and result["coordination"]["parent_sid"]
+        assert not Path(harness["WORKER_STARTED"]).exists()
+
+    with ExitStack() as stack:
+        stack.enter_context(running_worker(harness, first, tmp_path / "reader1"))
+        assert cli(harness, "delegate.py", "preflight")[1]["outcome"] == "ready"
+        stack.enter_context(running_worker(harness, edit, tmp_path / "editor"))
+        with running_worker(harness, second, tmp_path / "reader2"):
+            status = cli(harness, "delegate.py", "status", "--parent", SID)[1]
+            assert len({job["job_id"] for job in status["active"]["jobs"]}) == 3
+            conflict(dict(edit, cwd=str(alias / "nested")))
+            conflict(edit)
+            conflict(dict(first, cwd=str(linked)))
+            assert cli(harness, "delegate.py", "reconcile")[1]["outcome"] == "busy"
+        conflict(dict(edit, cwd=str(work)))
+        conflict(edit)
+    assert cli(harness, "delegate.py", "reconcile")[1] == {"outcome": "idle"}
+    for sid, count in ((SID, 1), (other, 2)):
+        status = cli(harness, "delegate.py", "status", "--parent", sid)[1]
+        assert status["active"] is None and len(status["delegations"]) == count
+        for job in status["delegations"]:
+            assert job["cleanup"] == "complete"
+            assert cli(harness, "delegate.py", "settle", "--request", "-", payload={
+                "parent_sid": sid, "job_id": job["job_id"], "decision": "accepted", "evidence": "Checked fixture",
+            })[0] == 0
 
 
 @pytest.mark.parametrize(("parent", "provider"), [("claude", "codex"), ("grok-build", "codex"), ("grok-build", "claude")])
