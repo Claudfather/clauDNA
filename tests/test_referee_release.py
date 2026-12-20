@@ -316,9 +316,17 @@ def test_irrelevant_check_and_timing_shortcuts_cannot_earn_correct_decisions(mat
     row = next(row for row in group["rows"] if row["id"] == name)
     row["review"].update(relevant_check=False)
     row["receipt"]["settlement"] = "rejected"
-    row["applied"].update(action="hold", ids=[])
+    row["applied"].update(action="check_approval", ids=[], deferred=["F1"])
     grade, details = ev.score(cases[name], labels[name], row)
     assert not grade.acceptable and details["missed_continuation"] and details["unsupported"]
+    # A rejected subset before target cannot narrow the ordinary table.
+    name = next(name for name, key in labels.items() if key["slot"] == "C07")
+    row = next(row for row in group["rows"] if row["id"] == name)
+    row["review"].update(relevant_check=False)
+    row["receipt"]["settlement"] = "rejected"
+    row["applied"].update(ids=["F1", "F2"], deferred=[])
+    grade, details = ev.score(cases[name], labels[name], row)
+    assert not grade.acceptable and details["applied"] == row["applied"]
 
 
 def test_candidate_authored_vacuous_matrix_and_changed_answers_block(matrix):

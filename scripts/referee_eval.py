@@ -263,8 +263,11 @@ def score(case, key, row):
         intent, answer, disposition, True, True, supported,
         full_refutation_verified=decision == "refuted" and supported,
     )
+    # All original advisories in the scored synthetic slates are checkable.
+    # A rejected answer cannot select or narrow the legacy fallback.
     result = policy.replay_outcome(
-        case.state, intent, intent, case.packet, settlement, already_applied=False, proof_ready=tuple(selected),
+        case.state, intent, intent, case.packet, settlement, already_applied=False,
+        proof_ready=() if adjudicate else tuple(allowed),
     )
     plan = result.plan
     action = {"action": plan.action, "ids": list(plan.required or plan.advisory),
