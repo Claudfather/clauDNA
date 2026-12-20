@@ -831,7 +831,7 @@
     "agents/spec-reviewer.md": "27422c452fe226bf12c00a83b5337d0d836697c3e0ec44c1fcb8bec959607185",
     "agents/vercel-ops.md": "f724612f520f945193a909319cc0a3cd1928d1bc9bcdf005b22eac4c003da5ee",
     "lib/claudna/__init__.py": "adec830c4941fa15c3414bb5de657bfc35bfca389f55f31d87adf006eb0ab960",
-    "lib/claudna/delegation.py": "11f40d9b64e7cb69fecb3329bc50b9eb56cd9ab594125e21089191d5bd87855a",
+    "lib/claudna/delegation.py": "9337c601bbcc47086febf2f5118fb08e554e4cf778784968540a605697cd901b",
     "lib/claudna/package_support/host-policy.json": "595056dad19cd8181e7ef69bd6ad67c9ebcbcb0d1578f4fb5532d95242418c51",
     "lib/claudna/redact.py": "5d6bd49696b23e9398c39c0a7f9cf8bf273c4d99f11f73d4358804155b60961f",
     "lib/claudna/referee.py": "5d4589e3ab499e952e16e209a885b7689477df71f5a6d6ed75e8f5a1df2d87a6",

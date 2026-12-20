@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Native Sonnet Simplify requests enough inline Bash output for large diffs up to Claude Code’s limit. It reports missing diff evidence separately from duplicate reviewers. Full patch verification remains required.
+
 ### Added
 - Polish can evaluate a disputed finding and then the value of another cleanup round in one private workflow. Both modes remain inactive pending verified isolation and an independently reviewed live benchmark. Deliver forwards `--no-referee`. Offline tests exercise the decisions without launching a model.
 - Maintainers can build and inspect an OpenCode V2 project-skill export from the same portable sources. Native behavior remains unverified.
