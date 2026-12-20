@@ -189,6 +189,7 @@ def test_unverified_inputs_fail_even_with_refreshed_file_digest(matrix, field, v
 @pytest.mark.parametrize("changed,affected", [
     ("skills/build/SKILL.md", set()),
     ("tests/fixtures/referee/convergence/cases.json", {"convergence"}),
+    ("skills/review-work/severity-categories.md", {"adjudicate"}),
     ("skills/review-work/referee.md", set(ev.MODES)),
     ("scripts/referee_eval.py", set(ev.MODES)),
     ("scripts/delegate.py", set()),
@@ -205,6 +206,8 @@ def test_only_changed_inputs_force_requalification(matrix, changed, affected):
     for (mode, _), pair in pairs.items():
         current = policy.referee_inputs(root, mode)
         assert (ev.input_digest(pair, before[mode]) != ev.input_digest(pair, current)) == (mode in affected)
+        key = ev.decode(ev.read(root, ev.FIXTURES / mode / "expected.json"))
+        assert (ev.mode_freeze(root, mode, key) != key["freeze_ref"]) == (mode in affected)
     if affected:
         with pytest.raises(ValueError, match="drift"):
             ev.verify_receipt(root)

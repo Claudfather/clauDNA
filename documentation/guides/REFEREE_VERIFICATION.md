@@ -58,6 +58,11 @@ as a failed qualification.
   `make referee-eval` checks collected live evidence offline and must fail
   while qualification is missing.
 
+A change confined to the severity rubric requires fresh adjudication. Reuse
+the cleanup group only when its frozen inputs and route still match. Changes
+to the shared role, scorer or runtime require both modes to qualify again.
+Independently review the complete set before release.
+
 Synthetic permission covers invented data only. Before handling real review
 data, establish the applicable retention terms, permitted content and owner
 approval for disclosure and storage. Keep private records out of public reports.

@@ -1443,8 +1443,10 @@ def referee_inputs(root, mode: str) -> dict[str, str]:
             "session_store/continuity.py", "session_store/review_snapshot.py",
         )
     }
+    if mode == "adjudicate":
+        paths.add("skills/review-work/severity-categories.md")
     paths.update((
-        "skills/review-work/referee.md", "skills/review-work/severity-categories.md",
+        "skills/review-work/referee.md",
         "skills/review-work/SKILL.md", "skills/review-work/multi-pr.md",
         "skills/polish/SKILL.md", "skills/deliver/SKILL.md",
         "skills/_shared/contracts/referee-handoff.md", "skills/_shared/contracts/polish-result.md",
