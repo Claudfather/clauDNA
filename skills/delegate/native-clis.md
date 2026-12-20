@@ -60,6 +60,39 @@ The corrected Claude helper passed under the user's configured Auto mode and, se
 
 Codex supplies `thread.started.thread_id`, final agent-message records and `turn.completed`. Claude supplies a `result` with `session_id`, `subtype: success` and `is_error: false`. Native errors/turn failure, nonzero exit or missing identity/completion are incomplete. Claude's bounded, redacted `permission_denials` return separately for parent review; history retains their count. A denied required action without an independently verified permitted result means rejection. An optional diagnostic denial is not automatically a failed task. The parent's review decides task correctness and prose-only refusals; no keyword classifier or model self-certification. Unknown served model/quota remains unknown.
 
+## Referee isolation
+
+No referee route is qualified. Ordinary Delegate requests cannot select the
+private synthetic candidate. Do not substitute a read-only job, reuse a
+conversation, run a trial to select a model, or change account, hooks or
+settings. Adjudication holds when unavailable. For unavailable convergence,
+Polish applies its existing limits. An uncertain submission blocks the affected
+work until its original outcome is known.
+
+Claude Code 2.1.353 exposes an empty `--tools` list, strict MCP selection,
+stream replay, hook events, effort and a fresh session ID. Replay acknowledges
+CLI input. The CLI help supplies no independent inventory of inherited
+instructions, effective connectors, hook effects or the exact message loaded
+by the model. Bare mode also changes subscription authentication. Neither the
+current Claude controls alone nor Codex's read-only sandbox establishes the
+required isolation. Same-host workers and other host pairs remain unsupported.
+
+The isolated Codex-to-Claude test driver needs a captured, open private
+parent, its current scoped synthetic selection and a trusted host observer.
+The observer must verify the exact executable, model, billing, fresh context,
+empty tool inventory and loaded input independently of worker prose. A fake
+observer exercises only offline transport and recovery. Production and release
+still require separate native qualification and reviewed live benchmark results.
+
+The candidate uses the existing foreground slot and reserves its job before
+launch. The original private session retains a bounded answer or safe rejection.
+The operation binds the exact artifact and digest separately from the v1 job.
+Retain the returned binding digest independently. Only the original coordinator
+with current authority can settle through the candidate after an observed
+finish. Ordinary `settle` refuses these jobs. A missing binding, changed
+selection, absent finish or transfer to another coordinator holds the case.
+Never rebuild trust from a newly computed digest or resubmit an uncertain job.
+
 ## Lifecycle
 
 `<state>/delegation/` holds one stable empty `.lock` and, while unresolved, private `active.json` (at most 32 KiB). Prompt and bounded output pass through pipes; no per-job directories, dependency copies, raw transcript copies or generated launchers. The internal-child marker prevents clauDNA hooks from attributing child activity to the parent; other required policies remain enabled.
