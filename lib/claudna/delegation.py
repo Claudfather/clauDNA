@@ -23,7 +23,9 @@ from claudna.session_store.events import AGENT_CLIS, SESSION_PROVIDERS
 from claudna.session_store.fsio import atomic_write_json, ensure_dir, exclusive_lock, read_json
 from claudna.session_store.paths import CHILD_ENV, GrokIdentityError, InvalidSessionId, grok_session_id, validate_sid
 from claudna.session_store.project import load_lifecycle, session_facts
-from claudna.session_store.store import SessionHandle, SessionStore, StoreError, captured_lifecycle, record_delegation
+from claudna.session_store.store import (
+    NotAppendable, SessionHandle, SessionStore, StoreError, captured_lifecycle, record_delegation,
+)
 
 RECORD_LIMIT, RESPONSE_LIMIT, TAIL_LIMIT = 1048576, 65536, 16384
 PAYLOAD_LIMIT = 32768
@@ -290,7 +292,7 @@ def _check_lifecycle_file(parent: SessionHandle) -> None:
         raise DelegationError("unsafe parent lifecycle file")
 
 
-def _parent(store: SessionStore, sid: str, provider: str):
+def _parent(store: SessionStore, sid: str, provider: str, *, finishing: bool = False):
     parent = store.session(sid)
     _check_lifecycle_file(parent)
     capture_state = parent.capture_state()
@@ -300,6 +302,8 @@ def _parent(store: SessionStore, sid: str, provider: str):
     if facts.status == "unknown" or facts.agent_cli != provider:
         raise ParentUnavailable("parent provider does not match recorded session",
                                 "parent_provider_mismatch", capture_state)
+    if provider == "codex" and facts.status == "closed" and not finishing:
+        raise ParentUnavailable("Codex parent session is closed", "parent_closed", capture_state)
     return parent
 
 
@@ -337,6 +341,20 @@ def codex_preflight(store: SessionStore) -> dict:
     return preflight(store, "codex")
 
 
+def _codex_ids() -> set[str]:
+    """Either native alias can identify this shell. If both exist they must agree."""
+    return {sid for name in ("CODEX_THREAD_ID", "CODEX_SESSION_ID") if (sid := os.environ.get(name))}
+
+
+def _grok_shell() -> bool:
+    return os.environ.get("CURSOR_AGENT") == "1" and bool(os.environ.get("CURSOR_CONVERSATION_ID"))
+
+
+def _codex_host_conflict() -> bool:
+    return _grok_shell() or any(os.environ.get(name) for name in (
+        "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "GROK_SESSION_ID"))
+
+
 def preflight(store: SessionStore, host: str, provider: str | None = None) -> dict:
     """Read-only readiness check. Grok's task-specific choice stays with the coordinator."""
     if host not in ("codex", "grok-build") or (provider is not None and (
@@ -350,12 +368,12 @@ def preflight(store: SessionStore, host: str, provider: str | None = None) -> di
         if host == "grok-build":
             sid = _grok_parent(store).sid
         else:
-            thread_id, session_id = os.environ.get("CODEX_THREAD_ID"), os.environ.get("CODEX_SESSION_ID")
-            sid = thread_id or session_id
-            if not sid:
+            ids = _codex_ids()
+            if not ids:
                 return {"outcome": "blocked", "reason": "missing_native_identity"}
-            if thread_id and session_id and thread_id != session_id:
+            if len(ids) != 1 or _codex_host_conflict():
                 return {"outcome": "blocked", "reason": "conflicting_native_identity"}
+            sid, = ids
             validate_sid(sid)
             _parent(store, sid, "codex")
     except InvalidSessionId:
@@ -400,9 +418,6 @@ def _validate(request: Request, store: SessionStore) -> SessionHandle:
         raise DelegationError("unsupported provider")
     if request.provider == request.parent_provider:
         raise DelegationError("use native subagents for same-provider work")
-    if (os.environ.get("CURSOR_AGENT") == "1" and os.environ.get("CURSOR_CONVERSATION_ID")
-            and request.parent_provider != "grok-build"):
-        raise DelegationError("a Grok Build agent must use its own conversation")
     if request.parent_provider == "grok-build":
         parent = _grok_parent(store)
         if request.parent_sid != parent.sid:
@@ -669,7 +684,7 @@ def _finalize(store: SessionStore, pointer_path: Path, payload_path: Path | None
     parent = store.session(state["parent_sid"])
     captured = parent.capture_state() not in ("absent", "artifact-only")
     if captured:
-        parent = _parent(store, state["parent_sid"], state["parent_provider"])
+        parent = _parent(store, state["parent_sid"], state["parent_provider"], finishing=True)
         if state.get("child_sid"):
             parent.link_child(state["child_sid"], relation="delegation", child_agent_cli=state["provider"],
                               job_id=state["job_id"], parent_agent_cli=state["parent_provider"])
@@ -1091,6 +1106,14 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
 
 
 def run_job(request: Request, store: SessionStore) -> Result:
+    # Check shell identity before recovery can change history. A matching caller
+    # can still finish pending cleanup when launching new jobs is disabled.
+    if _grok_shell() and request.parent_provider != "grok-build":
+        raise DelegationError("a Grok Build agent must use its own conversation")
+    codex_parent = request.parent_provider == "codex"
+    expected = {request.parent_sid} if codex_parent else set()
+    if _codex_ids() != expected or (codex_parent and _codex_host_conflict()):
+        raise DelegationError("request does not match the current Codex identity")
     root = ensure_dir(store.root / "delegation")
     path = root / "active.json"
     if root.is_symlink() or (root / ".lock").is_symlink():
@@ -1130,7 +1153,12 @@ def run_job(request: Request, store: SessionStore) -> Result:
             _save_payload(payload_path, running)
             handle = owner.enter_context(payload_path.open("rb"))
             fcntl.flock(handle, fcntl.LOCK_SH if request.read_only else fcntl.LOCK_EX)
-            record_delegation(parent, job_id, "started", _data(state))
+            try:
+                record_delegation(parent, job_id, "started", _data(state))
+            except NotAppendable:
+                # SessionEnd won admission. No pointer or worker exists yet.
+                payload_path.unlink()
+                raise
             _save_pointer(path, index)
 
         # Only the job's own payload stays locked across native execution.
