@@ -152,8 +152,10 @@ class SimplifyEvidence:
                 if call.get("name") == "Bash" and args.get("command") == "git " + " ".join(_diff_args(self.refs)):
                     self.diff_call = ident
                 if call.get("name") == "Agent":
-                    if not self.saw_diff or ident in self.agents or len(self.agents) >= len(self.lenses):
-                        raise ValueError("unexpected reviewer")
+                    if not self.saw_diff:
+                        raise ValueError("pinned diff not verified before reviewer assignment")
+                    if ident in self.agents or len(self.agents) >= len(self.lenses):
+                        raise ValueError("duplicate or excess reviewer")
                     prompt = args.get("prompt")
                     if not isinstance(prompt, str) or f"\n{self.patch}\n" not in f"\n{prompt}\n":
                         raise ValueError("reviewer assignment missing the complete pinned diff")
@@ -181,8 +183,10 @@ class SimplifyEvidence:
             if subtype == "task_started":
                 # A start can arrive before its Agent message. Bind both by tool ID
                 # and require the full assignment before accepting any completion.
-                if not self.saw_diff or len(self.started) >= len(self.lenses):
-                    raise ValueError("premature or excess reviewer start")
+                if not self.saw_diff:
+                    raise ValueError("pinned diff not verified before reviewer start")
+                if len(self.started) >= len(self.lenses):
+                    raise ValueError("excess reviewer start")
                 if task in self.started or tool in self.started.values():
                     raise ValueError("duplicate reviewer start")
                 self.started[task] = tool
@@ -842,6 +846,11 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
     try:
         if request.native_simplify is not None:
             observation.simplify = SimplifyEvidence(request)
+            # Claude Code can return only a preview above its default Bash window.
+            # Allow for the terminal newline removed by _git. Still require the exact diff.
+            size = len(observation.simplify.patch.encode()) + 1
+            if size > 30_000:
+                command = [*command, "--settings", json.dumps({"bashOutputMaxChars": min(size, 128_000)})]
         prompt = worker_prompt(request).encode()
         process = subprocess.Popen(command, cwd=request.cwd, env={**os.environ, CHILD_ENV: "1"},
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

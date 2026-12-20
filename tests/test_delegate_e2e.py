@@ -493,7 +493,8 @@ def test_grok_direct_run_respects_identity_and_pins(grok, tmp_path, override):
                                   "replayed", "denied", "foreign", "empty", "no_calls", "other_command",
                                   "unrelated_result", "other_agent", "whitespace", "no_result_sid", "missing_event_sid",
                                   "no_assignment", "wrong_assignment", "partial_patch", "start_first",
-                                  "duplicate_start", "wrong_start", "extra_start", "late_assignment"])
+                                  "duplicate_start", "wrong_start", "extra_start", "late_assignment",
+                                  "large_diff", "large_preview"])
 def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_path, mode, request):
     parent = "codex"
     if mode == "grok_success":
@@ -509,8 +510,9 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
 
     git("init", "-q")
     refs = []
+    large = mode in ("large_diff", "large_preview")
     for value in ["first", "second"]:
-        (work / "owned.txt").write_text(value + "\n")
+        (work / "owned.txt").write_text((value + "\n") * (3400 if large else 1))
         git("add", "owned.txt")
         git("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", value)
         refs.append(git("rev-parse", "HEAD"))
@@ -564,6 +566,8 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
         records[1]["message"]["model"] = "another-model"
     if mode in ("other_diff", "empty"):
         records[2]["tool_use_result"]["stdout"] = patch + "extra" if mode == "other_diff" else ""
+    if mode == "large_preview":
+        records[2]["tool_use_result"]["stdout"] = patch[:2000]
     if mode == "generic":
         records.clear()
     records.append({"type": "result", "subtype": "success", "is_error": False, "result": "All done",
@@ -585,6 +589,12 @@ prompt = sys.stdin.read()
 assert prompt.startswith('/simplify ') and 'No subagents' not in prompt
 assert '{base}...{head}' in prompt and 'owned.txt' in prompt
 assert 'stream-json' in sys.argv and '--verbose' in sys.argv and 'sonnet' in sys.argv
+if {large}:
+    import json
+    window = json.loads(sys.argv[sys.argv.index('--settings') + 1])['bashOutputMaxChars']
+    assert 30000 < {len(patch.encode()) + 1} <= window <= 128000
+else:
+    assert '--settings' not in sys.argv
 assert sys.argv[sys.argv.index('--permission-prompts') + 1] == 'none'
 print({chr(10).join(map(json.dumps, records))!r})
 sys.exit({int(mode == 'exit')})
@@ -594,7 +604,7 @@ sys.exit({int(mode == 'exit')})
                    native_simplify={"base": base, "head": head})
     rc, report = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
     assert report["cleanup"] == "complete"
-    if mode in ("success", "start_first"):
+    if mode in ("success", "start_first", "large_diff"):
         assert rc == 0 and report["outcome"] == "completed"
         assert report["native_simplify"]["head"] == head
         assert len(report["native_simplify"]["reviewers"]) == 4
@@ -602,3 +612,5 @@ sys.exit({int(mode == 'exit')})
         assert "diff --git" not in json.dumps(report)
     else:
         assert rc == 1 and report["outcome"] != "completed" and "native_simplify" not in report
+        if mode in ("large_preview", "other_diff", "other_command", "unrelated_result"):
+            assert "pinned diff not verified" in report["summary"]
