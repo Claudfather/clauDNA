@@ -27,6 +27,8 @@ class ReviewWait:
     receipt: str
     model: str
     verdict: str
+    worker_pin: str
+    completion_pin: str
 
     @classmethod
     def from_receipt(cls, *, assignment, acceptance, acceptance_digest, wait, snapshot, plan, base,
@@ -36,14 +38,18 @@ class ReviewWait:
         The parent verifies origin, scope, model identity and verdict against the
         full report before calling. Acceptance means receipt of the review only.
         """
-        receipt_matches(acceptance, acceptance_digest, snapshot=snapshot, plan=plan, wait=sha256(wait), base=base)
+        completion = sha256(wait)
+        receipt_matches(acceptance, acceptance_digest, snapshot=snapshot, plan=plan, wait=completion, base=base)
         record = policy.decode_reply(acceptance.decode())
-        if not wait or not report or (
+        if not wait or not report or not record["spawn_id"].strip() or (
             record.get("assignment"), record.get("report_sha256"), record.get("reviewer_model"),
             record.get("review_verdict"),
         ) != (assignment, sha256(report), model, verdict):
             raise ValueError("independent review binding mismatch")
-        return cls(assignment, snapshot, sha256(report), acceptance_digest, model, verdict)
+        # receipt_matches binds the native spawn ID to its completed wait ID.
+        # Neither identity depends on the parent's assignment or acceptance text.
+        worker = _digest([record["host"], record["spawn_id"]])
+        return cls(assignment, snapshot, sha256(report), acceptance_digest, model, verdict, worker, completion)
 
 
 @dataclass(frozen=True)
@@ -123,6 +129,8 @@ def joint_state(evidence, binding):
         not assigned or not all(assigned) or len(set(assigned)) != len(assigned)
         or sorted(w.assignment for w in waits) != assigned
         or len({w.receipt for w in waits}) != len(waits)
+        or len({w.worker_pin for w in waits}) != len(waits)
+        or len({w.completion_pin for w in waits}) != len(waits)
         or sorted(w.report for w in waits) != sorted(pin for _, pin in binding.report_pins)
         or any(w.snapshot != binding.snapshot_digest or w.verdict not in ("APPROVE", "REQUEST_CHANGES")
                for w in waits)
@@ -131,8 +139,12 @@ def joint_state(evidence, binding):
         or type(evidence.rechecked) is not bool
     ):
         raise ValueError("missing or stale independent review")
-    for pin in (evidence.rubric, evidence.assessments, *(w.receipt for w in waits)):
+    for pin in (evidence.rubric, evidence.assessments):
         require_sha256(pin)
+    for wait in waits:
+        require_sha256(wait.receipt)
+        require_sha256(wait.worker_pin)
+        require_sha256(wait.completion_pin)
     for member in members:
         require_sha256(member.identity)
         if (type(member.used) is not int or member.used < 1
@@ -255,9 +267,18 @@ def _unresolved(operation, evidence):
 def _fresh_recheck(previous, evidence):
     """A grouped independent recheck spends one original review slot per member."""
     counts = previous["used"]
+    # Older reservations only recorded the parent's receipts. Those cannot
+    # establish that a second review used a new worker and completion.
+    for field in ("waits", "review_workers", "review_completions"):
+        pins = previous.get(field)
+        if not isinstance(pins, list) or not pins or len(pins) != len(previous["waits"]):
+            return False
+        for pin in pins:
+            require_sha256(pin)
     return (all(counts[m.identity] + 1 == m.used and (m.limit is None or m.used <= m.limit)
                 for m in evidence.slices)
-            and all(wait.receipt not in previous["waits"] for wait in evidence.waits
+            and all(wait.receipt not in previous["waits"] and wait.worker_pin not in previous["review_workers"]
+                    and wait.completion_pin not in previous["review_completions"] for wait in evidence.waits
                     if wait.assignment in previous["rejected"])
             and set(previous["rejected"]) <= set(evidence.assignments))
 
@@ -322,6 +343,8 @@ def _attempt(operation, evidence, binding, state, plan, host, project, native_ho
     reservation = dict(
         **asdict(intent), mode=mode, round=binding.round_id, assessments=evidence.assessments,
         waits=sorted(w.receipt for w in evidence.waits), reports=sorted(w.report for w in evidence.waits),
+        review_workers=sorted(w.worker_pin for w in evidence.waits),
+        review_completions=sorted(w.completion_pin for w in evidence.waits),
         slices=sorted(m.identity for m in evidence.slices),
         used={m.identity: m.used for m in evidence.slices},
         rejected=sorted(w.assignment for w in evidence.waits if w.verdict == "REQUEST_CHANGES"),
@@ -339,7 +362,8 @@ def _attempt(operation, evidence, binding, state, plan, host, project, native_ho
         previous = read_json(path)
         if not _fresh_recheck(previous, evidence):
             return _hold("recheck assignment or budget mismatch")
-        for field in ("waits", "reports", "assessments", "round", "used", "rejected"):
+        for field in ("waits", "review_workers", "review_completions", "reports", "assessments", "round",
+                      "used", "rejected"):
             reservation[field] = previous[field]
     if read_json(path) != reservation:
         return _hold("prior case needs independent reconciliation")

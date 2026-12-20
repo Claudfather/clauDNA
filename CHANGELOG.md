@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Polish rejects duplicate reviews and rechecks that reuse a worker or completed wait under a new acceptance record.
 - A severity rubric edit now requires fresh referee adjudication only. Cleanup results remain reusable when their inputs and route are unchanged.
 - Review Work distinguishes unnecessary user actions from cosmetic changes. Referee ratings and refutations must cite evidence for each relevant path and its outcome.
 

@@ -47,7 +47,7 @@ def round_case(tmp_path, monkeypatch):
         "round": 1, "snapshot": snapshot, "reports": [{"name": original.name, "sha256": sha256(body)}],
     }
     pref = policy.RefereePreference(True, "default")
-    wait = workflow.ReviewWait("sol", snapshot, sha256(body), "b" * 64, "reviewer", "REQUEST_CHANGES")
+    wait = workflow.ReviewWait.from_receipt(**receipt_options(snapshot, body))
     member = workflow.Slice("1" * 64, pref, 2, 1, 2, None, frozenset({"route"}))
     findings = (policy.SlateFinding("F1", ("High", "Medium")),)
     state = policy.SlateState(findings, pref, True, True, True, False, None, "eligible")
@@ -373,22 +373,52 @@ def test_private_policy_helper_rebuilds_anchored_input_without_dispatch_or_autho
     assert not list(tmp_path.glob("*.pyc"))
 
 
-def test_assigned_receipt_binds_wait_and_report_separately_from_approval():
-    snapshot, plan, report, wait = "b"*64, "c"*64, b"first verdict", b"completed wait"
+def receipt_options(snapshot, report, *, assignment="sol", host="codex", worker="original",
+                    wait=b"completed wait", verdict="REQUEST_CHANGES"):
+    plan = "c" * 64
     acceptance = json.dumps({
-        "format": 1, "host": "codex", "base": "base", "snapshot_sha256": snapshot,
+        "format": 1, "host": host, "base": "base", "snapshot_sha256": snapshot,
         "reviewer_snapshot_sha256": snapshot, "plan_sha256": plan, "reviewer_plan_sha256": plan,
-        "review_verdict": "REQUEST_CHANGES", "assignment": "joint", "reviewer_model": "sol",
-        "spawn_id": "original", "completed_wait_id": "original", "verdict": "accepted",
+        "review_verdict": verdict, "assignment": assignment, "reviewer_model": "reviewer",
+        "spawn_id": worker, "completed_wait_id": worker, "verdict": "accepted",
         "completed_wait_sha256": sha256(wait), "report_sha256": sha256(report), "role_sha256": "a"*64,
         "findings": [], "verification_limits": [],
     }).encode()
-    opts = dict(acceptance=acceptance, acceptance_digest=sha256(acceptance), assignment="joint", model="sol",
-                wait=wait, report=report, snapshot=snapshot, plan=plan, base="base", verdict="REQUEST_CHANGES")
+    return dict(acceptance=acceptance, acceptance_digest=sha256(acceptance), assignment=assignment, model="reviewer",
+                wait=wait, report=report, snapshot=snapshot, plan=plan, base="base", verdict=verdict)
+
+
+def test_assigned_receipt_binds_wait_and_report_separately_from_approval():
+    opts = receipt_options("b"*64, b"first verdict", assignment="joint")
     assert workflow.ReviewWait.from_receipt(**opts).verdict == "REQUEST_CHANGES"
     for substitution in ({"report": b"later"}, {"wait": b"other"}, {"verdict": "APPROVE"}, {"assignment": "solo"}):
         with pytest.raises(ValueError):
             workflow.ReviewWait.from_receipt(**(opts | substitution))
+
+
+@pytest.mark.parametrize("second, independent", [
+    ({}, False),
+    ({"worker": "other"}, False),
+    ({"wait": b"reissued wait"}, False),
+    ({"host": "claude", "wait": b"independent wait"}, True),
+])
+def test_joint_assignments_require_distinct_workers_and_completions(round_case, second, independent):
+    case = round_case
+    first, = case.evidence.waits
+    joint = workflow.ReviewWait.from_receipt(**receipt_options(
+        first.snapshot, case.body, assignment="joint", **second,
+    ))
+    assert first.receipt != joint.receipt
+    member, = case.evidence.slices
+    binding = SimpleNamespace(snapshot_digest=first.snapshot, slice_id=member.identity, round_number=member.used,
+                              report_pins=(("solo", first.report), ("joint", joint.report)))
+    evidence = replace(case.evidence, assignments=("sol", "joint"), waits=(first, joint))
+    if independent:
+        # Worker names are local to a host. Identical reports can be legitimate.
+        assert not workflow.joint_state(evidence, binding).approvals_verified
+    else:
+        with pytest.raises(ValueError, match="independent review"):
+            workflow.joint_state(evidence, binding)
 
 
 def test_unchanged_rejection_never_reopens_work(round_case):
@@ -483,7 +513,8 @@ def test_rewording_remedy_never_mints_a_second_question(round_case):
     assert case.attempts == ["convergence"]
 
 
-def test_independent_approval_retains_the_pinned_no_fold_decision(round_case):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_independent_approval_retains_the_pinned_no_fold_decision(round_case, legacy):
     case = round_case
     approved_advisories(case)
     approval, = case.evidence.waits
@@ -492,9 +523,20 @@ def test_independent_approval_retains_the_pinned_no_fold_decision(round_case):
     decision = next(case.directory.glob("*.decision.json"))
     member, = case.evidence.slices
     case.manifest["round"] = 2
-    case.evidence = replace(case.evidence, waits=(replace(approval, receipt="4"*64),),
+    fresh = workflow.ReviewWait.from_receipt(**receipt_options(
+        approval.snapshot, case.body, verdict="APPROVE", worker="new", wait=b"fresh wait",
+    ))
+    case.evidence = replace(case.evidence, waits=(fresh,),
                             slices=(replace(member, used=2, limit=3),),
                             rechecked=True, recheck_of=sha256(decision.read_bytes()))
+    if legacy:
+        path = decision.with_suffix("").with_suffix(".json")
+        reservation = json.loads(path.read_bytes())
+        del reservation["review_workers"], reservation["review_completions"]
+        path.write_text(json.dumps(reservation))
+        assert case.run().plan.action == "hold"
+        assert case.attempts == ["convergence"]
+        return
     assert case.run().plan.action == "check_approval"
     case.settled.clear()
     assert case.run().plan.action == "hold"
@@ -508,7 +550,9 @@ def test_recheck_after_high_downgrade_reuses_both_rulings_without_another_call(r
     assert case.run().plan.action == "independent-recheck"
     decision, = [path for path in case.directory.glob("*.decision.json")
                  if json.loads(path.read_bytes())["action"] == "independent-recheck"]
-    wait = replace(case.evidence.waits[0], verdict="APPROVE", receipt="4"*64)
+    wait = workflow.ReviewWait.from_receipt(**receipt_options(
+        case.manifest["snapshot"], case.body, verdict="APPROVE", worker="new", wait=b"fresh wait",
+    ))
     case.evidence = replace(case.evidence, waits=(wait,), rechecked=True, recheck_of=sha256(decision.read_bytes()))
     assert case.run().plan.action == "hold"  # No slot charged yet.
     case.manifest["round"] = 2
@@ -517,6 +561,30 @@ def test_recheck_after_high_downgrade_reuses_both_rulings_without_another_call(r
     case.evidence = replace(case.evidence, facts=(("F1", "f"*64),))
     assert case.run().plan.action == "hold"
     assert case.attempts == ["adjudicate", "convergence"]
+
+
+@pytest.mark.parametrize("advisory_only", [True, False])
+@pytest.mark.parametrize("reissued", [{}, {"worker": "other"}, {"wait": b"reissued wait"}])
+def test_reissued_acceptance_cannot_clear_a_rejection(round_case, advisory_only, reissued):
+    case = round_case
+    original, = case.evidence.waits
+    if advisory_only:
+        approved_advisories(case)
+    member, = case.evidence.slices
+    case.evidence = replace(case.evidence, waits=(original,), slices=(replace(member, limit=3),))
+    assert case.run().plan.action == "independent-recheck"
+    attempts = case.attempts.copy()
+    decision, = [path for path in case.directory.glob("*.decision.json")
+                 if json.loads(path.read_bytes())["action"] == "independent-recheck"]
+    approval = workflow.ReviewWait.from_receipt(**receipt_options(
+        original.snapshot, case.body, verdict="APPROVE", **reissued,
+    ))
+    assert approval.receipt != original.receipt
+    case.manifest["round"] = 2
+    case.evidence = replace(case.evidence, waits=(approval,), slices=(replace(member, used=2, limit=3),),
+                            rechecked=True, recheck_of=sha256(decision.read_bytes()))
+    assert case.run().plan.action == "hold"
+    assert case.attempts == attempts
 
 
 def test_installed_inert_package_cannot_be_activated_by_supplied_scores():
