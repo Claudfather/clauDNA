@@ -22,7 +22,8 @@ from typing import Protocol, Union
 from . import delegation as delegate
 from .redact import redact_strings, redact_text
 from .referee import (
-    AdjudicationPacket, AdjudicationSubject, ConvergencePacket, ConvergenceSubject, decode_reply, validate_reply,
+    AdjudicationPacket, AdjudicationSubject, ConvergencePacket, ConvergenceSubject, decode_reply, route_model_matches,
+    validate_reply,
 )
 from .session_store.continuity import selected_artifact
 from .session_store.fsio import atomic_write_text, ensure_dir, exclusive_lock
@@ -34,7 +35,6 @@ from .session_store.store import SessionStore, owned_session
 Packet = Union[AdjudicationPacket, ConvergencePacket]
 _SCOPE = "runtime:referee-synthetic"
 _INPUTS = Path(__file__).resolve().parents[2] / "skills/review-work"
-_ROUTES = {"adjudicate": ("fable", "high"), "convergence": ("sonnet", "medium")}
 _FLAGS = (
     "--print", "--verbose", "--no-session-persistence", "--tools", "", "--strict-mcp-config",
     "--disable-slash-commands", "--no-chrome", "--permission-prompts", "none", "--include-hook-events",
@@ -181,13 +181,11 @@ def _check_cli(binary, cwd, env, host):
 
 
 def _grant(owner, operation_id, pins, host):
-    family, effort = _ROUTES[pins["mode"]]
     context = ("host-framing", "role", "rubric", "packet") if pins["mode"] == "adjudicate" else (
         "host-framing", "role", "packet")
     _require(host.fresh is True and host.context == context
              and host.tools == host.connectors == host.side_effects == (), "unverified Claude isolation")
-    _require(host.billing == "subscription" and host.effort == effort
-             and re.fullmatch(rf"claude-{family}-[a-z0-9.-]*[0-9][a-z0-9.-]*", host.model)
+    _require(host.billing == "subscription" and route_model_matches(pins["mode"], host.model, host.effort)
              and re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", host.candidate)
              and host.parent_version and host.worker_version, "unverified Claude route")
     for digest in (host.account_sha256, host.framing_sha256, host.native_sha256):

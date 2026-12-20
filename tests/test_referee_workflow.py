@@ -27,6 +27,7 @@ def matrix():
 
 @pytest.fixture
 def round_case(tmp_path, monkeypatch):
+    monkeypatch.setattr(workflow, "_installed", lambda *_: True)  # Synthetic matrix only.
     root = tmp_path.resolve()
     op = "op-9dad5fa961d14877909c4138e2032f53"
     directory = root / "operations" / op
@@ -318,3 +319,100 @@ def test_unqualified_or_exhausted_route_never_launches(round_case):
     case.evidence = replace(case.evidence, slices=(replace(member, limit=member.used),))
     assert case.run().plan.action == "check_approval"
     assert not case.attempts
+
+
+@pytest.mark.parametrize("drift", ["slice", "round"])
+def test_foreign_slice_or_stale_counter_cannot_spend_a_round(round_case, drift):
+    case = round_case
+    case.manifest[drift] = "2"*64 if drift == "slice" else 2
+    assert case.run().plan.action == "hold"
+    assert not case.attempts
+
+
+def test_interrupted_job_precedes_opt_out_or_a_new_slate(round_case):
+    case = round_case
+    case.coordinator.settle = lambda *_: None
+    assert case.run().plan.action == "hold"
+    approved_advisories(case)
+    assert case.run().plan.action == "hold"
+    member, = case.evidence.slices
+    disabled = replace(member, preference=policy.RefereePreference(False, "explicit"))
+    case.evidence = replace(case.evidence, slices=(disabled,))
+    assert case.run().plan.action == "hold"
+    assert case.attempts == ["adjudicate"]
+
+
+@pytest.mark.parametrize("disposition", ["rejected", "not-submitted", "accepted"])
+def test_never_fold_half_an_inseparable_pair(round_case, disposition):
+    case = round_case
+    approved_advisories(case)
+    case.proof = ("F1",)
+    case.response = dict(decision="continue", ids=["F1"], benefit="Improve recovery", risk="Shared code",
+                         check="Run test", reason="Actionable")
+    case.coordinator.inseparable = lambda _: (("F1", "F2"),)
+    if disposition == "not-submitted":
+        case.selected = None
+        case.coordinator.project = lambda *_: pytest.fail("must intersect routes before projection")
+    else:
+        case.disposition = disposition
+    outcome = case.run()
+    assert outcome.plan.action == "check_approval"
+    assert outcome.deferred == ("F1", "F2")
+    assert case.attempts == ([] if disposition == "not-submitted" else ["convergence"])
+
+
+def test_rewording_remedy_never_mints_a_second_question(round_case):
+    case = round_case
+    approved_advisories(case)
+    assert case.run().plan.action == "check_approval"
+    project = case.coordinator.project
+
+    def reword(*args):
+        original = project(*args)
+        return replace(original, payload=original.payload.replace(b"Use existing handler", b"Reuse handler"))
+
+    case.coordinator.project = reword
+    assert case.run().plan.action == "hold"
+    assert case.attempts == ["convergence"]
+
+
+def test_independent_approval_retains_the_pinned_no_fold_decision(round_case):
+    case = round_case
+    approved_advisories(case)
+    approval, = case.evidence.waits
+    case.evidence = replace(case.evidence, waits=(replace(approval, verdict="REQUEST_CHANGES"),))
+    assert case.run().plan.action == "independent-recheck"
+    decision = next(case.directory.glob("*.decision.json"))
+    member, = case.evidence.slices
+    case.manifest["round"] = 2
+    case.evidence = replace(case.evidence, waits=(replace(approval, receipt="4"*64),),
+                            slices=(replace(member, used=2, limit=3),),
+                            rechecked=True, recheck_of=sha256(decision.read_bytes()))
+    assert case.run().plan.action == "check_approval"
+    case.settled.clear()
+    assert case.run().plan.action == "hold"
+    assert case.attempts == ["convergence"]
+
+
+def test_recheck_after_high_downgrade_reuses_both_rulings_without_another_call(round_case):
+    case = round_case
+    member, = case.evidence.slices
+    case.evidence = replace(case.evidence, slices=(replace(member, limit=3),))
+    assert case.run().plan.action == "independent-recheck"
+    decision, = [path for path in case.directory.glob("*.decision.json")
+                 if json.loads(path.read_bytes())["action"] == "independent-recheck"]
+    wait = replace(case.evidence.waits[0], verdict="APPROVE", receipt="4"*64)
+    case.evidence = replace(case.evidence, waits=(wait,), rechecked=True, recheck_of=sha256(decision.read_bytes()))
+    assert case.run().plan.action == "hold"  # No slot charged yet.
+    case.manifest["round"] = 2
+    case.evidence = replace(case.evidence, slices=(replace(member, used=2, limit=3),))
+    assert case.run().plan.action == "check_approval"
+    case.evidence = replace(case.evidence, facts=(("F1", "f"*64),))
+    assert case.run().plan.action == "hold"
+    assert case.attempts == ["adjudicate", "convergence"]
+
+
+def test_installed_inert_package_cannot_be_activated_by_supplied_scores():
+    identity = {"model": "distinct", "capabilities_sha256": "f"*64}
+    route = workflow.Route("route", "distinct", "f"*64, *matrix(), identity, "b"*64)
+    assert not workflow._installed("adjudicate", route)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -1288,6 +1289,8 @@ class PrivateReviewRound:
     round_id: str
     snapshot_digest: str
     report_pins: tuple
+    slice_id: str
+    round_number: int
 
 
 def read_private_review_round(store, *, owner, host, scope, manifest, digest):
@@ -1347,7 +1350,9 @@ def read_private_review_round(store, *, owner, host, scope, manifest, digest):
     # Likewise, changed snapshot/report bytes must not mint a new attempt.
     identity = (operation, obj["slice"], obj["round"])
     round_id = sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    return PrivateReviewRound(operation, round_id, obj["snapshot"], tuple(sorted(pins.items())))
+    return PrivateReviewRound(
+        operation, round_id, obj["snapshot"], tuple(sorted(pins.items())), obj["slice"], obj["round"],
+    )
 
 
 def run_private_review_round(store, *, owner, host, scope, manifest, digest,
@@ -1376,6 +1381,90 @@ def run_private_review_round(store, *, owner, host, scope, manifest, digest,
         round_id=binding.round_id, report_pins=binding.report_pins, preflight=validate,
         select_route=select_route, transport=transport, verify_settlement=verify_settlement,
     )
+
+
+_MODEL_ROUTES = {"adjudicate": ("fable", "high"), "convergence": ("sonnet", "medium")}
+
+
+def route_model_matches(mode, model, effort):
+    family, expected = _MODEL_ROUTES.get(mode, (None, None))
+    return bool(family and effort == expected and isinstance(model, str)
+                and re.fullmatch(rf"claude-{family}-[0-9][a-z0-9.-]*", model)
+                and not model.endswith("-latest"))
+
+
+def read_referee_input(root, relative):
+    path = root / relative
+    if not path.is_file() or path.resolve() != root.resolve() / relative:
+        raise ValueError("missing or indirect referee input")
+    return path.read_bytes()
+
+
+def load_referee_routes(root):
+    """One installed matrix for both promotion and the use-time selector."""
+    manifest = decode_reply(read_referee_input(root, "lib/claudna/referee_routes.json").decode())
+    if (manifest.keys() != {"schema", "enabled", "pairs"} or manifest["schema"] != "claudna.referee-routes/1"
+            or type(manifest["enabled"]) is not bool or not isinstance(manifest["pairs"], list)):
+        raise ValueError("invalid referee routes schema")
+    if not manifest["enabled"]:
+        if manifest["pairs"]:
+            raise ValueError("disabled inventory must be empty")
+        return {}
+    matrix = {}
+    fields = set("mode route host runtime method model effort parent_version native_sha256 capabilities_sha256".split())
+    for pair in manifest["pairs"]:
+        if (not isinstance(pair, dict) or pair.keys() != fields
+                or not all(isinstance(v, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{0,127}", v)
+                           for v in pair.values())
+                or pair["host"] != "codex" or pair["method"] != "claude-cli"
+                or not route_model_matches(pair["mode"], pair["model"], pair["effort"])
+                or not all(re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", pair[k]) for k in ("runtime", "parent_version"))
+                or not all(re.fullmatch("[0-9a-f]{64}", pair[k]) for k in ("native_sha256", "capabilities_sha256"))):
+            raise ValueError("invalid referee route")
+        key = pair["mode"], pair["route"]
+        if key in matrix:
+            raise ValueError("duplicate route")
+        matrix[key] = pair
+    if {mode for mode, _ in matrix} != _MODEL_ROUTES.keys():
+        raise ValueError("both referee modes require approved routes")
+    return matrix
+
+
+def behavior_digest(pair, files):
+    payload = json.dumps({"pair": pair, "files": files}, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return sha256(payload.encode("ascii")).hexdigest()
+
+
+def installed_route_matches(root, pair, identity, approved, approval_sha256):
+    """Require separately retrieved approval pins, exact installed evidence and live identity.
+
+    The trusted host independently supplies the reviewed scores and approval
+    digest. This check cannot establish their authority from package bytes.
+    """
+    matrix = load_referee_routes(root)
+    if pair not in matrix or matrix[pair] != identity or matrix.keys() != approved.keys():
+        return False
+    raw = read_referee_input(root, "tests/fixtures/referee/approval.json")
+    if sha256(raw).hexdigest() != approval_sha256:
+        return False
+    record = decode_reply(raw.decode())
+    if (record.get("schema") != "claudna.referee-approval/1"
+            or record.get("matrix_sha256") != sha256(
+                read_referee_input(root, "lib/claudna/referee_routes.json")).hexdigest()
+            or record.get("qualification_sha256") != sha256(
+                read_referee_input(root, "tests/fixtures/referee/qualification.json")).hexdigest()):
+        return False
+    groups = record["groups"]
+    if not isinstance(groups, list) or len(groups) != len(matrix):
+        return False
+    inventories = {mode: referee_inputs(root, mode) for mode in _MODEL_ROUTES}
+    for key, entry in matrix.items():
+        pins = approved[key]
+        if (behavior_digest(entry, inventories[key[0]]) != pins.behavior_digest
+                or dict(mode=key[0], route=key[1], behavior_digest=pins.behavior_digest,
+                        reviewed_group_digest=pins.reviewed_group_digest) not in groups):
+            return False
+    return True
 
 
 def referee_inputs(root, mode: str) -> dict[str, str]:

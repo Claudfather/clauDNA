@@ -408,3 +408,32 @@ def test_stale_label_freeze_fails_even_when_the_proposal_is_otherwise_valid(matr
     save(path, key)
     with pytest.raises(ValueError, match="label freeze"):
         ev.labels_for(mode, ev.load_cases(mode, root), root, frozen=True)
+
+
+def test_installed_selector_binds_exact_approval_and_loaded_inputs(matrix):
+    root, _ = matrix
+    approval = ev.approval_for(root)
+    approved = {(row["mode"], row["route"]): policy.GroupPins(row["behavior_digest"], row["reviewed_group_digest"])
+                for row in approval["groups"]}
+    key = "adjudicate", "mock-adjudicate"
+    entry = ev.route_matrix(root)[key]
+    digest = ev.digest(ev.read(root, ev.APPROVAL))
+    assert policy.installed_route_matches(root, key, entry, approved, digest)
+    assert not policy.installed_route_matches(root, key, entry, approved, "0"*64)
+    assert not policy.installed_route_matches(root, key, dict(entry, runtime="9.9.9"), approved, digest)
+    path = root / "skills/review-work/referee.md"
+    path.write_bytes(path.read_bytes() + b"\n")
+    assert not policy.installed_route_matches(root, key, entry, approved, digest)
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    ("model", "claude-fable-latest"), ("model", "claude-sonnet-5-x"), ("runtime", "current"),
+    ("effort", "medium"), ("method", "api"), ("host", "cursor"),
+])
+def test_unresolved_or_wrong_route_is_never_in_the_approved_matrix(matrix, key, value):
+    root, _ = matrix
+    routes = ev.decode(ev.read(root, ev.ROUTES))
+    routes["pairs"][0][key] = value
+    save(root / ev.ROUTES, routes)
+    with pytest.raises(ValueError, match="invalid referee route"):
+        ev.route_matrix(root)

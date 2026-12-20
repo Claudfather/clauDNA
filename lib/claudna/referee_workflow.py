@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 
 from . import referee as policy
 from .redact import redact_strings, redact_text
@@ -74,6 +75,10 @@ class RoundEvidence:
     assessments: str
     coordinator_models: tuple[str, ...]
     rechecked: bool = False
+    progress_pin: str | None = None
+    # Independently retained digest of the no-fold disposition that requested
+    # a single unchanged-input Sol recheck, separate from the new verdict.
+    recheck_of: str | None = None
 
 
 @dataclass(frozen=True)
@@ -94,6 +99,8 @@ class Route:
     capability_digest: str
     approved: dict
     observed: dict
+    identity: dict | None = None
+    approval_sha256: str | None = None
 
 
 def joint_state(evidence, binding):
@@ -108,6 +115,7 @@ def joint_state(evidence, binding):
         or any(w.snapshot != binding.snapshot_digest or w.verdict not in ("APPROVE", "REQUEST_CHANGES")
                for w in waits)
         or not members or len({m.identity for m in members}) != len(members)
+        or not any(m.identity == binding.slice_id and m.used == binding.round_number for m in members)
         or type(evidence.rechecked) is not bool
     ):
         raise ValueError("missing or stale independent review")
@@ -138,17 +146,25 @@ def joint_state(evidence, binding):
     )
 
 
-def case_key(evidence, plan, packet):
+def case_key(evidence, plan):
     """Do not use transient labels, round counters, PR heads, route or coordinator."""
     ids = (plan.dispute_id,) if plan.action == "adjudicate" else plan.advisory
     facts = dict(evidence.facts)
     parts = [sorted(m.identity for m in evidence.slices), evidence.rubric, plan.action,
              sorted((finding, facts[finding]) for finding in ids)]
     if plan.action == "convergence":
-        obj = policy.decode_reply(packet.payload.decode())
-        parts.extend([obj["advisories"], obj["verified_closures"], obj["observed_regressions"],
-                      evidence.state.discretionary_progress])
+        if evidence.progress_pin is not None:
+            require_sha256(evidence.progress_pin)
+        parts.extend([evidence.progress_pin, evidence.state.discretionary_progress])
     return _digest(parts)
+
+
+def _installed(mode, route):
+    identity = route.identity
+    return (isinstance(identity, dict) and identity.get("model") == route.model
+            and identity.get("capabilities_sha256") == route.capability_digest
+            and policy.installed_route_matches(Path(__file__).resolve().parents[2], (mode, route.name),
+                                               identity, route.approved, route.approval_sha256))
 
 
 def _eligible(evidence, state, mode, route):
@@ -163,7 +179,7 @@ def _eligible(evidence, state, mode, route):
     return policy.select_referee_candidate(
         state.preference, pair, approved=route.approved, observed=route.observed,
         route_authorized=all(route.name in m.routes for m in evidence.slices),
-        current_route_verified=True, distinct_adjudicator_verified=distinct,
+        current_route_verified=_installed(mode, route), distinct_adjudicator_verified=distinct,
         scoped_same_model_consent=all(m.allow_same_model for m in evidence.slices),
     ) == "candidate"
 
@@ -192,36 +208,112 @@ def _decision(outcome):
                 ranges=plan.advisory_ranges, refuted=outcome.refuted, reason=plan.reason)
 
 
+def _unresolved(operation, evidence):
+    """An opt-out or a new question cannot sidestep a pending job across transfer."""
+    affected = {m.identity for m in evidence.slices}
+    pending = set()
+    for reservation in operation.glob("referee-*.json"):
+        if reservation.name.endswith(".decision.json"):
+            continue
+        key = reservation.stem[len("referee-"):]
+        require_sha256(key)
+        if reservation.is_symlink():
+            raise ValueError("unsafe prior intent")
+        record = read_json(reservation)
+        if not isinstance(record, dict) or record.get("operation_id") != key:
+            raise ValueError("unverifiable prior intent")
+        if (not isinstance(record.get("slices"), list) or not record["slices"]
+                or any(not isinstance(value, str) for value in record["slices"])
+                or set(record["slices"]) != set(record["used"])):
+            raise ValueError("unknown ownership of previous job")
+        for value in record["slices"]:
+            require_sha256(value)
+        if affected.isdisjoint(record["slices"]):
+            continue
+        terminal = reservation.with_suffix(".decision.json")
+        if terminal.is_symlink():
+            raise ValueError("unsafe previous disposition")
+        outcome = read_json(terminal)
+        if not isinstance(outcome, dict) or outcome.get("case") != key:
+            pending.add(key)
+    return pending
+
+
+def _fresh_recheck(previous, evidence):
+    """A grouped independent recheck spends one original review slot per member."""
+    counts = previous["used"]
+    return (all(counts[m.identity] + 1 == m.used and (m.limit is None or m.used <= m.limit)
+                for m in evidence.slices)
+            and all(wait.receipt not in previous["waits"] for wait in evidence.waits
+                    if wait.assignment in previous["rejected"])
+            and set(previous["rejected"]) <= set(evidence.assignments))
+
+
+def _retained_stop(path, evidence, binding, plan, host, route):
+    """An independent approval on the same facts may retire only the matching rejection."""
+    previous = read_json(path)
+    terminal = path.with_suffix(".decision.json")
+    if (not isinstance(previous, dict) or previous.get("snapshot_digest") != binding.snapshot_digest
+            or previous.get("operation_id") != case_key(evidence, plan)
+            or not _fresh_recheck(previous, evidence)):
+        return _hold("recheck inputs changed")
+    require_sha256(evidence.recheck_of)
+    record = policy.decode_reply(read_verified(path.parent, terminal.relative_to(path.parent),
+                                               evidence.recheck_of).decode())
+    if (record["case"] != previous["operation_id"] or record["action"] != "independent-recheck"
+            or record["required"] or record["advisory"] or record["blocked"]
+            or not set(plan.advisory) <= set(record["deferred"])
+            or record["disposition"] not in ("not-submitted", "rejected", "accepted")):
+        return _hold("prior recheck disposition changed")
+    if record["disposition"] != "not-submitted":
+        intent = policy.ReplayIntent(record["case"], previous["snapshot_digest"], previous["packet_digest"])
+        prior = host.recover(intent, route)
+        if (not isinstance(prior, Observation) or prior.receipt_digest != record["receipt"]
+                or prior.settlement.intent != intent or prior.settlement.authorization_verified is not True
+                or prior.settlement.settlement_verified is not True
+                or prior.settlement.disposition != record["disposition"]):
+            return _hold("previous wait or settlement unavailable")
+    return policy.OutcomeReplay(policy.SlatePlan("check_approval"), deferred=tuple(record["deferred"]))
+
+
 def _attempt(operation, evidence, binding, state, plan, host, project):
-    packet = project()
-    if not policy.packet_matches(state, packet):
-        return _hold("incomplete or unsafe evidence")
-    if plan.action == "convergence":
-        data = policy.decode_reply(packet.payload.decode())
-        if any(member.limit is not None and data["remaining_review_slots"] > member.limit - member.used
-               for member in evidence.slices):
-            return _hold("overstated review allowance")
-        if data["stop_needs_independent_recheck"] != (not state.approvals_verified):
-            return _hold("unverified recheck cost")
-    key = case_key(evidence, plan, packet)
-    intent = policy.ReplayIntent(key, binding.snapshot_digest, packet.digest)
+    mode = plan.action
+    key = case_key(evidence, plan)
     path = operation / ("referee-" + key + ".json")
     terminal = path.with_suffix(".decision.json")
-    legacy = operation / ("referee-" + binding.round_id + ".json")
-    # The enclosing private workflow lock covers every dispute and the following
-    # convergence decision. A legacy round reservation cannot be attributed safely.
-    if legacy.exists() or legacy.is_symlink() or path.is_symlink() or terminal.is_symlink():
-        return _hold("earlier intent needs reconciliation")
-    mode = plan.action
+    if path.is_symlink() or terminal.is_symlink():
+        return _hold("unsafe prior intent")
     recovered = path.exists()
     route = host.route(evidence, mode)
     qualified = _eligible(evidence, state, mode, route)
     if not qualified and mode != "convergence":
         return _hold("no permitted qualified route")
+    if evidence.rechecked:
+        if not recovered or not terminal.is_file():
+            return _hold("verdict recheck cannot start a new question")
+        if mode == "convergence":
+            return _retained_stop(path, evidence, binding, plan, host, route)
+    # Intersection precedes projection, including any assembly of private excerpts.
+    packet = project() if qualified else None
+    if qualified and not policy.packet_matches(state, packet):
+        return _hold("incomplete or unsafe evidence")
+    if qualified and mode == "convergence":
+        data = policy.decode_reply(packet.payload.decode())
+        if (data["verified_closures"] or data["observed_regressions"]) and not evidence.progress_pin:
+            return _hold("unbound progress history")
+        if any(member.limit is not None and data["remaining_review_slots"] > member.limit - member.used
+               for member in evidence.slices):
+            return _hold("overstated review allowance")
+        if data["stop_needs_independent_recheck"] != (not state.approvals_verified):
+            return _hold("unverified recheck cost")
+    intent = policy.ReplayIntent(key, binding.snapshot_digest,
+                                 packet.digest if qualified else _digest(["not-submitted", key]))
     reservation = dict(
         **asdict(intent), mode=mode, round=binding.round_id, assessments=evidence.assessments,
         waits=sorted(w.receipt for w in evidence.waits), reports=sorted(w.report for w in evidence.waits),
         slices=sorted(m.identity for m in evidence.slices),
+        used={m.identity: m.used for m in evidence.slices},
+        rejected=sorted(w.assignment for w in evidence.waits if w.verdict == "REQUEST_CHANGES"),
         route=route.name if qualified else None, capability=route.capability_digest if qualified else None,
         model=route.model if qualified else None,
         scoped_consent=all(m.allow_same_model for m in evidence.slices),
@@ -230,11 +322,19 @@ def _attempt(operation, evidence, binding, state, plan, host, project):
         if terminal.exists():
             return _hold("orphaned disposition")
         _record(path, reservation)
-    elif read_json(path) != reservation:
+    elif evidence.rechecked:
+        # Replay a rating on identical facts to rebuild the slate. Never
+        # apply an old work selection or launch during a verdict-only recheck.
+        previous = read_json(path)
+        if not _fresh_recheck(previous, evidence):
+            return _hold("recheck assignment or budget mismatch")
+        for field in ("waits", "reports", "assessments", "round", "used", "rejected"):
+            reservation[field] = previous[field]
+    if read_json(path) != reservation:
         return _hold("prior case needs independent reconciliation")
 
     def revalidate():
-        if (project() != packet or read_json(path) != reservation or host.route(evidence, mode) != route
+        if ((qualified and project() != packet) or read_json(path) != reservation or host.route(evidence, mode) != route
                 or _eligible(evidence, state, mode, route) != qualified):
             raise ValueError("round changed")
 
@@ -270,7 +370,22 @@ def _attempt(operation, evidence, binding, state, plan, host, project):
             state, intent, intent, packet, settled, already_applied=False, proof_ready=observed.proof_ready,
         )
     revalidate()
+    if result.plan.action == "advisory-fold":
+        selected = result.plan.advisory
+        screened = policy.screen_mixed(
+            replace(result.plan, action="mandatory"), proof_ready=selected, inseparable=host.inseparable(state),
+        )
+        if screened.advisory != selected:
+            retained = () if disposition == "accepted" else screened.advisory
+            result = policy._advisory_outcome(plan, retained, not state.approvals_verified)
     final = dict(case=key, receipt=receipt, disposition=disposition, **_decision(result))
+    if evidence.rechecked:
+        previous = read_json(terminal)
+        if (result.next_state is None or not isinstance(previous, dict)
+                or any(previous.get(key) != json.loads(json.dumps(final[key]))
+                       for key in ("case", "receipt", "disposition", "rating", "refuted"))):
+            return _hold("prior ruling cannot be verified")
+        return result
     if recovered and host.unapplied(intent) is not True:
         return _hold("prior decision unavailable or already applied")
     if recovered and terminal.exists():
@@ -322,6 +437,13 @@ def run_polish_round(store, *, owner, host, scope, manifest, digest, coordinator
             # convergence question. No retry even after a coordinator handoff.
             for _ in range(len(state.findings) + 1):
                 plan = policy.classify_slate(state)
+                pending = _unresolved(operation, evidence)
+                if pending:
+                    if plan.action not in ("adjudicate", "convergence"):
+                        return _hold("unresolved prior intent, readback only")
+                    key = case_key(evidence, plan)
+                    if pending != {key} and not (operation / f"referee-{key}.decision.json").is_file():
+                        return _hold("earlier job needs reconciliation")
                 if plan.action == "mandatory":
                     plan = policy.screen_mixed(
                         plan, proof_ready=coordinator.proof_ready(state),
@@ -335,6 +457,8 @@ def run_polish_round(store, *, owner, host, scope, manifest, digest, coordinator
                         continue
                 else:
                     result = policy.OutcomeReplay(plan, deferred=plan.deferred)
+                if _unresolved(operation, evidence):
+                    return _hold("unfinished prior job, readback only")
                 if read() != (binding, originals, evidence):
                     return _hold("changed round after proof")
                 if result.plan.action in ("check_approval", "independent-recheck") and not state.approvals_verified:

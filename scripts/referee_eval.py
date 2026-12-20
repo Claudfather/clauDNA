@@ -66,10 +66,7 @@ def valid_digest(value, length=64):
     return isinstance(value, str) and len(value) == length and set(value) <= set("0123456789abcdef")
 
 
-def read(root, relative):
-    path = root / relative
-    require(path.is_file() and path.resolve() == root.resolve() / relative, "missing or indirect referee input")
-    return path.read_bytes()
+read = policy.read_referee_input
 
 
 def decode(data):
@@ -253,8 +250,7 @@ def baseline(case):
     return {"action": "advisory-fold" if selected else "check_approval", "ids": selected}
 
 
-def input_digest(pair, files):
-    return pin({"pair": pair, "files": files})
+input_digest = policy.behavior_digest
 
 
 def score(case, key, row):
@@ -338,24 +334,10 @@ def score(case, key, row):
 
 
 def route_matrix(root):
-    manifest = decode(read(root, ROUTES))
-    shape(manifest, "schema enabled pairs")
-    require(manifest["schema"] == DISABLED["schema"], "invalid referee routes schema")
-    if manifest["enabled"] is False:
-        require(manifest == DISABLED, "disabled inventory must be empty")
+    matrix = policy.load_referee_routes(root)
+    if not matrix:
         require(not any((root / path).exists() or (root / path).is_symlink()
                         for path in (QUALIFICATION, APPROVAL)), "inert revision contains release claims")
-        return {}
-    require(manifest["enabled"] is True, "invalid activation flag")
-    matrix = {}
-    for pair in manifest["pairs"]:
-        shape(pair, "mode route host runtime method model effort parent_version native_sha256 capabilities_sha256")
-        key = pair["mode"], pair["route"]
-        require(key not in matrix and pair["mode"] in MODES and all(map(identifier, pair.values()))
-                and valid_digest(pair["native_sha256"]) and valid_digest(pair["capabilities_sha256"]),
-                "invalid or duplicate route")
-        matrix[key] = pair
-    require({mode for mode, _ in matrix} == set(MODES), "both referee modes require approved routes")
     return matrix
 
 
