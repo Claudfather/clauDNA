@@ -963,7 +963,7 @@ def _reconcile_locked(store: SessionStore, pointer_path: Path, *, dry_run: bool 
 
 
 @contextmanager
-def _coordination_lock(path: Path, *, finishing: bool = False):
+def _coordination_lock(path: Path, *, finishing: bool = False, opportunistic: bool = False):
     """Serialize index updates, distinguishing them from a legacy worker holding .lock.
 
     New launchers queue on the stable directory inode before taking the old lock.
@@ -972,7 +972,11 @@ def _coordination_lock(path: Path, *, finishing: bool = False):
     """
     directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        fcntl.flock(directory, fcntl.LOCK_EX)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | (fcntl.LOCK_NB if opportunistic else 0))
+        except BlockingIOError:
+            yield False
+            return
         with exclusive_lock(path, blocking=finishing) as taken:
             yield taken
     finally:
@@ -994,7 +998,9 @@ def reconcile(store: SessionStore, *, dry_run: bool = False) -> dict:
             ensure_dir(root)
         else:
             return report
-    with _coordination_lock(lock) as taken:
+    # SessionStart runs ordinary reconciliation on the briefing's time budget.
+    # Preflight (dry run) can wait for a consistent snapshot during simultaneous admissions.
+    with _coordination_lock(lock, opportunistic=not dry_run) as taken:
         return _reconcile_locked(store, root / "active.json", dry_run=dry_run) if taken else {"outcome": "busy"}
 
 

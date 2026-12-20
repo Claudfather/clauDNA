@@ -171,6 +171,17 @@ def test_oversized_record_is_drained_without_success(store, job, monkeypatch):
     assert len(result.summary.encode()) <= 65536
 
 
+def test_startup_reconcile_defers_during_an_index_update(store):
+    from concurrent.futures import ThreadPoolExecutor
+
+    root = ensure_dir(store.root / "delegation")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with d._coordination_lock(root / ".lock") as taken:
+            assert taken
+            assert pool.submit(d.reconcile, store).result(timeout=2) == {"outcome": "busy"}
+    assert d.reconcile(store) == {"outcome": "idle"}
+
+
 def test_busy_and_unknown_slots_never_launch(store, job, monkeypatch):
     req, _ = job
     monkeypatch.setattr(d, "native_command", lambda req: pytest.fail("must not launch"))

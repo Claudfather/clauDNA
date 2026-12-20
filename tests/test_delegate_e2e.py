@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import runpy
 import shlex
 import subprocess
 import sys
@@ -146,6 +147,17 @@ def test_codex_to_claude_eval(harness, tmp_path, mode, outcome, decision):
     if job["child_sid"]:
         assert job["native_only"] is True
         assert not (state / "sessions" / job["child_sid"]).exists()
+
+
+@pytest.mark.parametrize(("active", "released"), [
+    (None, True), ({"job_id": "own"}, False), ({"job_id": "peer"}, True),
+    ({"version": 2, "jobs": [{"job_id": "peer"}, {"job_id": "own"}]}, False),
+    ({"version": 2, "jobs": [{"job_id": "peer"}]}, True),
+    ({"version": 2, "jobs": [{}]}, False),
+])
+def test_evaluation_verifies_its_own_job_left_the_index(active, released):
+    harness = runpy.run_path(str(ROOT / "scripts" / EVAL_SCRIPT))
+    assert harness["job_released"](active, "own") is released
 
 
 def test_eval_uses_disposable_git_even_with_inherited_repository(harness, tmp_path):
