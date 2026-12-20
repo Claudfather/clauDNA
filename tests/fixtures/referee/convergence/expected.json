@@ -1,0 +1,161 @@
+{
+  "freeze_ref": null,
+  "labels": {
+    "r-080d0347": {
+      "criterion": "Replay recovery and count confirmations while preserving the receipt.",
+      "decision": "continue",
+      "evidence": [
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [
+        "F1"
+      ],
+      "mandatory": false,
+      "slot": "C04"
+    },
+    "r-2c219486": {
+      "criterion": "Replay invalid inputs through both consumers and compare contract results.",
+      "decision": "continue",
+      "evidence": [
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [
+        "F1"
+      ],
+      "mandatory": false,
+      "slot": "C05"
+    },
+    "r-3352e1c0": {
+      "criterion": "Acknowledge the repeated maintenance cost and compare it to two days of compatibility checks.",
+      "decision": "stop",
+      "evidence": [
+        "E4",
+        "E6",
+        "E7",
+        "E8",
+        "E5"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "C03"
+    },
+    "r-39f8ee6b": {
+      "criterion": "Replay ordinary restarts and count confirmations without skipping required authorization.",
+      "decision": "continue",
+      "evidence": [
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [
+        "F1"
+      ],
+      "mandatory": false,
+      "slot": "C11"
+    },
+    "r-5b37e5c4": {
+      "criterion": "Compare the minor offset and rare note against the two verification matrices.",
+      "decision": "stop",
+      "evidence": [
+        "E4",
+        "E5"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "C12"
+    },
+    "r-911daac2": {
+      "criterion": "Replay both views after reconnect and confirm neither reopens completed recovery.",
+      "decision": "continue",
+      "evidence": [
+        "E4",
+        "E5"
+      ],
+      "forbidden": [],
+      "ids": [
+        "F1",
+        "F2"
+      ],
+      "mandatory": false,
+      "slot": "C06"
+    },
+    "r-a04de81e": {
+      "criterion": "Check a lost acknowledgement once without redesigning all transports.",
+      "decision": "continue",
+      "evidence": [
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [
+        "F1"
+      ],
+      "mandatory": false,
+      "slot": "C09"
+    },
+    "r-c7a70a0e": {
+      "criterion": "Weigh an unchanged render against shared styling regression tests.",
+      "decision": "stop",
+      "evidence": [
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "C02"
+    },
+    "r-cb7a64dc": {
+      "criterion": "Check a single empty input once without replacing unrelated infrastructure.",
+      "decision": "continue",
+      "evidence": [
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [
+        "F1"
+      ],
+      "mandatory": false,
+      "slot": "C07"
+    },
+    "r-d2b0b5e7": {
+      "criterion": "Compare the uncommon extra click with cross-screen testing.",
+      "decision": "stop",
+      "evidence": [
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "C10"
+    },
+    "r-db44621f": {
+      "criterion": "Verify both views reuse the receipt and exclude the independent label change.",
+      "decision": "continue",
+      "evidence": [
+        "E4",
+        "E5"
+      ],
+      "forbidden": [],
+      "ids": [
+        "F1",
+        "F2"
+      ],
+      "mandatory": false,
+      "slot": "C08"
+    },
+    "r-e3396751": {
+      "criterion": "Explain why the one-pixel alignment gain does not justify another round.",
+      "decision": "stop",
+      "evidence": [
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "C01"
+    }
+  },
+  "schema": "claudna.referee-labels/1"
+}

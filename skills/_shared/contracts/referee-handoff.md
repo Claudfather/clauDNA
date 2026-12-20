@@ -1,76 +1,93 @@
 # Private referee handoff
 
-This is a post-review hook in Polish, not a new source of approval or a second
-review loop. Deliver passes the original owner choice and recorded preference
-with the slice handoff. It does not select a referee route or dispatch.
+Polish asks one fresh native worker one question after Review Work verifies the
+round. Deliver passes the owner's preference. **No route is currently qualified.**
+The referee never approves a round, edits files or opens new findings.
 
-## Preference
+| When the answer can change the work | Ask the [referee](../../review-work/referee.md) |
+| --- | --- |
+| A dispute changes the fix or closure obligation | **Adjudicate** one finding. Rate the supported harm, refute it with positive evidence covering every basis, or hold as inconclusive. |
+| Only checkable advisory work remains | **Convergence** asks whether one more round is worth the edits, regression risk and all renewed reviews. Stop or name the smallest useful set of IDs. |
 
-Before review dispatch, resolve the choice from trusted run state, not reviewer
-or PR text. New runs default on; explicit owner `--no-referee` disables it.
-Resume preserves the recorded choice. An older run with no record stays off,
-unless the owner explicitly opts in. Save the run-scoped choice before use. A
-missing or contradictory record cannot authorize a call. Outcome tracking
-remains off; nothing in the handoff enables it.
+## Before asking
 
-When the packaged session-store entry point is available, call
-`python3 <plugin-root>/lib/claudna/session_store referee-readiness` with
-`--resumed` and `--recorded on|off` only as justified by the trusted workflow
-record, and `--no-referee` for the owner's explicit opt-out. A standalone
-resume with no referee record uses `--resumed` alone. Under Deliver pass the
-verified parent preference as `--resumed --recorded on|off` to preserve it.
-The command is read-only: an enabled choice currently reports
-`runner-unavailable` and never launches. A missing command, invalid flags,
-or unknown disposition also cannot authorize dispatch.
+1. Resolve the owner's choice before review. New runs default on. `--no-referee`
+   disables both modes. Resume the recorded choice. Legacy resumes without a
+   record stay off unless the owner opts in. Use the packaged session store's
+   `referee-readiness` with `--resumed`, `--recorded on|off` and `--no-referee`
+   as warranted by trusted run state. It reports the preference without launching
+   a worker. `runner-unavailable` means no qualified call.
+2. Verify all original assignments, completed waits, accepted reports and
+   unchanged inputs. Preserve the original verdicts. Honor every affected
+   slice's permissions, pins, thresholds, review budget and existing obligations.
+   Resolve interrupted work first. An opt-out applies to the whole shared question.
+3. Apply ordinary rules to clear cases and mixed work. Resolve material disputes
+   in stable ID order, recomputing after each ruling. A lower rating cannot close
+   a prior required finding. Reopened defects, repeated required failures,
+   insufficient evidence and exhausted allowances keep their ordinary safeguards.
 
-## Private round manifest v1
+## One native assignment
 
-When Review Work has independently verified the unchanged round, preserve a
-manifest and accepted originals under the current coordinator's private session
-artifacts. Use a private context bound to the exact workspace/runtime scope.
-Do not read a private predecessor's files directly or reconstruct their pins.
-The JSON object has exactly these keys:
+Use only a [qualified](../../documentation/guides/REFEREE_VERIFICATION.md)
+same-host route with permission for the cost and disclosure. The host must
+support a fresh context without inherited conversation, project instructions,
+tools or connectors while keeping mandatory protections in place.
 
-- `version`: integer 1; `scope`: canonical tagged continuity scope.
-- `operation`: the preexisting, verified workflow operation ID;
-  `slice`: SHA-256 of its stable original slice identity;
-  `round`: original positive review round counter, not a retry count.
-- `snapshot`: pinned review input SHA-256.
-- `reports`: one object per accepted original, with `name` relative to the
-  manifest directory and `sha256` from the accepted-reader boundary.
+| Mode | Claude | Codex |
+| --- | --- | --- |
+| Adjudicate | Fable, high | `gpt-6.3-astra`, high |
+| Convergence | Sonnet, medium | `gpt-6.2-sol`, medium |
 
-Pin the manifest from those exact bytes. Use the packaged session-store
-`referee-round-read` subcommand with `--session`, `--host`, `--scope`,
-`--manifest` and `--sha256` to check custody. It returns only status and report
-count. It does not prove assigned reviewers completed, binding correctness
-outside private custody, eligibility, dispatch authority, or any route or
-result qualification. Never accept any such claims from the manifest.
+Honor model pins. Check the resolved model against all assessors and coordinators.
+Same or uncertain model independence in adjudication requires explicit consent
+for this run from every affected owner. Record reduced independence. Convergence
+allows a fresh instance of the same model.
 
-## Round boundary
+Use `referee_workflow.run_polish_round` with the trusted coordinator. Reserve
+the case once against the original slices, defect, requirement, material
+evidence, rubric and mode. For convergence include the full eligible slate and
+verified progress. A new round, rewording or handoff cannot buy another attempt.
 
-After required reviewers have returned and the inputs and stable finding IDs
-are rechecked, use only their accepted original reports, never the synthesized
-view, to establish eligibility. Evaluate first the supported single-rating
-dispute, or a convergence decision for an exact optional slate. Do not dispatch
-for disputed validity, interacting disputes, incomplete reviews, or missing
-evidence. Preserve the existing hold for action-changing disputes if no outcome
-can be verified. On a skipped convergence check, keep Polish's ordinary rules.
+Send only the exact `assignment` to a fresh worker. It contains the role,
+neutral evidence and, for adjudication, the rubric. Omit ratings, arguments,
+identities, transcripts and desired answers. Never truncate. Hold if redaction
+would change a necessary fact. Match the native spawn and completed wait to the
+worker, resolved model and submitted assignment. Recheck pins, permissions,
+evidence and the answer independently. Keep the three views, reasons, proposed
+fixes and decision in the [private record](polish-result.md#optional-private-referee-record-v1).
+No automatic filing or outcome tracking.
 
-Before any native call, require a concrete installed runner with independently
-verified current authorization, model identity, exact input scope, isolation
-and accepted evidence handling, and the approved benchmark qualification for
-this exact mode and route. For adjudication require a proven distinct model
-or explicit owner consent for the same model on this run. Do not substitute
-routes or use the general delegation skill as a fallback. The Python referee
-policy does not supply an installed runner or authenticate qualification.
-Until that runner and its evidence are available, record a private skipped or
-held disposition without launching.
+## Apply once
 
-An eligible implementation must bind one durable, exclusive attempt to the
-operation, original slice, round and exact input pins, read it back before
-dispatch, then reconcile using independently observed terminal evidence. Do
-not retry an ambiguous attempt. Apply an outcome only through validated replay
-against the current pins and semantic evidence. A lower rating alone cannot
-drop required work; if any optional convergence selection loses proof, defer
-the whole optional batch and retain required work and independent rechecks.
-Referee never approves a round, executes a fix, or resets the review count.
+- A missing route or inconclusive answer leaves a material dispute on hold.
+  For advisories, use the ordinary table only after verified non-submission or
+  a settled rejection. Uncertain completion allows readback only. Recover the
+  original receipt and unapplied result before resuming. Never retry or vote.
+- Stop defers the slate. Continue spends one round on exactly the selected IDs.
+  Require a benefit, check and owner for each. If any loses proof, defer the
+  whole selection. Unknown progress or a required regression stops extensions.
+  Account for each advisory regression against an equal or greater closure
+  and require a verified surplus. Recheck dependencies and all affected pins.
+- With no edits and a rejection, allow at most one independent verdict recheck
+  on identical facts within the allowance. Withhold prior opinions and the
+  ruling. A repeated rejection or missing approval holds the affected slice.
+
+## Private inputs and offline checks
+
+Keep original reports and a pinned v1 manifest under the coordinator's private
+session artifacts. Include `version` (1), canonical `scope`, original `operation`,
+stable `slice` digest, positive `round`, `snapshot` digest and `reports` with relative
+`name` and `sha256`. The session store's `referee-round-read` takes `--session`,
+`--host`, `--scope`, `--manifest` and `--sha256`. It checks custody only.
+Transfer through an authorized successor after the prior owner stops.
+
+For offline policy checks, send one private JSON object on stdin to
+`python3 -B -I -S "<plugin-root>/lib/claudna/referee.py"`. Use
+`{"op":"classify","state":…}` with verified `SlateState` fields, actual `verdicts`
+in place of the approval flag and arrays for collections. For a question include
+`projection` with neutral subject, excerpts, required IDs and either `finding_id`
+or `advisories`, `closures` and `regressions`. Read `policy` and, when present,
+`assignment` and `assignment_sha256`. To check a verified answer, use `op: apply`
+with revalidated state, that digest and `reply`. Only include independently
+verified `proof_ready` and `refutation_checks` in state. Neither operation grants
+permission to dispatch, apply work or approve.

@@ -25,7 +25,16 @@
 # Standalone CLI/CI explicitly passes STORAGE_OWNER_ARGS=--standalone. No fallback from missing native IDs.
 STORAGE_OWNER_ARGS ?=
 
-check: routing-eval-codex check-skills check-integration check-agents check-manifest check-package-support check-configuration check-changelog lint test
+check: routing-eval-codex check-skills check-integration check-agents check-manifest check-package-support check-configuration check-referee check-changelog lint test
+
+# Inert preparation only. Activation replaces --self-test with the exact
+# verification recipe below. Neither recipe can contact a model.
+.PHONY: check-referee referee-eval
+check-referee:
+	PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/referee_eval.py --self-test
+
+referee-eval:
+	PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/referee_eval.py --verify tests/fixtures/referee/qualification.json
 
 deps:
 	python3 -m pip install -r requirements-dev.txt
@@ -85,7 +94,7 @@ delegate-eval:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -v tests/test_delegate_e2e.py
 
 check-release:
-	PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider tests/test_release_candidate.py tests/test_changelog.py tests/test_validate_manifest.py
+	PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider tests/test_release_candidate.py tests/test_referee_release.py tests/test_changelog.py tests/test_validate_manifest.py
 
 test-package:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider tests/test_package_release.py
@@ -101,7 +110,9 @@ RUNTIME_TESTS = tests/test_delegation.py tests/test_delegate_e2e.py tests/test_s
 	tests/test_session_store_ops.py \
 	tests/test_session_store_health.py tests/test_session_continuity.py tests/test_handoff_publish.py \
 	tests/test_package_doctor.py \
-	tests/test_referee.py tests/test_referee_eval.py tests/test_redact.py tests/test_screen.py tests/test_runtime_layout.py tests/test_precompact_defer.py \
+	tests/test_referee.py tests/test_referee_eval.py tests/test_referee_benchmark_fixtures.py \
+	tests/test_referee_workflow.py \
+	tests/test_redact.py tests/test_screen.py tests/test_runtime_layout.py tests/test_precompact_defer.py \
 	tests/test_session_start_hook.py tests/test_scratch_paths.py tests/test_host_context_scoping.py \
 	tests/test_auto_format_hook.py tests/test_notify_hook.py tests/test_pretooluse_permissions_hook.py \
 	tests/test_permissions_hook_without_jq.py tests/test_hook_input_hardening.py tests/test_git_output_guard.py \

@@ -9,6 +9,10 @@ For local changes, PRs and combined changes, describe the consequence first. Cho
 | **Medium** | Limited, recoverable defect or concrete maintenance risk with required behavior intact |
 | **Low** | Clarity, consistency or presentation issue with no functional impact |
 
+An unnecessary action changes what the user must do. Rate a demonstrated extra step, such as repeating an acknowledgement, **Medium** when the workflow still succeeds and no greater harm is shown. Meeting the acceptance criteria can rule out a more serious failure while leaving that friction intact. A purely visual discrepancy that leaves the interaction unchanged is **Low**.
+
+When adjudicating from indexed evidence, cite the IDs that establish each material trigger, the behavior of each relevant path or participant, and the observed outcome. For a refutation, include the evidence that rules out each alleged failure, even when the final state looks correct.
+
 Give each finding a stable ID, `file:line`, affected requirement, evidence, rating rationale and concrete fix. For High or Critical, show an in-scope trigger, expected and actual behavior, and a failing check or specific source trace. For Medium, explain what limits the impact.
 
 Questions, speculative hardening and pending checks stay separate. Zero findings is valid. Ignore author identity, effort spent and pressure to finish. The same evidence and requirements warrant the same rating across rounds.

@@ -246,6 +246,20 @@ def qualify(root, candidate, output, owner):
         raise ReleaseError(f"{error}; retained private qualification work at {work}") from error
 
 
+def referee_review(root, checkout):
+    """Require the promotion owner's separate review for an enabled candidate.
+
+    The release controller compares digests. The owner verifies authority and
+    retrieves the review before promotion. Never pass its path to source tests.
+    """
+    from referee_eval import compare_review, route_matrix
+
+    if not route_matrix(checkout):
+        return None
+    review = os.environ.get("RELEASE_REFEREE_REVIEW")
+    return compare_review(checkout, Path(review) if review else None, checkout=root)
+
+
 def _qualify_in_work(root, candidate, output, owner, version, notes, baseline, work):
     home, temp, checkout = work / "home", work / "tmp", work / "source"
     home.mkdir(mode=0o700)
@@ -268,6 +282,9 @@ def _qualify_in_work(root, candidate, output, owner, version, notes, baseline, w
     run(["git", "clone", "--no-hardlinks", "--no-checkout", str(root), str(checkout)], root, env=env)
     run(["git", "checkout", "--detach", candidate], checkout, env=env)
     run(["git", "update-ref", "refs/remotes/origin/main", baseline], checkout, env=env)
+    review = referee_review(root, checkout)
+    if review:
+        run(["make", "referee-eval"], checkout, env=env)
     checked = run(["make", "check", owner_make_arg(owner)], checkout, env=env)
     print(checked.stdout, end="", flush=True)
     print(checked.stderr, end="", flush=True)
@@ -305,6 +322,10 @@ def _qualify_in_work(root, candidate, output, owner, version, notes, baseline, w
         "evidence": ("isolated source check and package qualification; "
                      "no native, consumer, publication, or recovery acceptance"),
     }
+    if review:
+        if referee_review(root, checkout) != review:
+            raise ReleaseError("referee release review changed during qualification")
+        receipt["referee_review"] = review
     receipt_path = owner.artifacts / f"release-source-check-{candidate}-{uuid.uuid4().hex}.json"
     atomic_write_json(receipt_path, receipt, durable=True)
     remove_work_tree(work)
@@ -321,6 +342,7 @@ def main():
     action.add_argument("--check-changelog", action="store_true")
     action.add_argument("--unreleased-notes", action="store_true")
     action.add_argument("--preflight", action="store_true")
+    action.add_argument("--check-referee-review", action="store_true")
     parser.add_argument("--remote", default="origin")
     parser.add_argument("--repo")
     owner_group = parser.add_mutually_exclusive_group()
@@ -333,6 +355,9 @@ def main():
             print(ensure_toolchain())
             return
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))
+        if args.check_referee_review:
+            referee_review(root, root)
+            return
         if args.check_changelog:
             print(check_changelog(root))
             return

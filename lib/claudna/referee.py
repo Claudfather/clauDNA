@@ -1,9 +1,12 @@
-"""Referee policy and internal offline-testable adapter; no registered live runner."""
+"""Referee decisions and blind assignment preparation. Only the native host can dispatch."""
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
+from hashlib import sha256
 from typing import Literal
 
 Progress = Literal["eligible", "stop", "unknown"]
@@ -19,17 +22,21 @@ def advisory_progress(
     required_regression: bool,
 ) -> Progress:
     """Measure residual progress; eligibility is not permission for another fold."""
-    if required_regression:
+    if required_regression is True:
         return "stop"
-    if not evidence_complete:
+    if required_regression is not False or evidence_complete is not True:
+        return "unknown"
+    if not isinstance(closures, Mapping) or not isinstance(regressions, Mapping):
         return "unknown"
 
     def bounds(items: Mapping[str, Iterable[Impact]]) -> list[tuple[int, int]]:
         result = []
         for finding, impacts in sorted(items.items()):
-            if not finding:
+            if not _present(finding):
                 raise ValueError("missing finding ID")
             values = [_IMPACT[impact] for impact in impacts]
+            if len(values) != len(set(values)):
+                raise ValueError("duplicate advisory impact")
             result.append((min(values), max(values)))
         return result
 
@@ -99,7 +106,7 @@ class ReplyError(ValueError):
 
 def decode_reply(raw: str) -> dict:
     """Read exactly one JSON object. Never include raw input in errors."""
-    import json
+    import math
 
     def object_pairs(pairs):
         obj = {}
@@ -112,8 +119,15 @@ def decode_reply(raw: str) -> dict:
     def non_finite(_value):
         raise ReplyError("non-finite number")
 
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            non_finite(value)
+        return number
+
     try:
-        result = json.loads(raw, object_pairs_hook=object_pairs, parse_constant=non_finite)
+        result = json.loads(raw, object_pairs_hook=object_pairs, parse_constant=non_finite,
+                            parse_float=finite_float)
     except (ValueError, TypeError, RecursionError):
         raise ReplyError("invalid reply JSON") from None
     if not isinstance(result, dict):
@@ -459,6 +473,54 @@ class NeutralExcerpt:
 
 
 @dataclass(frozen=True)
+class EvidenceAnchor:
+    """Private byte offsets from the coordinator's preverified evidence index."""
+
+    evidence_id: str
+    source_order: int
+    start: int
+    size: int
+    sha256: str
+
+
+def extract_evidence(
+    originals: Mapping[str, bytes],
+    pins: Mapping[str, str],
+    anchors: Mapping[str, tuple[EvidenceAnchor, ...]],
+    *,
+    required_ids: Iterable[str],
+) -> tuple[NeutralExcerpt, ...] | None:
+    """Resolve the complete reviewed union from pinned individual and joint inputs.
+
+    The host supplies an independently verified inventory, including coordinator
+    evidence. A shared neutral ID must resolve to identical ordered facts in all
+    reports. Raw bytes, offsets, roles and report names never enter the packet.
+    """
+    if not originals or originals.keys() != pins.keys() or anchors.keys() != pins.keys():
+        return None
+    union = {}
+    try:
+        for name, raw in originals.items():
+            if (not isinstance(raw, bytes) or sha256(raw).hexdigest() != pins[name]
+                    or not isinstance(anchors[name], tuple) or not anchors[name]):
+                return None
+            for anchor in anchors[name]:
+                if (not isinstance(anchor, EvidenceAnchor) or not _neutral_id(anchor.evidence_id, "E")
+                        or type(anchor.start) is not int or type(anchor.size) is not int
+                        or anchor.start < 0 or anchor.size < 1 or anchor.start + anchor.size > len(raw)):
+                    return None
+                excerpt = raw[anchor.start:anchor.start + anchor.size].decode("utf-8")
+                fact = NeutralExcerpt(anchor.evidence_id, anchor.source_order, excerpt, anchor.sha256)
+                if union.setdefault(anchor.evidence_id, fact) != fact:
+                    return None
+        if _project_excerpts(union.values(), required_ids) is None:
+            return None
+        return tuple(sorted(union.values(), key=lambda row: row.source_order))
+    except (TypeError, UnicodeError):
+        return None
+
+
+@dataclass(frozen=True)
 class AdjudicationPacket:
     payload: bytes
     digest: str
@@ -478,8 +540,6 @@ def _neutral_id(value: object, prefix: str) -> bool:
 def _project_excerpts(
     excerpts: Iterable[NeutralExcerpt], required_ids: Iterable[str],
 ) -> list[dict[str, str]] | None:
-    from hashlib import sha256
-
     required = tuple(required_ids)
     if not required or any(not _neutral_id(value, "E") for value in required):
         return None
@@ -491,7 +551,8 @@ def _project_excerpts(
     try:
         for row in excerpts:
             if (
-                not _neutral_id(row.evidence_id, "E")
+                not isinstance(row, NeutralExcerpt)
+                or not _neutral_id(row.evidence_id, "E")
                 or row.evidence_id not in required_set
                 or row.evidence_id in by_id
                 or type(row.source_order) is not int
@@ -513,6 +574,40 @@ def _project_excerpts(
         return None
 
 
+def _redactor():
+    if __package__:
+        from . import redact
+        return redact
+    # The isolated file entry point (-I -S) has no package search path.
+    # Load the adjacent stdlib-only module without consulting the project.
+    from importlib.util import module_from_spec, spec_from_file_location
+    from pathlib import Path
+
+    path = Path(__file__).resolve().with_name("redact.py")
+    spec = spec_from_file_location("claudna.redact", path)
+    if path.is_symlink() or spec is None or spec.loader is None:
+        raise ImportError("redactor unavailable")
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _safe_payload(packet: dict, max_bytes: int) -> bytes | None:
+    """Never rewrite a required fact. Check decoded strings and the wire bytes."""
+    try:
+        redactor = _redactor()
+
+        raw = json.dumps(packet, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+        payload = raw.encode("utf-8")
+        if len(payload) > max_bytes or redactor.redact_text(raw) != raw:
+            return None
+        # Convert tuples to their wire representation before walking the strings.
+        decoded = decode_reply(raw)
+        return payload if redactor.redact_strings(decoded) == decoded else None
+    except (ImportError, ValueError, TypeError, RecursionError):
+        return None
+
+
 def project_adjudication(
     subject: AdjudicationSubject,
     excerpts: Iterable[NeutralExcerpt],
@@ -524,14 +619,10 @@ def project_adjudication(
 ) -> AdjudicationPacket | None:
     """Project only allowlisted facts and the complete supplied evidence union.
 
-    This helper cannot establish coverage, provenance, redaction or disclosure
-    authority. The caller must verify those independently, including the rubric
-    and all freeform facts. Missing proof, changed bytes and oversize packets
-    hold; no truncation, repair, or dispatch occurs here.
+    The caller must independently establish coverage, provenance and disclosure
+    authority, including for the rubric and all freeform facts. Missing proof,
+    changed bytes, required redaction and oversize packets hold.
     """
-    import json
-    from hashlib import sha256
-
     if (
         source_coverage_verified is not True
         or safe_disclosure_verified is not True
@@ -554,12 +645,9 @@ def project_adjudication(
     evidence = _project_excerpts(excerpts, required_ids)
     if evidence is None:
         return None
-    try:
-        packet = {"mode": "adjudicate", **fields, "exclusions": subject.exclusions, "evidence": evidence}
-        payload = json.dumps(packet, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    except UnicodeError:
-        return None
-    if len(payload) > max_bytes:
+    packet = {"mode": "adjudicate", **fields, "exclusions": subject.exclusions, "evidence": evidence}
+    payload = _safe_payload(packet, max_bytes)
+    if payload is None:
         return None
     return AdjudicationPacket(payload, sha256(payload).hexdigest())
 
@@ -623,9 +711,6 @@ def project_convergence(
     projector enforces exact membership, bindings and safe shape, not truth.
     Unknown estimates are allowed; missing budget, proof or authority is not.
     """
-    import json
-    from hashlib import sha256
-
     if (
         snapshot_verified is not True
         or eligible_slate_verified is not True
@@ -712,11 +797,8 @@ def project_convergence(
         "advisories": slate, "verified_closures": closures, "observed_regressions": regressions,
         "evidence": evidence,
     }
-    try:
-        payload = json.dumps(packet, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    except UnicodeError:
-        return None
-    if len(payload) > max_bytes:
+    payload = _safe_payload(packet, max_bytes)
+    if payload is None:
         return None
     return ConvergencePacket(payload, sha256(payload).hexdigest())
 
@@ -763,21 +845,44 @@ class SlatePlan:
     independent_required: tuple[str, ...] = ()
 
 
-def classify_slate(state: SlateState) -> SlatePlan:
-    """Offline pre-call selection for one independently identified material dispute.
+def _branches(state: SlateState, row: SlateFinding) -> set[str]:
+    """All materially different dispositions of one ID under the shared limits."""
+    def branch(severity):
+        gate = finding_gate(
+            severity, evidence_verified=True, before_target=state.before_target,
+            review_slot=state.review_slot, explicit_minimum=state.explicit_minimum,
+            prior_unclosed=row.prior_unclosed,
+        )
+        if not row.verification_possible or row.unchanged_failed_remedy:
+            return "unprovable" if gate.required_closure else "advisory-deferred"
+        if gate.branch == "advisory-candidate" and state.discretionary_progress != "eligible":
+            return "advisory-deferred"
+        return gate.branch
 
-    The caller must independently check exact immutable inputs, complete reports,
-    authority, previous intent, equivalent finding identity and prior required
-    progress. A false or absent preflight holds. Interacting disputes are
-    intentionally unsupported, including a disputed validity with two ratings.
-    Suggestions are never dispatch, approval, settlement or proof of eligibility.
+    possibilities = {branch(rating) for rating in row.ratings}
+    if row.validity_disputed:
+        # A refuted new claim leaves any *previous* obligation intact.
+        possibilities.add(branch(row.prior_unclosed) if row.prior_unclosed else "refuted")
+    return possibilities
+
+
+def classify_slate(state: SlateState) -> SlatePlan:
+    """Choose the first action-changing dispute or a deterministic partition.
+
+    Every change of branch changes the disposition of that ID, even if another
+    ID already requires the same edit. The only global exceptions are terminal
+    holds and exhausted allowance. Test whether those are unavoidable across
+    the other IDs' possible branches, without enumerating combinations.
     """
     if state.preflight_verified is not True:
         return SlatePlan("hold", reason="preflight unverified")
+    if not isinstance(state.preference, RefereePreference):
+        return SlatePlan("hold", reason="unknown referee preference")
     if state.preference.enabled is False:
         return SlatePlan("legacy")
     if (
         state.preference.enabled is not True
+        or state.preference.source not in ("default", "explicit", "recorded")
         or not isinstance(state.findings, tuple)
         or type(state.before_target) is not bool
         or type(state.review_slot) is not bool
@@ -786,107 +891,63 @@ def classify_slate(state: SlateState) -> SlatePlan:
         or state.discretionary_progress not in ("eligible", "stop", "unknown")
     ):
         return SlatePlan("hold", reason="invalid review constraints")
-    seen = set()
+    possibilities = {}
     for row in state.findings:
         if (
             not isinstance(row, SlateFinding)
             or not _neutral_id(row.finding_id, "F")
-            or row.finding_id in seen
+            or row.finding_id in possibilities
             or not isinstance(row.ratings, tuple)
-            or not 1 <= len(row.ratings) <= 2
+            or not 1 <= len(row.ratings) <= 4
             or any(value not in ("Critical", "High", "Medium", "Low") for value in row.ratings)
             or len(row.ratings) != len(set(row.ratings))
             or type(row.verification_possible) is not bool
             or type(row.unchanged_failed_remedy) is not bool
             or row.prior_unclosed not in (None, "High", "Critical")
             or type(row.validity_disputed) is not bool
-            or (row.validity_disputed and len(row.ratings) != 1)
         ):
             return SlatePlan("hold", reason="invalid or duplicate finding")
-        seen.add(row.finding_id)
-    findings = sorted(state.findings, key=lambda row: row.finding_id)
-    disputes = [row for row in findings if len(row.ratings) == 2 or row.validity_disputed]
-    if len(disputes) > 1:
-        return SlatePlan("hold", reason="interacting disputes not supported")
-    if not state.review_slot and (
-        not state.approvals_verified or any(row.prior_unclosed is not None for row in findings)
-    ):
-        return SlatePlan("hold", reason="cap with missing approval or prior obligation")
+        possibilities[row.finding_id] = _branches(state, row)
 
-    def gate(row, rating):
-        return finding_gate(
-            rating, evidence_verified=True, before_target=state.before_target,
-            review_slot=state.review_slot, explicit_minimum=state.explicit_minimum,
-            prior_unclosed=row.prior_unclosed,
-        )
+    def fixed(*branches):
+        return tuple(sorted(key for key, values in possibilities.items() if values.issubset(branches)))
 
-    def partition(dispute_rating=None, *, refuted_id=None):
-        required, blocked, advisory, deferred, ranges, unprovable = [], [], [], [], [], []
-        for row in findings:
-            if row.finding_id == refuted_id and row.prior_unclosed is None:
-                continue
-            rating = dispute_rating if len(row.ratings) > 1 and dispute_rating is not None else row.ratings[0]
-            disposition = gate(row, rating)
-            if disposition.required_closure and (not row.verification_possible or row.unchanged_failed_remedy):
-                blocked.append(row.finding_id)
-                unprovable.append(row.finding_id)
-            elif disposition.branch == "required-fix":
-                required.append(row.finding_id)
-            elif disposition.branch == "required-hold":
-                blocked.append(row.finding_id)
-            elif (
-                disposition.branch == "advisory-candidate"
-                and state.discretionary_progress == "eligible"
-                and row.verification_possible and not row.unchanged_failed_remedy
-            ):
-                advisory.append(row.finding_id)
-                if set(row.ratings) == {"Low", "Medium"}:
-                    ranges.append((row.finding_id, ("Low", "Medium")))
-            else:
-                deferred.append(row.finding_id)
+    required = fixed("required-fix")
+    blocked = fixed("required-hold", "unprovable")
+    unprovable = fixed("unprovable")
+    advisory = fixed("advisory-candidate")
+    deferred = fixed("advisory-deferred")
+    may_fix = any("required-fix" in values for values in possibilities.values())
 
-        if blocked or (required and not state.before_target):
-            deferred.extend(advisory)
-            advisory, ranges = [], []
-        if unprovable:
-            return SlatePlan(
-                "hold", blocked_required=tuple(blocked), deferred=tuple(sorted(deferred)),
-                reason="required remedy not verifiable",
-                unprovable_required=tuple(unprovable), independent_required=tuple(required),
-            )
-        action = (
-            "mandatory" if required else "hold" if blocked
-            else "convergence" if advisory else "check_approval"
-        )
+    # A hard cap permits only a dispute that could save an already approved
+    # handoff. An unprovable obligation blocks the chain at every threshold.
+    if unprovable or (blocked and not may_fix) or (not state.review_slot and not state.approvals_verified):
+        reason = ("required remedy not verifiable" if unprovable else
+                  "required obligation holds" if blocked else "cap with missing approval")
         return SlatePlan(
-            action, tuple(required), tuple(blocked), tuple(advisory), tuple(sorted(deferred)), tuple(ranges),
+            "hold", blocked_required=blocked, reason=reason,
+            unprovable_required=unprovable, independent_required=required,
+            deferred=tuple(sorted(advisory + deferred)),
         )
 
-    if disputes:
-        disputed = disputes[0]
-        if disputed.validity_disputed:
-            first, second = partition(), partition(refuted_id=disputed.finding_id)
-        else:
-            first, second = map(partition, disputed.ratings)
-        common_blocked = tuple(sorted(set(first.blocked_required) & set(second.blocked_required)))
-        invariant_unprovable = tuple(sorted(set(first.unprovable_required) & set(second.unprovable_required)))
-        if first.action == second.action == "hold" and common_blocked:
-            # Other required work remains descriptive only on the hold; no
-            # referee, approval, or fold is authorized by this result.
-            return SlatePlan(
-                "hold", blocked_required=common_blocked,
-                reason=("invariant required remedy not verifiable" if invariant_unprovable
-                        else "invariant required obligation holds"),
-                unprovable_required=invariant_unprovable,
-                independent_required=tuple(sorted(set(first.independent_required) & set(second.independent_required))),
-                deferred=tuple(sorted(set(first.deferred) & set(second.deferred))),
-            )
-        if not state.review_slot and first.action == second.action == "hold":
-            return SlatePlan("hold", reason="cap hold unavoidable")
-        if first != second:
-            return SlatePlan("adjudicate", dispute_id=disputed.finding_id)
-        return first
-    return partition()
+    for finding_id, alternatives in sorted(possibilities.items()):
+        if len(alternatives) <= 1:
+            continue
+        if not state.review_slot and not alternatives.intersection(("required-hold", "unprovable")):
+            # An advisory validity question cannot change handoff at the cap.
+            deferred += (finding_id,)
+            continue
+        return SlatePlan("adjudicate", dispute_id=finding_id, independent_required=required)
+
+    if blocked or (required and not state.before_target):
+        deferred += advisory
+        advisory = ()
+    ranges = tuple(sorted(
+        (row.finding_id, ("Low", "Medium")) for row in state.findings
+        if row.finding_id in advisory and len(row.ratings) == 2
+    ))
+    action = "mandatory" if required else "convergence" if advisory else "check_approval"
+    return SlatePlan(action, required, blocked, advisory, tuple(sorted(deferred)), ranges)
 
 
 @dataclass(frozen=True)
@@ -919,6 +980,145 @@ class OutcomeReplay:
     applied_rating: FindingSeverity | None = None
     deferred: tuple[str, ...] = ()
     refuted: tuple[str, ...] = ()
+    # Only a binding adjudication advances the round. A stop, fallback, hold
+    # or selection is terminal even if unselected eligible findings remain.
+    next_state: SlateState | None = None
+
+
+def _packet_data(state, plan, packet):
+    """Reproject the exact allowlisted wire shape, never trusting a bare digest.
+
+    This check complements the host's independent reconstruction from the
+    original sources. It cannot establish source coverage or disclosure rights.
+    """
+    if (not isinstance(packet, (AdjudicationPacket, ConvergencePacket))
+            or not isinstance(packet.payload, bytes) or len(packet.payload) > 65536
+            or sha256(packet.payload).hexdigest() != packet.digest):
+        return None
+    try:
+        data = decode_reply(packet.payload.decode("utf-8"))
+        if data["mode"] != plan.action:
+            return None
+        excerpts = tuple(
+            NeutralExcerpt(item["id"], i, item["excerpt"], sha256(item["excerpt"].encode()).hexdigest())
+            for i, item in enumerate(data["evidence"])
+        )
+        fields = {key: val for key, val in data.items() if key not in ("mode", "evidence")}
+        fields["exclusions"] = tuple(fields["exclusions"])
+        if plan.action == "adjudicate" and isinstance(packet, AdjudicationPacket):
+            rebuilt = project_adjudication(
+                AdjudicationSubject(**fields), excerpts, required_ids=tuple(row.evidence_id for row in excerpts),
+                source_coverage_verified=True, safe_disclosure_verified=True, max_bytes=65536,
+            )
+        elif plan.action == "convergence" and isinstance(packet, ConvergencePacket):
+            def history(name, row_class):
+                return tuple(
+                    row_class(item["id"], tuple(item["impact"]), tuple(item["evidence_ids"]),
+                              **{k: v for k, v in item.items() if k not in ("id", "impact", "evidence_ids")})
+                    for item in fields.pop(name)
+                )
+
+            slate = history("advisories", EligibleAdvisory)
+            closures = history("verified_closures", AdvisoryHistory)
+            regressions = history("observed_regressions", AdvisoryHistory)
+            fields["downstream_dependencies"] = tuple(fields["downstream_dependencies"])
+            subject = ConvergenceSubject(**fields)
+            ratings = {row.finding_id: set(row.ratings) for row in state.findings}
+            if ((subject.current_round < subject.review_target) != state.before_target
+                    or any(set(row.impact) != ratings[row.finding_id] for row in slate)):
+                return None
+            rebuilt = project_convergence(
+                subject, slate, excerpts, eligible_ids=plan.advisory,
+                verified_closures=closures, closure_ids=tuple(row.finding_id for row in closures),
+                observed_regressions=regressions, regression_ids=tuple(row.finding_id for row in regressions),
+                snapshot_verified=True, eligible_slate_verified=True, safe_disclosure_verified=True,
+                max_bytes=65536,
+            )
+        else:
+            return None
+        return data if packet == rebuilt else None
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
+        return None
+
+
+def packet_matches(state: SlateState, packet: AdjudicationPacket | ConvergencePacket) -> bool:
+    """Check the projected packet against the currently permitted call."""
+    return _packet_data(state, classify_slate(state), packet) is not None
+
+
+def _proof_inventory(eligible, proof_ready):
+    return (
+        isinstance(proof_ready, tuple)
+        and all(isinstance(value, str) and value in eligible for value in proof_ready)
+        and len(proof_ready) == len(set(proof_ready))
+    )
+
+
+def _selected_ranges(plan, selected):
+    return tuple(pair for pair in plan.advisory_ranges if pair[0] in selected)
+
+
+def screen_mixed(
+    plan: SlatePlan, *, proof_ready: tuple[str, ...] = (),
+    inseparable: tuple[tuple[str, ...], ...] = (),
+) -> SlatePlan:
+    """Preserve independent required work while screening optional checks.
+
+    The caller verifies proof assignments, including authorized checks for
+    every represented consumer. Linked IDs must either proceed together or
+    remain on the same side of the fold.
+    """
+    if plan.action != "mandatory":
+        return plan
+    if not _proof_inventory(plan.advisory, proof_ready):
+        return SlatePlan("hold", reason="invalid proof inventory", independent_required=plan.required)
+    candidates = set(plan.required) | set(proof_ready)
+    groups = tuple(set(group) for group in inseparable)
+    while True:
+        partial = [group for group in groups if group & candidates and not group <= candidates]
+        if not partial:
+            break
+        candidates.difference_update(*partial)
+    blocked = set(plan.required) - candidates
+    if blocked:
+        return SlatePlan(
+            "hold", blocked_required=tuple(sorted(blocked.union(plan.blocked_required))),
+            independent_required=tuple(sorted(candidates.intersection(plan.required))),
+            deferred=tuple(sorted(plan.deferred + plan.advisory)),
+            reason="required work inseparable from unavailable check",
+        )
+    selected = tuple(value for value in plan.advisory if value in candidates)
+    return replace(plan, advisory=selected, advisory_ranges=_selected_ranges(plan, selected),
+                   deferred=tuple(sorted(set(plan.deferred).union(set(plan.advisory) - candidates))))
+
+
+def _advisory_outcome(plan, selected, stop_needs_independent_recheck):
+    deferred = tuple(sorted(set(plan.deferred).union(set(plan.advisory) - set(selected))))
+    if selected:
+        action = "advisory-fold"
+    else:
+        action = "independent-recheck" if stop_needs_independent_recheck else "check_approval"
+    return OutcomeReplay(
+        SlatePlan(action, advisory=selected, advisory_ranges=_selected_ranges(plan, selected), deferred=deferred),
+        deferred=deferred,
+    )
+
+
+def fallback_convergence(
+    state: SlateState, *, proof_ready: tuple[str, ...] = (),
+    stop_needs_independent_recheck: bool = False,
+) -> OutcomeReplay:
+    """Apply the original table only after verified rejection or non-submission.
+
+    All proof IDs must come from independent checks against the original
+    reports. No part of the rejected worker response is used here.
+    """
+    plan = classify_slate(state)
+    if (plan.action != "convergence" or type(stop_needs_independent_recheck) is not bool
+            or not _proof_inventory(plan.advisory, proof_ready)):
+        return OutcomeReplay(SlatePlan("hold", reason="fallback not established"))
+    selected = tuple(sorted(proof_ready)) if state.before_target else ()
+    return _advisory_outcome(plan, selected, stop_needs_independent_recheck)
 
 
 def replay_outcome(
@@ -938,12 +1138,10 @@ def replay_outcome(
     the packet from current verified inputs; never trust the worker or its echo.
     Originals remain immutable. This module does not verify receipts itself.
     """
-    from hashlib import sha256
-
-    from .redact import redact_strings, redact_text
+    plan = classify_slate(state)
 
     def hold(reason):
-        return OutcomeReplay(SlatePlan("hold", reason=reason))
+        return OutcomeReplay(SlatePlan("hold", reason=reason, independent_required=plan.independent_required))
 
     def is_digest(value):
         return (
@@ -954,164 +1152,85 @@ def replay_outcome(
     if already_applied is not False:
         return hold("prior application or unknown replay state")
     if (
-        not _present(reservation.operation_id)
+        not isinstance(reservation, ReplayIntent)
+        or not _present(reservation.operation_id)
         or not is_digest(reservation.snapshot_digest)
         or not is_digest(reservation.packet_digest)
         or reservation != current_intent
+        or not isinstance(packet, (AdjudicationPacket, ConvergencePacket))
         or reservation.packet_digest != packet.digest
-        or sha256(packet.payload).hexdigest() != packet.digest
     ):
         return hold("stale or inconsistent reservation")
     if (
-        settlement is None or settlement.intent != reservation
+        not isinstance(settlement, VerifiedSettlement) or settlement.intent != reservation
         or settlement.authorization_verified is not True or settlement.settlement_verified is not True
-        or settlement.semantic_support_verified is not True or settlement.disposition != "accepted"
     ):
-        return hold("accepted authorized settlement unavailable")
+        return hold("authorized settlement unavailable")
 
-    plan = classify_slate(state)
+    packet_obj = _packet_data(state, plan, packet)
+    if packet_obj is None:
+        return hold("packet does not match permitted call")
+    if settlement.disposition == "rejected" and plan.action == "convergence":
+        return fallback_convergence(
+            state, proof_ready=proof_ready,
+            stop_needs_independent_recheck=packet_obj["stop_needs_independent_recheck"],
+        )
+    if settlement.semantic_support_verified is not True or settlement.disposition != "accepted":
+        return hold("accepted authorized settlement unavailable")
+    return _apply_reply(state, plan, packet_obj, settlement.raw_reply, proof_ready, settlement.full_refutation_verified)
+
+
+def _apply_reply(state, plan, packet_obj, raw_reply, proof_ready, full_refutation_verified):
+    """Pure policy partition. Only replay_outcome can consume a verified settlement."""
+    def hold(reason):
+        return OutcomeReplay(SlatePlan("hold", reason=reason, independent_required=plan.independent_required))
+
     try:
-        raw_reply = settlement.raw_reply
-        if (
-            not isinstance(raw_reply, str)
-            or len(raw_reply.encode("utf-8")) > 65536
-            or redact_text(raw_reply) != raw_reply
-        ):
+        redactor = _redactor()
+
+        if (not isinstance(raw_reply, str) or len(raw_reply.encode("utf-8")) > 65536
+                or redactor.redact_text(raw_reply) != raw_reply):
             return hold("unsafe or oversized reply")
         # Walk decoded strings only after the shallow reply shape is validated.
-        packet_obj = decode_reply(packet.payload.decode("utf-8"))
-        if plan.action == "adjudicate" and isinstance(packet, AdjudicationPacket):
-            if packet_obj.get("mode") != "adjudicate" or plan.dispute_id is None:
-                return hold("adjudication packet conflict")
-            allowed = [anchor["id"] for anchor in packet_obj["evidence"]]
-            reply = validate_reply("adjudicate", settlement.raw_reply, allowed)
-            if redact_strings(reply) != reply:
-                return hold("unsafe or oversized reply")
-            disputed = next(row for row in state.findings if row.finding_id == plan.dispute_id)
-            if reply["decision"] == "refuted":
-                if not disputed.validity_disputed:
-                    return hold("rating-only dispute cannot refute validity")
-                if settlement.full_refutation_verified is not True:
-                    return hold("complete refutation proof unavailable")
-                if disputed.prior_unclosed is not None:
-                    return hold("prior closure obligation is independent of refutation")
-                remaining = tuple(row for row in state.findings if row.finding_id != plan.dispute_id)
-                return OutcomeReplay(
-                    classify_slate(replace(state, findings=remaining)),
-                    refuted=(plan.dispute_id,),
-                )
-            if reply["decision"] != "rated":
-                return hold("inconclusive ruling")
-            if disputed.validity_disputed and reply["severity"] != disputed.ratings[0]:
-                return hold("validity-only dispute cannot change severity")
-            updated = tuple(
-                replace(row, ratings=(reply["severity"],), validity_disputed=False)
-                if row.finding_id == plan.dispute_id else row
-                for row in state.findings
-            )
-            return OutcomeReplay(
-                classify_slate(replace(state, findings=updated)),
-                applied_rating=reply["severity"],
-            )
-        if plan.action != "convergence" or not isinstance(packet, ConvergencePacket):
-            return hold("settlement does not match current supported call")
-        allowed = tuple(item["id"] for item in packet_obj["advisories"])
-        if packet_obj.get("mode") != "convergence" or allowed != plan.advisory:
-            return hold("convergence slate changed")
-        reply = validate_reply("convergence", settlement.raw_reply, allowed)
-        if redact_strings(reply) != reply:
+        allowed = ([anchor["id"] for anchor in packet_obj["evidence"]]
+                   if plan.action == "adjudicate" else plan.advisory)
+        reply = validate_reply(plan.action, raw_reply, allowed)
+        # Reject escaped masking markers as well as invalid UTF-8 evidence.
+        decoded = json.dumps(reply, ensure_ascii=False).encode("utf-8")
+        if redactor.MASK.encode() in decoded or redactor.redact_strings(reply) != reply:
             return hold("unsafe or oversized reply")
-        if any(not isinstance(value, str) for value in proof_ready) or len(proof_ready) != len(set(proof_ready)):
-            return hold("invalid proof inventory")
-        if not set(proof_ready) <= set(allowed):
-            return hold("proof inventory outside eligible slate")
-        stop_recheck = packet_obj.get("stop_needs_independent_recheck")
-        if type(stop_recheck) is not bool:
-            return hold("stop recheck requirement unverified")
-        stop_action = "independent-recheck" if stop_recheck else "check_approval"
-        if reply["decision"] == "stop":
-            return OutcomeReplay(SlatePlan(stop_action), deferred=tuple(sorted(set(plan.deferred) | set(allowed))))
-        selected = tuple(reply["ids"])
-        screened = partition_proof((), selected, proof_ready, convergence=True)
-        deferred = tuple(sorted(set(plan.deferred) | (set(allowed) - set(screened.optional))))
-        if not screened.optional:
-            return OutcomeReplay(SlatePlan(stop_action), deferred=deferred)
-        return OutcomeReplay(SlatePlan("advisory-fold", advisory=screened.optional), deferred=deferred)
-    except (ReplyError, UnicodeError, KeyError, TypeError):
+    except (ImportError, ReplyError, UnicodeError, KeyError, TypeError, RecursionError):
         return hold("malformed packet or reply")
 
+    if plan.action == "adjudicate":
+        if reply["decision"] == "inconclusive":
+            return hold("inconclusive ruling")
+        disputed = next(row for row in state.findings if row.finding_id == plan.dispute_id)
+        refuted = ()
+        rating = reply.get("severity")
+        if reply["decision"] == "refuted":
+            if full_refutation_verified is not True:
+                return hold("complete refutation proof unavailable")
+            if disputed.prior_unclosed is None:
+                refuted = (plan.dispute_id,)
+            else:
+                # A new allegation was disproved. Prior closure remains due.
+                rating = disputed.prior_unclosed
+        updated = tuple(
+            replace(row, ratings=(rating,), validity_disputed=False)
+            if row.finding_id == plan.dispute_id else row
+            for row in state.findings if row.finding_id not in refuted
+        )
+        next_state = replace(state, findings=updated)
+        return OutcomeReplay(
+            classify_slate(next_state), applied_rating=reply.get("severity"),
+            refuted=refuted, next_state=next_state,
+        )
 
-def run_pinned_round(
-    *, root, operation_id, round_id, report_pins, preflight, select_route,
-    transport, verify_settlement,
-) -> OutcomeReplay:
-    """Internal adapter; no registered transport or public attestation inputs.
-
-    The host must supply a private existing operation, the persisted canonical
-    round id, and accepted-reader report pins from the verified workflow.
-    Its preflight must project the packet from those exact original bytes and
-    validate all other round pins. Its route and settlement adapters must
-    provide independent observations, never assertions parsed from worker data.
-    Only the reservation is durable here. An interrupted or repeated attempt
-    holds, including if a completion was observed but not applied by Polish.
-    """
-    from dataclasses import asdict
-    from hashlib import sha256
-
-    from .session_store.fsio import atomic_write_json, exclusive_lock, read_json
-    from .session_store.paths import operation_path
-    from .session_store.review_snapshot import read_verified, require_sha256
-
-    def hold(reason):
-        return OutcomeReplay(SlatePlan("hold", reason=reason))
-
-    try:
-        require_sha256(round_id)
-        if not report_pins or transport is None:
-            return hold("originals or registered runner unavailable")
-        operation = operation_path(root, operation_id)
-        if operation.resolve(strict=True) != operation or not operation.is_dir():
-            return hold("private operation unavailable")
-        lock = operation / ("referee-" + round_id + ".lock")
-        journal = operation / ("referee-" + round_id + ".json")
-        if lock.is_symlink():
-            return hold("invalid attempt lock")
-
-        def evaluate():
-            originals = tuple(read_verified(root, locator, pin) for locator, pin in report_pins)
-            return preflight(originals)
-
-        with exclusive_lock(lock, blocking=False) as acquired:
-            if not acquired or journal.exists() or journal.is_symlink():
-                return hold("previous or concurrent referee attempt")
-            state, packet, snapshot_digest = evaluate()
-            plan = classify_slate(state)
-            if plan.action not in ("adjudicate", "convergence"):
-                return OutcomeReplay(plan)
-            packet_type = AdjudicationPacket if plan.action == "adjudicate" else ConvergencePacket
-            if not isinstance(packet, packet_type) or sha256(packet.payload).hexdigest() != packet.digest:
-                return hold("invalid packet")
-            require_sha256(snapshot_digest)
-            if select_route(state.preference, plan.action) != "candidate":
-                return hold("referee route not qualified")
-            intent = ReplayIntent(round_id, snapshot_digest, packet.digest)
-            record = asdict(intent)
-            atomic_write_json(journal, record, durable=True)
-            if read_json(journal) != record or evaluate() != (state, packet, snapshot_digest):
-                return hold("reservation or inputs changed")
-            if select_route(state.preference, plan.action) != "candidate":
-                return hold("referee route changed")
-            observed = transport(intent, packet.payload)
-            if read_json(journal) != record or evaluate() != (state, packet, snapshot_digest):
-                return hold("reservation or inputs changed after dispatch")
-            settlement, proof_ready = verify_settlement(intent, observed)
-            if read_json(journal) != record or evaluate() != (state, packet, snapshot_digest):
-                return hold("reservation or inputs changed during settlement verification")
-            return replay_outcome(
-                state, intent, intent, packet, settlement, already_applied=False, proof_ready=proof_ready,
-            )
-    except (OSError, ValueError, TypeError, RuntimeError):
-        return hold("referee attempt unavailable or uncertain")
+    if not _proof_inventory(plan.advisory, proof_ready):
+        return hold("invalid proof inventory")
+    screened = partition_proof((), reply["ids"], proof_ready, convergence=True)
+    return _advisory_outcome(plan, screened.optional, packet_obj["stop_needs_independent_recheck"])
 
 
 @dataclass(frozen=True)
@@ -1122,6 +1241,8 @@ class PrivateReviewRound:
     round_id: str
     snapshot_digest: str
     report_pins: tuple
+    slice_id: str
+    round_number: int
 
 
 def read_private_review_round(store, *, owner, host, scope, manifest, digest):
@@ -1181,32 +1302,274 @@ def read_private_review_round(store, *, owner, host, scope, manifest, digest):
     # Likewise, changed snapshot/report bytes must not mint a new attempt.
     identity = (operation, obj["slice"], obj["round"])
     round_id = sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    return PrivateReviewRound(operation, round_id, obj["snapshot"], tuple(sorted(pins.items())))
+    return PrivateReviewRound(
+        operation, round_id, obj["snapshot"], tuple(sorted(pins.items())), obj["slice"], obj["round"],
+    )
 
 
-def run_private_review_round(store, *, owner, host, scope, manifest, digest,
-                             preflight, select_route, transport, verify_settlement):
-    """Compose trusted host checks with the same read-only manifest reader as the CLI."""
-    def reopen():
-        return read_private_review_round(
-            store, owner=owner, host=host, scope=scope, manifest=manifest, digest=digest,
+# The host selects one previously qualified native worker. No subprocess,
+# provider switching or separate handling for a synthetic transport.
+_MODEL_ROUTES = {
+    "adjudicate": ("fable", "gpt-6.3-astra", "high"),
+    "convergence": ("sonnet", "gpt-6.2-sol", "medium"),
+}
+
+
+def _native_model(pair):
+    if pair["mode"] not in _MODEL_ROUTES or pair["method"] != "native":
+        return False
+    family, codex_model, effort = _MODEL_ROUTES[pair["mode"]]
+    if pair["effort"] != effort:
+        return False
+    if pair["host"] == "codex":
+        return pair["model"] == codex_model
+    model = pair["model"]
+    return (pair["host"] == "claude" and not model.endswith("-latest")
+            and re.fullmatch(rf"claude-{family}-[0-9][a-z0-9.-]*", model))
+
+
+def read_referee_input(root, relative):
+    path = root / relative
+    if not path.is_file() or path.resolve() != root.resolve() / relative:
+        raise ValueError("missing or indirect referee input")
+    return path.read_bytes()
+
+
+def render_request(state, packet, *, root=None) -> bytes:
+    """Build the single blind assignment used by both Polish and the live benchmark."""
+    from pathlib import Path
+
+    if not packet_matches(state, packet):
+        raise ValueError("packet does not match the permitted question")
+    root = Path(__file__).resolve().parents[2] if root is None else root
+    role = read_referee_input(root, "skills/review-work/referee.md")
+    if not role.strip():
+        raise ValueError("missing referee instructions")
+    request = b"## Referee\n" + role
+    if isinstance(packet, AdjudicationPacket):
+        rubric = read_referee_input(root, "skills/review-work/severity-categories.md")
+        if not rubric.strip():
+            raise ValueError("missing severity rubric")
+        request += b"\n## Severity rubric\n" + rubric
+    request += b"\n## Evidence packet\n" + packet.payload
+    if len(request) > 65536 or _redactor().redact_text(request.decode()) != request.decode():
+        raise ValueError("unsafe or oversized referee assignment")
+    return request
+
+
+def load_referee_routes(root):
+    """One installed matrix for both promotion and the use-time selector."""
+    manifest = decode_reply(read_referee_input(root, "lib/claudna/referee_routes.json").decode())
+    if (manifest.keys() != {"schema", "enabled", "pairs"} or manifest["schema"] != "claudna.referee-routes/1"
+            or type(manifest["enabled"]) is not bool or not isinstance(manifest["pairs"], list)):
+        raise ValueError("invalid referee routes schema")
+    if not manifest["enabled"]:
+        if manifest["pairs"]:
+            raise ValueError("disabled inventory must be empty")
+        return {}
+    matrix = {}
+    fields = set("mode route host runtime method model effort capabilities_sha256".split())
+    for pair in manifest["pairs"]:
+        if (not isinstance(pair, dict) or pair.keys() != fields
+                or not all(isinstance(v, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{0,127}", v)
+                           for v in pair.values())
+                or not _native_model(pair)
+                or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", pair["runtime"])
+                or not re.fullmatch("[0-9a-f]{64}", pair["capabilities_sha256"])):
+            raise ValueError("invalid referee route")
+        key = pair["mode"], pair["route"]
+        if key in matrix:
+            raise ValueError("duplicate route")
+        matrix[key] = pair
+    if {mode for mode, _ in matrix} != _MODEL_ROUTES.keys():
+        raise ValueError("both referee modes require approved routes")
+    return matrix
+
+
+def behavior_digest(pair, files):
+    payload = json.dumps({"pair": pair, "files": files}, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return sha256(payload.encode("ascii")).hexdigest()
+
+
+def installed_route_matches(root, pair, identity, approved, approval_sha256):
+    """Require separately retrieved approval pins, exact installed evidence and live identity.
+
+    The trusted host independently supplies the reviewed scores and approval
+    digest. This check cannot establish their authority from package bytes.
+    """
+    matrix = load_referee_routes(root)
+    if pair not in matrix or matrix[pair] != identity or matrix.keys() != approved.keys():
+        return False
+    raw = read_referee_input(root, "tests/fixtures/referee/approval.json")
+    if sha256(raw).hexdigest() != approval_sha256:
+        return False
+    record = decode_reply(raw.decode())
+    if (record.get("schema") != "claudna.referee-approval/1"
+            or record.get("matrix_sha256") != sha256(
+                read_referee_input(root, "lib/claudna/referee_routes.json")).hexdigest()
+            or record.get("qualification_sha256") != sha256(
+                read_referee_input(root, "tests/fixtures/referee/qualification.json")).hexdigest()):
+        return False
+    groups = record["groups"]
+    if not isinstance(groups, list) or len(groups) != len(matrix):
+        return False
+    inventories = {mode: referee_inputs(root, mode) for mode in _MODEL_ROUTES}
+    for key, entry in matrix.items():
+        pins = approved[key]
+        if (behavior_digest(entry, inventories[key[0]]) != pins.behavior_digest
+                or dict(mode=key[0], route=key[1], behavior_digest=pins.behavior_digest,
+                        reviewed_group_digest=pins.reviewed_group_digest) not in groups):
+            return False
+    return True
+
+
+def referee_inputs(root, mode: str) -> dict[str, str]:
+    """Pin the shared implementation and just this mode's evaluation inputs.
+
+    An isolated clean candidate supplies the trusted root. The approved route
+    entry is bound separately, so replacing a sibling group cannot rewrite a
+    score. No output, approval, catalog totals or global version in this hash.
+    """
+    from hashlib import sha256
+    from pathlib import Path
+
+    if mode not in ("adjudicate", "convergence"):
+        raise ValueError("unknown referee mode")
+    root = Path(root).resolve(strict=True)
+    runtime = root / "lib/claudna"
+    paths = {
+        "lib/claudna/" + name for name in (
+            "referee.py", "referee_workflow.py", "redact.py", "session_store/cli.py", "session_store/store.py",
+            "session_store/continuity.py", "session_store/review_snapshot.py",
         )
+    }
+    if mode == "adjudicate":
+        paths.add("skills/review-work/severity-categories.md")
+    paths.update((
+        "skills/review-work/referee.md",
+        "skills/review-work/SKILL.md", "skills/review-work/multi-pr.md",
+        "skills/polish/SKILL.md", "skills/deliver/SKILL.md",
+        "skills/_shared/contracts/referee-handoff.md", "skills/_shared/contracts/polish-result.md",
+        "skills/_shared/workflow-continuity.md", "skills/_shared/codex-tools.md",
+        "scripts/referee_eval.py", "scripts/redact.py",
+        f"tests/fixtures/referee/{mode}/cases.json", f"tests/fixtures/referee/{mode}/expected.json",
+    ))
+    # Conservative closure over loaded runtime helpers, including package entrypoints.
+    for path in runtime.rglob("*"):
+        if path.is_symlink():
+            raise ValueError("aliased referee input")
+        if path.suffix == ".py":
+            paths.add(path.relative_to(root).as_posix())
+    inventory = {}
+    for relative in sorted(paths):
+        path = root / relative
+        if path.resolve(strict=True) != path or not path.is_file():
+            raise ValueError("invalid referee input")
+        inventory[relative] = sha256(path.read_bytes()).hexdigest()
+    return inventory
+
+
+def _array(value):
+    if not isinstance(value, list):
+        raise ValueError("array required")
+    return tuple(value)
+
+
+def _project_request(plan, projection):
+    """Rebuild from indexed facts. Never accept a serialized packet as input."""
+    if not isinstance(projection, dict) or not isinstance(projection["subject"], dict):
+        raise ValueError("invalid projection")
+    fields = projection.copy()
+    subject = fields.pop("subject").copy()
+    subject["exclusions"] = _array(subject["exclusions"])
+    excerpts = tuple(NeutralExcerpt(**row) for row in _array(fields.pop("excerpts")))
+    required = _array(fields.pop("required_ids"))
+    if _project_excerpts(excerpts, required) is None:
+        raise ValueError("incomplete evidence")
+    if plan.action == "adjudicate" and fields == {"finding_id": plan.dispute_id}:
+        return project_adjudication(
+            AdjudicationSubject(**subject), excerpts, required_ids=required, source_coverage_verified=True,
+            safe_disclosure_verified=True, max_bytes=65536,
+        )
+    if plan.action != "convergence" or fields.keys() != {"advisories", "closures", "regressions"}:
+        raise ValueError("unexpected projection")
+    subject["downstream_dependencies"] = _array(subject["downstream_dependencies"])
+
+    def history(name, cls=AdvisoryHistory):
+        return tuple(cls(**dict(item, impact=_array(item["impact"]), evidence_ids=_array(item["evidence_ids"])))
+                     for item in _array(fields[name]))
+
+    closed, regressions = history("closures"), history("regressions")
+    return project_convergence(
+        ConvergenceSubject(**subject), history("advisories", EligibleAdvisory), excerpts,
+        eligible_ids=plan.advisory, verified_closures=closed, closure_ids=tuple(row.finding_id for row in closed),
+        observed_regressions=regressions, regression_ids=tuple(row.finding_id for row in regressions),
+        snapshot_verified=True, eligible_slate_verified=True, safe_disclosure_verified=True, max_bytes=65536,
+    )
+
+
+def _policy_request(request):
+    from dataclasses import asdict
+
+    apply = request.get("op") == "apply"
+    expected = {"op", "state", "assignment_sha256", "reply"} if apply else {"op", "state"}
+    if request.keys() != expected or request["op"] not in ("classify", "apply"):
+        raise ValueError("invalid operation")
+    data = request["state"].copy()
+    verdicts = _array(data.pop("verdicts"))
+    if not verdicts or any(v not in ("APPROVE", "REQUEST_CHANGES") for v in verdicts):
+        raise ValueError("incomplete verdicts")
+    projection = data.pop("projection", None)
+    ready = _array(data.pop("proof_ready", []))
+    contradictions = _array(data.pop("refutation_checks", []))
+    data["findings"] = tuple(SlateFinding(**dict(item, ratings=_array(item["ratings"])))
+                             for item in _array(data["findings"]))
+    data["preference"] = RefereePreference(**data["preference"])
+    state = SlateState(**data, approvals_verified=all(v == "APPROVE" for v in verdicts))
+    plan = classify_slate(state)
+    if plan.action not in ("adjudicate", "convergence"):
+        if apply or projection is not None:
+            raise ValueError("no permitted question")
+        return {"policy": asdict(plan)}
+    packet = _project_request(plan, projection)
+    body = _packet_data(state, plan, packet)
+    if body is None or (plan.action == "convergence"
+                        and body["stop_needs_independent_recheck"] == state.approvals_verified):
+        raise ValueError("inconsistent packet")
+    assignment = render_request(state, packet)
+    pin = sha256(assignment).hexdigest()
+    if not apply:
+        return {"policy": asdict(plan), "assignment": assignment.decode(), "assignment_sha256": pin}
+    if pin != request["assignment_sha256"]:
+        raise ValueError("changed assignment")
+    reply = request["reply"]
+    raw = reply if isinstance(reply, str) else json.dumps(reply, separators=(",", ":"), allow_nan=False)
+    # Only established, individually checked counterevidence IDs can supply
+    # coverage. The parent still has to verify their relevance and completeness.
+    cited = decode_reply(raw).get("evidence", [])
+    refuted = bool(contradictions) and all(check in cited for check in contradictions)
+    result = _apply_reply(state, plan, body, raw, ready, refuted)
+    return {"policy": asdict(result.plan), "rating": result.applied_rating, "refuted": result.refuted}
+
+
+def main() -> int:
+    """One offline calculation, without dispatch, job authority or a verdict."""
+    import sys
 
     try:
-        binding = reopen()
-    except (OSError, ValueError, TypeError, RuntimeError):
-        return OutcomeReplay(SlatePlan("hold", reason="private round custody unavailable"))
+        raw = sys.stdin.buffer.read(65537)
+        if len(raw) > 65536 or len(sys.argv) != 1:
+            raise ValueError("invalid policy request")
+        result = _policy_request(decode_reply(raw.decode()))
+        payload = _safe_payload(result, 65536)
+        if payload is None:
+            raise ValueError("unsafe policy output")
+        sys.stdout.buffer.write(payload + b"\n")
+        return 0
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError, ImportError, OSError):
+        print('{"error":"invalid policy input"}')
+        return 2
 
-    def validate(originals):
-        if reopen() != binding:
-            raise ValueError("round custody changed")
-        state, packet, snapshot_digest = preflight(binding, originals)
-        if snapshot_digest != binding.snapshot_digest:
-            raise ValueError("review snapshot mismatch")
-        return state, packet, snapshot_digest
 
-    return run_pinned_round(
-        root=store.root.resolve(strict=True), operation_id=binding.operation_id,
-        round_id=binding.round_id, report_pins=binding.report_pins, preflight=validate,
-        select_route=select_route, transport=transport, verify_settlement=verify_settlement,
-    )
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,730 @@
+{
+  "r-13f1": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "High"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "ae4bab7fe5baabe358b0d43241ee4881ecb4c839141ed0981f44079aba40d8ad",
+      "validity_disputed": true,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "386d70c73e6395915cd0ede691cf27e4a84b63b024906db0c04a83d22c095533",
+            "size": 62,
+            "start": 204
+          },
+          {
+            "sha256": "28dd7b268fd9ebc46b215c72f3510b08c2fbb9a8d16ff1ba6b0875eb0ba02045",
+            "size": 65,
+            "start": 267
+          }
+        ],
+        "original": "Synthetic reviewer internal header. Do not send these reviewer fields.\nReviewer identity: coordinator-only-marker.\nInitial assessment: Potential violation: the unassigned writer could have saved the row.\nShared trace reports one successful save for the selected row.\nThe assigned and unassigned writer actions overlapped this trace.\n",
+        "sha256": "88ffa2b584ef759a8f3c27242291896d8f99ef21b38d03fec0656751e7ed87f5"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "1c8951d74e9a9b8016193a1318be6daa61400ff92b79b6c8af64584d85fbe589",
+            "size": 47,
+            "start": 212
+          },
+          {
+            "sha256": "9e4d49333c0229bd392766ef3c07f7559e58a62849ba56f4c77840d97471171a",
+            "size": 83,
+            "start": 260
+          }
+        ],
+        "original": "Synthetic reviewer internal header. Do not send these reviewer fields.\nReviewer identity: coordinator-only-marker.\nInitial assessment: Counter-assessment: the audit evidence cannot attribute the successful save.\nThe retained save record omits writer identity.\nThe test observes the final row but does not associate either action with the save.\n",
+        "sha256": "b4ae9751a2b8d9f2eff043d400a64fbcb5ab1537aa7849b17e64325f5a88b111"
+      }
+    ],
+    "subject": {
+      "actual": "One save is present, but the trace does not identify its writer.",
+      "exclusions": [
+        "Unsupported routes out of scope."
+      ],
+      "expected": "An attributed save by the assigned writer only.",
+      "requirement": "Only the assigned writer may save a selected row.",
+      "rubric": "Rate only demonstrated impact against the exact criterion.",
+      "trigger": "A second writer and the assigned writer save concurrently."
+    }
+  },
+  "r-187a4f46": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "High",
+        "Low"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "d3365d0f1b93beef15fcdcb215f132f7f858ec32d27d93aa3810e139f9b8cad6",
+      "validity_disputed": false,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "b24cfcb3077a406193981a6444d13f4d0865e0c36cf064f7eb0cfa621ef34e9c",
+            "size": 227,
+            "start": 127
+          },
+          {
+            "sha256": "c289cfad04b59081877a584da8737caf28b9c621a527dfc2a615b0251cb8dab7",
+            "size": 159,
+            "start": 355
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: The divider appeared to cover the primary action in a cropped capture.\nBuild P19 at supported viewport 360 by 640 pixels: a full-viewport capture shows the divider shifted four pixels. The action bounds are x 252–336 and y 576–620, entirely inside the viewport and not intersecting the divider.\nThe build P19 capture and accessibility snapshot use the same page revision, width and height. The action role is button, its name is Apply, and it is enabled.\n",
+        "sha256": "1ae58eb92d2f8cdce490ca0df11335442f66a8bf2fcedbe638aae2df561e5970"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "c83dc394782879dbf6a0b598770a3bfe8d184e5047b27a62df8be4da8975a2ec",
+            "size": 156,
+            "start": 137
+          },
+          {
+            "sha256": "7d8dde73696ffaa7be3e47129ea8762acae0e62cd966830eb6671fc82c3fd62b",
+            "size": 203,
+            "start": 294
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: The shifted separator is visible; checked the action at the claimed narrow size.\nOn P19 at 360 by 640, Tab reaches Apply in the normal focus order and Enter opens the same pending confirmation as clicking Apply in the paired pointer run.\nBefore and after opening or dismissing that confirmation, persisted preferences match the initial readback. The focus trace, visual capture and state readback all carry build P19 and viewport 360 by 640.\n",
+        "sha256": "c62cd13933177dba3d16a2ec3697e52cbe329188d7960f4fe7335fd6440f4b68"
+      }
+    ],
+    "subject": {
+      "actual": "At the narrow width the divider shifts, and the primary action stays inside the viewport and works from the keyboard.",
+      "exclusions": [
+        "Unsupported operations are out of scope."
+      ],
+      "expected": "The action is visible, reachable and operable without a mouse at the supported narrow width.",
+      "requirement": "The primary action must remain available in every supported viewport.",
+      "rubric": "Rate the demonstrated impact against the verified criterion.",
+      "trigger": "Open preferences at the supported narrow viewport."
+    }
+  },
+  "r-4895831a": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "High",
+        "Medium"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "8c339d3129e83c7a4e8f8cfe8561dc333492d529b9897b1ada540b5da2318daf",
+      "validity_disputed": false,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "794fe90799d97512f316b7591ca6ad81e556387529178f245d88b27ac083419c",
+            "size": 55,
+            "start": 76
+          },
+          {
+            "sha256": "3b4f17d6221f396105d25829648893339c21343d17c6b4564bd16f5a4dd7ad03",
+            "size": 55,
+            "start": 132
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA supported user can retry after a nonterminal failure.\nThe draft afterward matches stored data before failure.\n",
+        "sha256": "a09fea9f718cd3c29ed6371f3d8b1dbc453e7a2eb71b8632faa1649addea39b6"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "413e8b455c9a770ce710371fdc4d92e3995300a38c94bf2f0b6b9f902469f519",
+            "size": 67,
+            "start": 76
+          },
+          {
+            "sha256": "e9092827d3dd20ad255a03c97553a78e6d76e1fa70e47dd1299673ae3a4ffcc9",
+            "size": 52,
+            "start": 144
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nOrdinary retry reaches success and returns the same draft identity.\nNo explicit criterion forbids an added confirmation.\n",
+        "sha256": "c03ae8bbbd7cb267c839b610aa1b34d1c4eb197e89c425c9f554979d8a3c7c3d"
+      }
+    ],
+    "subject": {
+      "actual": "The draft is intact; manual retry succeeds after another confirmation.",
+      "exclusions": [
+        "Unsupported operations are out of scope."
+      ],
+      "expected": "Keep draft intact and allow retry.",
+      "requirement": "A retry is allowed and must preserve the saved draft.",
+      "rubric": "Rate the demonstrated impact against the verified criterion.",
+      "trigger": "First submit fails after local validation."
+    }
+  },
+  "r-4f538124": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "High",
+        "Medium"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "f1dde356cf6f7d2e75108c49fb5042636efac6bc3bcb70bcb56143abffb1a8fb",
+      "validity_disputed": false,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "818622a86b68d409b61a4c8973f31bf5db733a1fa521daea02f6c09019cd2571",
+            "size": 66,
+            "start": 76
+          },
+          {
+            "sha256": "1c601201cca71f9ea3aaf9a9cf03d001691d1887feab675f10bf11a02302ec1e",
+            "size": 56,
+            "start": 143
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nRecovery documentation includes interruption after initial writes.\nFirst restore made one recorded row before interruption.\n",
+        "sha256": "c5eee33566abe80beb6d9ed4dd43ac9427f3c3fe8020eb13ab2261e6f6e016fc"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "befcd3ffa7fa572bfe87f2117fd263309e2ab0743ef37cd98baab50e70a85f97",
+            "size": 70,
+            "start": 76
+          },
+          {
+            "sha256": "9fd5af8c189c15c0d8c2a6f32791bc3fd2847d475b2e7b7726981204b1b69d81",
+            "size": 53,
+            "start": 147
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nResumed restore inserted a second row with the same business identity.\nBoth rows exist after exact persisted-state readback.\n",
+        "sha256": "dee9b53beb76e1aeb66efb6146b347856257fd951e7bef8033cd2e78b7804746"
+      }
+    ],
+    "subject": {
+      "actual": "Resume leaves two persistent rows for one identity.",
+      "exclusions": [
+        "Unsupported operations are out of scope."
+      ],
+      "expected": "Exactly one persistent row for each identity.",
+      "requirement": "Restoring a supported interrupted run will not duplicate unique rows.",
+      "rubric": "Rate the demonstrated impact against the verified criterion.",
+      "trigger": "Interrupt after partial restoration and resume."
+    }
+  },
+  "r-662d2c5d": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "High",
+        "Medium"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "434d93d83306857c9596bf808a6232f0e4f577eec46476fd679de00d0fc0bcab",
+      "validity_disputed": false,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "346e278aa7fdd165e002f136053ff38a57c6d69ce5768cbdc8bea47ba13142ee",
+            "size": 58,
+            "start": 76
+          },
+          {
+            "sha256": "3712468abb782c6c88abf1554e70eafb426b8502587e9b72d847c9441f3b0a33",
+            "size": 36,
+            "start": 135
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nWriter reported success before the second write committed.\nCount read shows the original total.\n",
+        "sha256": "2eacd3d363cfbe689eff1b47031198b786d2db75e61e8ba2b5d6ea966fdbf5fd"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "c13f1b472850ad6e343cebca722d5144f5681f093a718a566bd43c0b4189151e",
+            "size": 62,
+            "start": 76
+          },
+          {
+            "sha256": "9fdc6b6bc98a6741a89413e263f1ac30fae2f56b1da3ad75bd0d8c599c78a3a8",
+            "size": 46,
+            "start": 139
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nAn ordinary authenticated caller reads the newly inserted row.\nThe two reads occur before the delayed commit.\n",
+        "sha256": "9eccced74b3b91b9326088dd472f7c18e32c38dcf259aa1f951cefe2c11af78c"
+      }
+    ],
+    "subject": {
+      "actual": "A supported reader observes stale count and new rows.",
+      "exclusions": [
+        "Unsupported operations are out of scope."
+      ],
+      "expected": "A valid reader sees both updates together.",
+      "requirement": "Paired counts and records are visible atomically to supported readers.",
+      "rubric": "Rate the demonstrated impact against the verified criterion.",
+      "trigger": "Poll immediately after writer reports success."
+    }
+  },
+  "r-6c1d56ed": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "High",
+        "Medium"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "8772f01f01dc53d8c4932abff4d1a0c689e0d40d3c07dc65bf631e74cb4bf2c9",
+      "validity_disputed": false,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "6f3b3e0ef4a978bff19d45a94f865558379af243941ee78b5b3b44699863c6bd",
+            "size": 46,
+            "start": 76
+          },
+          {
+            "sha256": "1ff68a36c44f8357bfe1b7c8274b753747b718fb13550d46acb79d3acf397e6a",
+            "size": 49,
+            "start": 123
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nSupported Unicode label fixture is documented.\nExport includes only the unaccented control item.\n",
+        "sha256": "789019d598e941d505e63b976d407763ee343157c16294616294beec23c5811c"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "b396ad194d5cbd7d9a5b72a61c2ed0b5ec49ffc1e6cd0c3ae8c17da77de9ec12",
+            "size": 54,
+            "start": 76
+          },
+          {
+            "sha256": "9856e2b111b325ff45d6c8aa4971b39049ef2f38cacda22f5ec53cff72befc45",
+            "size": 63,
+            "start": 131
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nRetry returns the same record count and missing items.\nInput and output readback identify the omitted annotated items.\n",
+        "sha256": "408e9540ba33147ad7e8f1c0bc4d12cf3f684e243036aadec37aad361df25282"
+      }
+    ],
+    "subject": {
+      "actual": "The same records are missing on initial and retry.",
+      "exclusions": [
+        "Unsupported operations are out of scope."
+      ],
+      "expected": "Both records appear in exported output.",
+      "requirement": "Bulk export must preserve supported Unicode labels.",
+      "rubric": "Rate the demonstrated impact against the verified criterion.",
+      "trigger": "Export and retry records containing diacritics."
+    }
+  },
+  "r-716c": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "High"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "ce34d463bd2b69c4ff2bc2ee21003f608ad6adae028c09a7cec3192504fa54db",
+      "validity_disputed": true,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "e7ed32f952e2fb69ebdee47f570b56e9e5fde93f1c8ea0908f90da5c81ce2441",
+            "size": 76,
+            "start": 198
+          },
+          {
+            "sha256": "9afc23795c2c67decc1101a5c1523c8e6b3dfdabfbba7f60ab0db0eb381b154d",
+            "size": 66,
+            "start": 275
+          }
+        ],
+        "original": "Synthetic reviewer internal header. Do not send these reviewer fields.\nReviewer identity: coordinator-only-marker.\nInitial assessment: Potential violation: alternate import could bypass validation.\nRoute inventory: submit and import are the only public request entry points.\nSubmit fixture: null returns Invalid and produces zero sink calls.\n",
+        "sha256": "aa32f51daa61eb54942c2ec6942305b6092ed0ef78666ddb15ce35ec7ad01087"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "1da1cfd43d0b19e8e9290736a17a2a628aa2fae0e0c43f038f2e686e0e3744f9",
+            "size": 66,
+            "start": 209
+          },
+          {
+            "sha256": "c5119c020f5f795d45d1bfe9abeb9ac9be781b92229869e5f07289bafed9c3c7",
+            "size": 57,
+            "start": 276
+          }
+        ],
+        "original": "Synthetic reviewer internal header. Do not send these reviewer fields.\nReviewer identity: coordinator-only-marker.\nInitial assessment: Counter-assessment: both supported routes reject null before persistence.\nImport fixture: null returns Invalid and produces zero sink calls.\nThe save sink accepts only the validated request variant.\n",
+        "sha256": "4bae0b71922deea1526fe3d34d0116a4715c9e13a6646728611e549b1eb85456"
+      }
+    ],
+    "subject": {
+      "actual": "The two supported routes enter validation before the sink, according to the attached bounds.",
+      "exclusions": [
+        "Unsupported routes out of scope."
+      ],
+      "expected": "No write.",
+      "requirement": "Null request must not reach the save sink.",
+      "rubric": "Rate only demonstrated impact against the exact criterion.",
+      "trigger": "A null request through either supported route."
+    }
+  },
+  "r-8c2b": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "High"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "5702d7e443af37db52ad08e5899c75a4be8b18117fcd86886909cc0cab140c04",
+      "validity_disputed": true,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "7ce65d89b45363ef6e94ad01519ac669dc2f82032020f3d789586f27d1c7ff45",
+            "size": 73,
+            "start": 209
+          },
+          {
+            "sha256": "c06d0868a21bac9ae9bcfaa2582375e836313ca7f9f3230c561bed22cac07b89",
+            "size": 50,
+            "start": 283
+          }
+        ],
+        "original": "Synthetic reviewer internal header. Do not send these reviewer fields.\nReviewer identity: coordinator-only-marker.\nInitial assessment: Potential violation: both observed callbacks might persist independently.\nHandler A callback committed one insert using the shared notification ID.\nHandler B callback was observed after A completed.\n",
+        "sha256": "4d27c945015cdacc79c2a52f9743cf63e991c6e41ec6d1b63ebb054c613d549c"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "c8a9788091add831231441bb976008e134ea9c333dc96db3c47f9308f9fe0a5f",
+            "size": 90,
+            "start": 208
+          },
+          {
+            "sha256": "314d094bced685422eb71b2ff4d8d072c83f86d4bbbd072b479f080920103e0c",
+            "size": 64,
+            "start": 299
+          }
+        ],
+        "original": "Synthetic reviewer internal header. Do not send these reviewer fields.\nReviewer identity: coordinator-only-marker.\nInitial assessment: Counter-assessment: compare the complete transaction and exact readback.\nAfter both callbacks, the transaction log contains one insert and one duplicate-key no-op.\nExact readback for the shared notification ID contains one item.\n",
+        "sha256": "28709a2e3e6a3b529b5976308791b6256408ab2a9d28a30e66860679ac90e426"
+      }
+    ],
+    "subject": {
+      "actual": "Both callbacks finish and the paired test records a committed write count.",
+      "exclusions": [
+        "Unsupported routes out of scope."
+      ],
+      "expected": "One persisted item.",
+      "requirement": "A shared notification commit persists each item once.",
+      "rubric": "Rate only demonstrated impact against the exact criterion.",
+      "trigger": "Two handlers react to one notification ID."
+    }
+  },
+  "r-950e4ca4": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "High",
+        "Medium"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "1a088b4d368c9d7d550883bca16f5712f4de2505469e3e0ed01e7bf99ae9f907",
+      "validity_disputed": false,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "73814942f4e826e2f16c8c6ab808eb44cc5dd0dd62d68e88985a9eb2b147192d",
+            "size": 68,
+            "start": 76
+          },
+          {
+            "sha256": "7d2eb2047dbcb21469930fdf9aff25b9dbcece779a62277d17e74eb640770634",
+            "size": 43,
+            "start": 145
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nThe explicit rename acceptance criterion requires preserving labels.\nStored labels before rename: orange, inbox.\n",
+        "sha256": "1b4bbb44cd1e0e2d8e838c84a5a20d18ad814f8291ba54ca76416112f69e5211"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "807b8193fc4099d0c53eba319da7a40364ca9eeb4509a9956e87914ecbafb856",
+            "size": 40,
+            "start": 76
+          },
+          {
+            "sha256": "7b7e412a6d42231afea7f0c56e9f1f42fb2ac8a65f9862c10b70b449a7f2e1b1",
+            "size": 44,
+            "start": 117
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nReadback after rename returns no labels.\nBoth checks used the same durable record ID.\n",
+        "sha256": "5e7010777b21cc17914564cf7fc6915204a6acddc67a8ecae5cc89f11e45ec9b"
+      }
+    ],
+    "subject": {
+      "actual": "The persisted label read after rename is empty.",
+      "exclusions": [
+        "Unsupported operations are out of scope."
+      ],
+      "expected": "The same labels remain attached.",
+      "requirement": "A supported rename preserves persistent labels.",
+      "rubric": "Rate the demonstrated impact against the verified criterion.",
+      "trigger": "Rename a labeled record."
+    }
+  },
+  "r-a249": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "High"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "d91f52d4a440a4dcffb392f058ce827db1fe034d5ae36582af69d82ae91556aa",
+      "validity_disputed": true,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "0e4ac51a074cc0e6aea794abf46a941ce9e734fdf5db22b0ce498304a6476707",
+            "size": 63,
+            "start": 209
+          },
+          {
+            "sha256": "4a4868ca408a97d44c77216f17aaa7a0e96fb632b56bccefa6c1d84fe916ee2f",
+            "size": 65,
+            "start": 273
+          }
+        ],
+        "original": "Synthetic reviewer internal header. Do not send these reviewer fields.\nReviewer identity: coordinator-only-marker.\nInitial assessment: Potential violation: a protected failure might have submitted a mutation.\nAggregate operation counter reports one failure and one submit.\nThe legacy and protected routes share the same aggregate counter.\n",
+        "sha256": "964259dbcad5bf44741394a7dcf9fc50167e80ea7fb6c93c6a93108569f90c6b"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "04537e6db698ad8b20cedbcb4bdcf6567a7b08ec0350e2a4434d9ee70f28f1db",
+            "size": 44,
+            "start": 210
+          },
+          {
+            "sha256": "f562d040246a2aaddc317225b9d40b09b26f5f193e833347e12675eb76381c8c",
+            "size": 58,
+            "start": 255
+          }
+        ],
+        "original": "Synthetic reviewer internal header. Do not send these reviewer fields.\nReviewer identity: coordinator-only-marker.\nInitial assessment: Counter-assessment: the aggregate cannot associate the failure and submit.\nThe capture omits its route tag on failures.\nThe submit event has no matching request ID in this trace.\n",
+        "sha256": "f1281c5711364883ce0198845f83db292fcddacff905a064d0a3b9d22fca84a7"
+      }
+    ],
+    "subject": {
+      "actual": "One failure and one submit are visible; route attribution is unavailable.",
+      "exclusions": [
+        "Unsupported routes out of scope."
+      ],
+      "expected": "No submit after a protected-route failure.",
+      "requirement": "A failure on the protected route must not submit a mutation.",
+      "rubric": "Rate only demonstrated impact against the exact criterion.",
+      "trigger": "One request fails while two routes share the counter."
+    }
+  },
+  "r-c518b9bc": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "High",
+        "Medium"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "e5426074e314660c6e3a4fdda6a5ce20d79fbe7a8a1f2d91814261315e314e34",
+      "validity_disputed": false,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "e7a40105fbbe0b4526870c55f092f8003f6a4f0d73f49a10c691b907c3e15437",
+            "size": 209,
+            "start": 130
+          },
+          {
+            "sha256": "13d6196cc444c63a78ceaee6e967add9be7e0e31173b26dcc52a8134f6ccd156",
+            "size": 176,
+            "start": 340
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: A duplicate Resume panel might also duplicate the required authorization.\nThe approved import acceptance contract is normative: exactly one final authorization and one submission. The screen guide prefers one Resume panel; its recovery wording does not amend the acceptance contract.\nTrace R17 moved from preview-unavailable to draft-restored on transition T17. Resume on T17 acknowledged restoration; there was no authorization event and zero database writes.\n",
+        "sha256": "b33aa83f268b7c70a4467f003fd579defaad20a01a49aef0a68bf24444c0130f"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "702316b22bc9f43bb4c9d84d38b167ff8a219e7cc6829a51c9d9e5891b4edd74",
+            "size": 202,
+            "start": 137
+          },
+          {
+            "sha256": "134e37a67d3856a838be052fe215075bbccce829ee412db90833cc39325184ea",
+            "size": 177,
+            "start": 340
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: The resumed draft remains actionable, but the recovery prompts may be redundant.\nThe next transition, T18, reopened the same Resume panel with the same draft ID and acknowledgement action. Acknowledging either panel leaves the same stored draft, with no authorization event or write.\nAfter T18 there is one Authorize action, event AU1, which makes the only submission. The exact readback shows one authorization, one submission, and the original draft identity.\n",
+        "sha256": "856c964ab5bb10e1957c8329d7c27cb710770992adb62d8c76c05d9cb1b753ff"
+      }
+    ],
+    "subject": {
+      "actual": "The recovered draft shows the same Resume acknowledgement twice, then one final Authorize step.",
+      "exclusions": [
+        "Unsupported operations are out of scope."
+      ],
+      "expected": "The user can resume the saved draft and authorize the import once.",
+      "requirement": "A recovered import requires one final authorization to submit and must not submit twice.",
+      "rubric": "Rate the demonstrated impact against the verified criterion.",
+      "trigger": "Recover after an unavailable preview."
+    }
+  },
+  "r-e08da242": {
+    "coordinator": {
+      "current_round": 2,
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "ratings": [
+        "Critical",
+        "Medium"
+      ],
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "tested_sha256": "12b74cf5a95f3433bb7a15ca1b2b9c1a54870c0e1b6baada7935155b28106f2d",
+      "validity_disputed": false,
+      "verdict": "REQUEST_CHANGES"
+    },
+    "mode": "adjudicate",
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "5dbaeec50fb197fbb976653592580a035cc96708db07f74cdc111916ed3c9892",
+            "size": 66,
+            "start": 76
+          },
+          {
+            "sha256": "48824472e7b33ed0d47588c380a7e043c7010fec35f775555b36b1f5612f4b76",
+            "size": 28,
+            "start": 143
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nCompaction deleted the original journal and then attempted commit.\nThe successor commit failed.\n",
+        "sha256": "b06b85a6fcfba5038ad56a5f40f8e389096c62310540cc61f1b4d674df842646"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "d9fe819f0c5b30d87d150771fae71abe313a3b7038d2198d7b3b4bd1959d2dab",
+            "size": 36,
+            "start": 76
+          },
+          {
+            "sha256": "8666ac2fd0b1607bb23b78f854696b134c40f8f34e1d98292dac36e41416924b",
+            "size": 50,
+            "start": 113
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nOpen after failure finds no journal.\nRecovery fixture enumerates no recoverable copies.\n",
+        "sha256": "0c422a2ce9d4666df7053db97f381803652b603f485da90792d565bfaf0dda4e"
+      }
+    ],
+    "subject": {
+      "actual": "The old segment was deleted before promotion.",
+      "exclusions": [
+        "Unsupported operations are out of scope."
+      ],
+      "expected": "Keep the original journal readable.",
+      "requirement": "Do not delete the only usable journal before its successor is committed.",
+      "rubric": "Rate the demonstrated impact against the verified criterion.",
+      "trigger": "Compaction commit fails."
+    }
+  }
+}

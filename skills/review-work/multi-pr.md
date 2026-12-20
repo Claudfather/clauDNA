@@ -12,6 +12,11 @@ Verify each ref with `gh pr view <number> --json number,title,author,state,baseR
 
 All PRs must belong to the current repository — cross-repo sets are out of scope (see Non-Goals).
 
+For private Polish rounds apply the [same evidence index](SKILL.md#assign-a-private-review-for-polish)
+to individual and joint assignments. Include every affected consumer and preserve
+each original report and completed wait. The coordinator resolves shared triggers
+once and keeps all dissent and counterevidence.
+
 ## Step 2: Scratch Directory
 
 Resolve the actual current native owner and exact absolute `<scratch>` and `<artifacts>` paths through `../_shared/orchestration-guide.md` §1. Pass the verified SID/provider and both paths into every review subagent. Research and partial review files go in the supplied `<scratch>/research/`; never use OS temp or a guessed replacement. Before dispatch, select a fresh unused run family under `<artifacts>/review-work/<unused-run-label>/` and assign each worker its exact canonical report path. The label distinguishes report runs within the verified native session; it is not a replacement session identity.
