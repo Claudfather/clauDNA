@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-20
 ### Fixed
 - Delegate rechecks the current Codex thread before launching a worker. Missing, conflicting or stale host identities and closed Codex sessions block new launches. Existing jobs can still finish after the parent closes.
 
