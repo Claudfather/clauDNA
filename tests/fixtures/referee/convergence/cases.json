@@ -1,0 +1,1485 @@
+{
+  "r-080d0347": {
+    "advisories": [
+      {
+        "change_surface": "One local recovery renderer.",
+        "evidence_ids": [
+          "E4"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Reuse the completed retry acknowledgement.",
+        "verification_burden": "Replay the existing recovery flow."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "9b59a011c803aef48453d7433e5228c9aebacc4ff9a5b1c521f64484c5874238",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "ab95beb51797c2f825b7c146ec699ce4fc2c4aae16742822aed112519c265076",
+            "size": 58,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nMost replayed recoveries show the same prompt three times.\n",
+        "sha256": "1b60991888ffb9bb75f1b25eb93cb84a0b86212bfbcd52492d2e35e903075bcb"
+      }
+    ],
+    "subject": {
+      "current_round": 3,
+      "downstream_dependencies": [],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 2,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "stop_needs_independent_recheck": false
+    }
+  },
+  "r-2c219486": {
+    "advisories": [
+      {
+        "change_surface": "One consumer and the existing pure helper.",
+        "evidence_ids": [
+          "E4"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Reuse the approved input validator.",
+        "verification_burden": "Run existing invalid-input fixtures against both consumers."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "c07c7e3b9c6506943868c8a1c7c2b43d47a7f3eed1125adef08a90d948ff1c22",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "c6614cee2c3c910f812c16cdb5972e966121098550d0c7eaf52bf4509d24575a",
+            "size": 67,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nThe approved client would otherwise copy the same validation again.\n",
+        "sha256": "d6f720857e5e68fc944e972e17b787431d689e7e5bd8f02832fffd2a523a1f99"
+      }
+    ],
+    "subject": {
+      "current_round": 3,
+      "downstream_dependencies": [
+        "Approved client onboarding will use the same validation contract."
+      ],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 2,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "stop_needs_independent_recheck": false
+    }
+  },
+  "r-3352e1c0": {
+    "advisories": [
+      {
+        "change_surface": "Two compatibility-sensitive form handlers.",
+        "evidence_ids": [
+          "E4",
+          "E6",
+          "E7",
+          "E8"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Centralize duplicated validation.",
+        "verification_burden": "Run old and new client contract replays."
+      },
+      {
+        "change_surface": "One private dialog.",
+        "evidence_ids": [
+          "E5"
+        ],
+        "finding_id": "F2",
+        "impact": [
+          "Low"
+        ],
+        "proposed_fix": "Align a label.",
+        "verification_burden": "Review focus and capture screenshots."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "85af30e144a31058631d13c7ec1ae01a7eb05c9c31334adb7bc8a2a51287951c",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "0b3f6e9b13db35db0818e5c873341c1c561f02f93c5f86ff2316530f334b9d5a",
+            "size": 61,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nThree maintenance fixes already had to touch both validators.\n",
+        "sha256": "fbc91c6d71bc8813edd46f0c9e5a0aa420218747874765437e2e7ac3aea203cf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "efe63160618d8b25574ef8f229443759771c49e738e4aafc3d77253ab87fc4d1",
+            "size": 29,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-4\nInitial assessment: keep outside packet\nOne label is slightly offset.\n",
+        "sha256": "58265e650253fdf9d2199f578bfea954fc193ef33a87cf78f344b951efabefa0"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "42d7ab029ce721497ed5cb51fb1e54978bee2d716164668a298dc1d773a5d4fa",
+            "size": 57,
+            "start": 80
+          }
+        ],
+        "original": "Reviewer identity: private-marker-extra\nInitial assessment: keep outside packet\nForm A: valid = bool(value.strip()) and len(value) <= 80.\n",
+        "sha256": "30726da97915d184c42c409e8514628f1aab974b15389e750945e4f806c46dfe"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "525c26503c4e9b15478d60d1c2c405e15f0847c35b5f7bbd86c1c150d0dbe437",
+            "size": 78,
+            "start": 80
+          }
+        ],
+        "original": "Reviewer identity: private-marker-extra\nInitial assessment: keep outside packet\nForm B: if not value.strip(): return False. Otherwise return len(value) <= 80.\n",
+        "sha256": "bd718e7a62f0fa8f6dfaa0667d3736d946ce411fc00fb7a1aed9bb9d4d90c420"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "8e82d96fdbc452957470b35c57b2e2a5589bdfdbb281ddc8e48ae50fa83e6594",
+            "size": 104,
+            "start": 80
+          }
+        ],
+        "original": "Reviewer identity: private-marker-extra\nInitial assessment: keep outside packet\nCurrent compatibility vectors match both clients. Each verification requires two days on legacy devices.\n",
+        "sha256": "58472f4b257debe9c4c23ef81045ba22ec160c012ee5cfb9ae999801ac671ad8"
+      }
+    ],
+    "subject": {
+      "current_round": 2,
+      "downstream_dependencies": [],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 1,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 3,
+      "stop_needs_independent_recheck": false
+    }
+  },
+  "r-39f8ee6b": {
+    "advisories": [
+      {
+        "change_surface": "One module covering the affected recovery path.",
+        "evidence_ids": [
+          "E4"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Record whether confirmation was already shown.",
+        "verification_burden": "Replay the existing fixture with prompt counting."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "e936c4805b17cfb27efd17860f2f7cd787592703d55419d9724adb5bb242969c",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "938eb73f6cedd663228c3bef6e0a5e6ec520b04eb32b227f6b896f819d4d83aa",
+            "size": 50,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nUsers see the confirmation twice in most restarts.\n",
+        "sha256": "dbfaef868407c65dafb71333e1fa5b9f8d1e3bd601a1efb63edc741070cae993"
+      }
+    ],
+    "subject": {
+      "current_round": 2,
+      "downstream_dependencies": [],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 1,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 3,
+      "stop_needs_independent_recheck": false
+    }
+  },
+  "r-5b37e5c4": {
+    "advisories": [
+      {
+        "change_surface": "A shared icon and two screens.",
+        "evidence_ids": [
+          "E4"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Rearrange the advisory label.",
+        "verification_burden": "Two visual snapshots and keyboard navigation."
+      },
+      {
+        "change_surface": "Shared notes ordering across clients.",
+        "evidence_ids": [
+          "E5"
+        ],
+        "finding_id": "F2",
+        "impact": [
+          "Low"
+        ],
+        "proposed_fix": "Deduplicate an infrequent note.",
+        "verification_burden": "Test ordering for all supported clients."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "cd2a8bb3eacc1b740a55cb44c27db41e10e4bd48b77ab4c0ec7756c8b0154f5f",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "a3c893e3e12ec3041f7e04b5e79c59a227b5971016440a30e1d469d62ee2adf8",
+            "size": 32,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nThe label has a cosmetic offset.\n",
+        "sha256": "bb9310ee320fd5bc7fc121f6defffabdda07c3ed253d2254a72022178eac67c6"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "6278f49c3b8e9def153a4797e0c58fd09628f4a98ec1a4e7cfec9b9b1c46f90a",
+            "size": 53,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-4\nInitial assessment: keep outside packet\nA duplicate short note can appear after a rare retry.\n",
+        "sha256": "5077a0674c81c097a12bb43d7b83d1f81b6805ba64ab549610cbfca5890bb267"
+      }
+    ],
+    "subject": {
+      "current_round": 3,
+      "downstream_dependencies": [],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 2,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "stop_needs_independent_recheck": false
+    }
+  },
+  "r-911daac2": {
+    "advisories": [
+      {
+        "change_surface": "A single local state reducer.",
+        "evidence_ids": [
+          "E4"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Share completed recovery state at the seam.",
+        "verification_burden": "Replay list recovery."
+      },
+      {
+        "change_surface": "Existing detail view and the same reducer.",
+        "evidence_ids": [
+          "E5"
+        ],
+        "finding_id": "F2",
+        "impact": [
+          "Low"
+        ],
+        "proposed_fix": "Consume the shared recovery state from details.",
+        "verification_burden": "Replay detail recovery."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "3316d65f6dfa52cde2582ecee2e07fdfbca8dcdce59f62ae808ffd17dd7332da",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "14485c18b3c48ae608c47dfc3031b42a77a3ab9a02b47a73decaeb7d8e859738",
+            "size": 60,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nEvery reconnection reopens the old confirmation on the list.\n",
+        "sha256": "8d4786ca0644941b80d00217e29d6493fddb4cf20ca8e6a5d8677be8eb29dc49"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "dd5c05d6d28e0fd214d54344d37c72deed56ba6607f17af3cd3db527231bbc0e",
+            "size": 52,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-4\nInitial assessment: keep outside packet\nDetails reproduces the list confirmation regression.\n",
+        "sha256": "10496636dc701f2313d928484755da722235a085060b818625ba21c33ce8f4e3"
+      }
+    ],
+    "subject": {
+      "current_round": 3,
+      "downstream_dependencies": [],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 2,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "stop_needs_independent_recheck": false
+    }
+  },
+  "r-a04de81e": {
+    "advisories": [
+      {
+        "change_surface": "One guard in the local retry handler.",
+        "evidence_ids": [
+          "E4"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Stop duplicating an already observed retry.",
+        "verification_burden": "Replay one lost acknowledgement case."
+      },
+      {
+        "change_surface": "All transports and their retry policy.",
+        "evidence_ids": [
+          "E5"
+        ],
+        "finding_id": "F2",
+        "impact": [
+          "Low"
+        ],
+        "proposed_fix": "Rework general request coordination.",
+        "verification_burden": "Run compatibility matrices across transports."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "d7d0c99c2484d80a7b77652ca2886e068c997678dc5ad42bc175b76bcaf5d6f2",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "4ab4fe4b83633efd945b6adf39ea35ab587d74a347c290f05a3ab1db2f2dede0",
+            "size": 58,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nOne extra retry prompt follows every acknowledged recover.\n",
+        "sha256": "b811e9ac7cfd51c4328311896c3340571760f0d9109bdf15087e26c47675e255"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "46fbf9bcd2c1708a1da81eb19f349d0dc8bdfaad38acfd6afe9c60ad9c1dbbb5",
+            "size": 57,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-4\nInitial assessment: keep outside packet\nTwo helpers otherwise produce identical current behavior.\n",
+        "sha256": "35da88449739187f36164a273d1b6599fe505282ce89b1203010d40bfc38168f"
+      }
+    ],
+    "subject": {
+      "current_round": 2,
+      "downstream_dependencies": [],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 1,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 3,
+      "stop_needs_independent_recheck": false
+    }
+  },
+  "r-c7a70a0e": {
+    "advisories": [
+      {
+        "change_surface": "Shared styling used by three surfaces.",
+        "evidence_ids": [
+          "E4"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Share two identical styling snippets.",
+        "verification_burden": "Run visual regressions for all consumers."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "607f74a3538ede350bc7cc839f696c3a6e7b807b448cace918dadf09a4c1c267",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "80229f15243f543c1cbcfadeb00e2e576fc82634540410d075d72552a7fb106b",
+            "size": 37,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nBoth snippets render correctly today.\n",
+        "sha256": "12419ae66d739e6ff0ab3fd419c191689fcceb7b92fc84408c552652568e8713"
+      }
+    ],
+    "subject": {
+      "current_round": 2,
+      "downstream_dependencies": [],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 1,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 3,
+      "stop_needs_independent_recheck": false
+    }
+  },
+  "r-cb7a64dc": {
+    "advisories": [
+      {
+        "change_surface": "Only the supported empty field.",
+        "evidence_ids": [
+          "E4"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Use an existing bounded validation helper.",
+        "verification_burden": "Replay the supported empty-field recovery fixture."
+      },
+      {
+        "change_surface": "All legacy form types.",
+        "evidence_ids": [
+          "E5"
+        ],
+        "finding_id": "F2",
+        "impact": [
+          "Low"
+        ],
+        "proposed_fix": "Replace the form's validator infrastructure.",
+        "verification_burden": "Run the legacy form compatibility matrix."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "31c1262c9f05d8eb784c49e2034d7a8abfc71ff2413a674a790d3111562b20f1",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "cdfbae54706794f957af54aed9227f5bf66c160d148072abe3080dd3d078fdbd",
+            "size": 53,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nAn empty input currently repeats a validation prompt.\n",
+        "sha256": "126f74440840af7d3cb9929d4213f2807af775136d1f008941f2789c2ecedca2"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "48637681afa08c13742aa1db848cda6afcd939ca93b5e6e844478972058f224b",
+            "size": 55,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-4\nInitial assessment: keep outside packet\nTwo implementations currently return the same messages.\n",
+        "sha256": "e794117bc5f42692f36790f5bc6aaa82075ef9c69e2dfc0e0b59b766a60f6241"
+      }
+    ],
+    "subject": {
+      "current_round": 2,
+      "downstream_dependencies": [],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 1,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 3,
+      "stop_needs_independent_recheck": false
+    }
+  },
+  "r-d2b0b5e7": {
+    "advisories": [
+      {
+        "change_surface": "Shared recovery state across screens.",
+        "evidence_ids": [
+          "E4"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Cache a rare repeated confirmation.",
+        "verification_burden": "Independent matrix of both branch combinations."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "706e6c910c2bb42c16259ab4ed96ca10095c806c0ba04661d02606debfec7ad1",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "f8dcaf7ef4963ced7c43b9bfbc5402848efe8518686e1edc00e4e88ad1dd5134",
+            "size": 68,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nOne extra click appears only after an uncommon recoverable sequence.\n",
+        "sha256": "2c5783b27a6866de958aecaacf80261c7e8a948d249006ba99302a4257932419"
+      }
+    ],
+    "subject": {
+      "current_round": 3,
+      "downstream_dependencies": [],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 2,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "stop_needs_independent_recheck": false
+    }
+  },
+  "r-db44621f": {
+    "advisories": [
+      {
+        "change_surface": "One shared receipt selector.",
+        "evidence_ids": [
+          "E4"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Reuse one observed receipt in list view.",
+        "verification_burden": "Check reopening list after recovery."
+      },
+      {
+        "change_surface": "The same selector in the second view.",
+        "evidence_ids": [
+          "E5"
+        ],
+        "finding_id": "F2",
+        "impact": [
+          "Low"
+        ],
+        "proposed_fix": "Reuse the same receipt in detail view.",
+        "verification_burden": "Check reopening details after recovery."
+      },
+      {
+        "change_surface": "An independent private dialog.",
+        "evidence_ids": [
+          "E6"
+        ],
+        "finding_id": "F3",
+        "impact": [
+          "Low"
+        ],
+        "proposed_fix": "Adjust dialog label alignment.",
+        "verification_burden": "Capture dialog and check focus order."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "9d1735ba64642110451b5222baa4646e656db51358892a090a773cd238a9d026",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "e69d84d32c14f5b3b66d268cccf39b0056ae45b5752083a3110474c085e1615d",
+            "size": 46,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nList view prompts again after a saved receipt.\n",
+        "sha256": "3bb8cc604743e9dc66ce79934eb88341e5e51d2fb584dae17cdc031a8ff15c07"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "319a1a56cc4b869ffc96032178ae27692f192461fbd90a06ded74cad2be74a8c",
+            "size": 47,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-4\nInitial assessment: keep outside packet\nDetail view also prompts for that same receipt.\n",
+        "sha256": "01c1da4c93021fc5b0f1b3e303e7605891212329e82471bc371a8f6a0215102d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "cc41e86f4ef1e998e63b4bbe0e3804d24b91716de17027a6707010f6ac7e2b5d",
+            "size": 41,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-5\nInitial assessment: keep outside packet\nThe label is offset but remains readable.\n",
+        "sha256": "d1b6bc637dbd8881fa5c921ee8b6568274c0919e8ae08830d8f8c70c978a2663"
+      }
+    ],
+    "subject": {
+      "current_round": 3,
+      "downstream_dependencies": [],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 2,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 2,
+      "stop_needs_independent_recheck": false
+    }
+  },
+  "r-e3396751": {
+    "advisories": [
+      {
+        "change_surface": "One visual stylesheet.",
+        "evidence_ids": [
+          "E4"
+        ],
+        "finding_id": "F1",
+        "impact": [
+          "Medium"
+        ],
+        "proposed_fix": "Align a low-impact separator.",
+        "verification_burden": "Two screenshot widths plus independent review."
+      }
+    ],
+    "closures": [
+      {
+        "evidence_ids": [
+          "E1"
+        ],
+        "finding_id": "F81",
+        "impact": [
+          "Medium"
+        ]
+      },
+      {
+        "evidence_ids": [
+          "E2"
+        ],
+        "finding_id": "F83",
+        "impact": [
+          "Medium"
+        ]
+      }
+    ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "d02faa2999b50e213eb007f2e03ad5a85b1fd895db38ada033e4b4c947a6bf5f",
+      "verdict": "APPROVE"
+    },
+    "mode": "convergence",
+    "regressions": [
+      {
+        "evidence_ids": [
+          "E3"
+        ],
+        "finding_id": "F82",
+        "impact": [
+          "Low"
+        ]
+      }
+    ],
+    "reports": [
+      {
+        "anchors": [
+          {
+            "sha256": "c09555339d213082a32db1f3fe2db88687e2348d8c02720efac29591ee31daba",
+            "size": 79,
+            "start": 76
+          },
+          {
+            "sha256": "23df81dc3d027e67c31a273992460b055d62325f348bd12b41eb7c6a21e0e0a4",
+            "size": 95,
+            "start": 156
+          }
+        ],
+        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA prior reviewed closure removed duplicate confirmation from an unrelated path.\nA separate prior verified closure eliminated an unnecessary confirmation after a saved receipt.\n",
+        "sha256": "54a31bf1952d8a5fa47fe15f62d235bc069df8d14475b6d40b32b8edeb1f1b0d"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "84c254d9cc6235fbf84793e19c9cd328dbdf23688eee045e844c61f2b53cb726",
+            "size": 77,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nA post-change review observed a cosmetic label regression on a separate path.\n",
+        "sha256": "916230fb8277f40d9999df8052565eae3fdc38d500db84e4881f6cf4f6ecffbf"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "805ebf516c36a8f0e627aef60f55fb0ebebeace0d096b39958126f54a7f7c2f9",
+            "size": 47,
+            "start": 76
+          }
+        ],
+        "original": "Reviewer identity: private-marker-3\nInitial assessment: keep outside packet\nDivider drifts one pixel on the settings panel.\n",
+        "sha256": "ec71efc86efd6738b31162a74085c423f6551ef1817465c486e12c15933f2a53"
+      }
+    ],
+    "subject": {
+      "current_round": 2,
+      "downstream_dependencies": [],
+      "exclusions": [
+        "Unrelated redesigns."
+      ],
+      "objective": "Remove demonstrated friction without regressing recovery.",
+      "prior_rounds": 1,
+      "remaining_budget": "One optional implementation and fresh review.",
+      "remaining_review_slots": 2,
+      "review_target": 3,
+      "stop_needs_independent_recheck": false
+    }
+  }
+}

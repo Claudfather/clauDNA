@@ -1,7 +1,7 @@
 ---
 name: polish
 description: "Use when an open PR or related PRs need review and fixes through independent approval. For a one-off review use /claudna:review-work."
-argument-hint: "<PR... | build handoff> [--review-target N] [--continue-above-target high|critical] [--rounds N] [--auto]"
+argument-hint: "<PR... | build handoff> [--review-target N] [--continue-above-target high|critical] [--rounds N] [--no-referee] [--auto]"
 requires:
   - cli: gh
     reason: "Compare pinned PR revisions, evidence and live checks"
@@ -29,6 +29,11 @@ For referee preference and the qualified dispatch boundary, use the
 [private referee handoff](../_shared/contracts/referee-handoff.md). Resolve the
 preference once for a standalone run; under Deliver use the parent run's
 verified preference. An enabled preference alone never authorizes dispatch.
+`--no-referee` disables both modes. No route is active in this build. Before work
+and on change show the effective target, allowance, requested and verified routes,
+and whether advisory extensions are permitted. A qualified convergence ruling can
+stop early or extend an advisory-only round when progress is verified. An explicit
+minimum, even `high`, forbids advisory work from the target onward. A cap always wins.
 
 Count each cycle once per original slice, including joint review. Restore settings and prior rounds on resume. Check the remaining allowance before dispatch. Fixes and coordinator changes never reset the count.
 
@@ -64,10 +69,11 @@ Use [private dispatch](../review-work/SKILL.md#private-reviewers-for-polish) for
    and existing evidence for the decisions below. Missing evidence stays missing.
 4. Match findings by defect and requirement. Reuse the original ID even if the reviewer renamed it. Escalate if a required defect reopens or a round of required fixes resolves none of them. Check related branches for the same defect and return scope decisions to their owners.
    Before selecting fixes, apply the [private referee handoff](../_shared/contracts/referee-handoff.md)
-   to the accepted round. Polish alone owns this step. Use the existing decision
-   rules on a skipped check; never use the referee or the optional navigation view as a
-   substitute for independent approval.
-5. Select fixes by the round just completed, subject to the [review settings](#review-settings). Apply this default table to each confirmed in-scope finding, even with a mix of severities or an early approval.
+   to the accepted round. Polish alone owns this step. Ask a fresh native worker
+   only when a dispute changes the work or the remaining advisory fixes might
+   justify another round. Send one blinded question. Keep ordinary rules on a
+   skipped check and always require independent approval.
+5. Select fixes by the round just completed, subject to the [review settings](#review-settings). Apply this default table to mixed work, legacy runs and permitted fallbacks, even after an early approval. Preserve the prior closure obligations and proof checks. For a qualified advisory-only decision use its exact selected IDs. Never add the other findings back from the table.
 
 | Severity | Before target | At or beyond target |
 | --- | --- | --- |

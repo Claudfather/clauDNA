@@ -1168,7 +1168,7 @@ def test_legacy_v2_copies_workflow_marker_examples(tmp_path, example):
 
 @pytest.mark.parametrize("case", ["valid", "drift", "other-owner", "other-scope", "public", "symlink", "extra-field"])
 def test_private_referee_reader_packaged_command(store, tmp_path, monkeypatch, case):
-    from claudna.referee import run_private_review_round
+    from claudna.referee_workflow import run_polish_round
 
     identity(monkeypatch, "owner")
     scope = "runtime:referee-test"
@@ -1220,10 +1220,8 @@ def test_private_referee_reader_packaged_command(store, tmp_path, monkeypatch, c
         assert not result.stdout
     assert before == {file.relative_to(store.root): file.read_bytes() for file in store.root.rglob("*") if file.is_file()}
 
-    composed = run_private_review_round(
-        store, **args, preflight=None, select_route=None, transport=None, verify_settlement=None,
-    )
+    composed = run_polish_round(store, **args, coordinator=None)
     assert composed.plan.action == "hold"
     assert composed.plan.reason == (
-        "originals or registered runner unavailable" if case == "valid" else "private round custody unavailable"
+        "native coordinator unavailable" if case == "valid" else "missing or uncertain referee evidence, readback only"
     )

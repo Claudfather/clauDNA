@@ -57,6 +57,18 @@ For this read-only route the coordinator performs the PR selection, provenance a
 
 When Polish requires independent Sol review, use actual fresh `gpt-6.2-sol` workers, one per PR. Provide the spec, exclusions and verification results with each assignment. Wait for completion. An inline pass cannot satisfy required independence (orchestration guide §14). For shared behavior require a separate **joint** verdict on all pinned diffs and combined checks. Polish owns the joint assignment across repositories. The summary table cannot replace it.
 
+### Assign a private review for Polish
+
+For each enabled initial and follow-up assignment, including joint reviews, supply
+a neutral index of pinned source ranges, requirements and observed checks. The
+coordinator hashes originals before dispatch. Reviewers cite IDs and precise
+ranges for every material trigger and contrary fact. Verify each finer range
+against the pinned parent. Keep independent assessments and proposed fixes separate
+from quoted facts. Measure the complete serialized assignment, including the index.
+If it exceeds Delegate's 64 KiB task limit, use verified read-only access to the
+full pinned material for the ordinary reviewer where supported or hold. Never
+truncate or grant file access to the [referee](referee.md).
+
 ### Finalize a private round for Polish
 
 Polish calls this handoff once after it receives the verified independent
@@ -71,6 +83,11 @@ apply existing evidence holds when the original is unverifiable and omit the
 optional view if its accepted bytes cannot be established. Keep individual and joint reports distinct;
 preserve overlaps, dissent, and verdict disagreements. A missing, failed, or
 blocked review remains explicit and cannot be replaced by this handoff.
+For an enabled handoff, bind every assigned wait using the parent's
+`ReviewWait.from_receipt` in `lib/claudna/referee_workflow.py`. Extend the
+private acceptance record with `assignment`, `report_sha256`, `reviewer_model`
+and `review_verdict` from the pinned original and independent wait. Parent
+acceptance verifies receipt, including a rejection. It confers no PR approval.
 Individual reviewers do not run the finalizer or dispatch more work.
 
 When multiple material findings, overlap, or dissent make navigation useful,

@@ -64,6 +64,13 @@ For a whole plan, use `/deliver` even if the spec is one file. Add `--merge` for
 
 `/deliver` and `/polish` target two review rounds per slice. Starting with round two, Low and Medium findings become follow-ups. High and Critical findings still require fixes and fresh approval. Use `--review-target 5` for a longer review or `--rounds N` for an explicit hard limit. See [review settings](skills/polish/SKILL.md#review-settings) and the [four-round example](skills/polish/SKILL.md#example-with-the-default-target-of-two).
 
+Use `--no-referee` on either command to keep the ordinary review table. New runs
+prefer a referee, but **live decisions are unavailable until qualification**.
+Polish can ask one fresh worker to settle a disputed finding or decide which
+optional fixes justify another review. The worker cannot approve changes.
+See [costs and limits](CONFIGURATION.md#referee) and the
+[release gate](documentation/guides/REFEREE_VERIFICATION.md).
+
 ## What ships with the plugin
 
 | Directory | Count | Contents |

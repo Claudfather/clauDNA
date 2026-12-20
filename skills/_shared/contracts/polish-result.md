@@ -19,3 +19,24 @@ Record intent before launching work, pushing, promoting, queuing or merging. Rea
 Flag Medium/High disagreements and rating changes on unchanged evidence in the private handoff. A lower rating alone cannot close a required finding. Preserve prior required IDs and explicit limits on resume.
 
 Approval requires a fresh final approving verdict for the tested remote revision, closure evidence for each previously required fix, no unresolved required items and every relevant joint approval. A final `REQUEST_CHANGES`, unresolved blocking disagreement or missing evidence prevents approval. Missing fields stay unknown. A pull request, a green check, a job exit or reaching a round limit cannot grant approval. Ship still checks the actual landing candidate.
+
+## Optional private referee record v1
+
+Keep this inside the original workflow. A missing record is unknown. Bind each
+case to its original slice and requirement, policy revision, settings provenance,
+candidate and joint pins, neutral evidence and the safe packet digest. Preserve
+all reviewer and coordinator assessments, proposed remedies and references to
+the immutable originals. Include the referee's reason, cited evidence, verified
+route, consent, attempt, wait and parent settlement receipt, accepted ruling or
+independent fallback, deferred IDs, prior closure duties and impact ranges.
+Record the original and subsequent verdicts, authorized checks and owners by ID,
+actual results for each affected consumer and observed outcome. Mark unavailable
+perspectives, outcomes or remedies unknown. Never log other sessions or provider
+transcripts.
+
+Only on user request prepare a sanitized issue preview with impact, viewpoints,
+evidence, remedies, disagreement, disposition and follow-up. Use a draft decision
+for an inconclusive question or the full review skeleton for actionable work.
+Dry-run Publish against the exact edition and intended destination. Verify
+disclosure and posting authority separately. Record the returned URL or unknown
+effect and reconcile before retrying. No automatic filing or historical tracking.
