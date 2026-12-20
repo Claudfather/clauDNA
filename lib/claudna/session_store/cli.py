@@ -416,7 +416,7 @@ def _read(args) -> int:
             data = readers.list_sessions(store, since=args.since, repo=args.repo, bot=args.bot, limit=args.limit,
                                          include_private=args.include_private, unreadable=unreadable)
         elif args.verb == "show":
-            data = readers.show(store, args.sid)
+            data = readers.show(store, args.sid, wait_closed=args.wait_closed)
         elif args.verb == "timeline":
             data = readers.timeline(store, args.sid)
         else:
@@ -588,6 +588,9 @@ def main(argv: list[str] | None = None) -> int:
         p = sub.add_parser(verb, help=text, parents=[rooted])
         p.add_argument("sid")
         p.add_argument("--json", action="store_true")
+        if verb == "show":
+            p.add_argument("--wait-closed", type=float, metavar="SECONDS",
+                           help="wait for the session's recorded close, fail if still open at timeout")
     fails = sub.add_parser("failures", help="tool.failed events, newest first; --group folds by signature",
                            parents=[rooted])
     fails.add_argument("sid", nargs="?")

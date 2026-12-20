@@ -30,7 +30,7 @@ if [ "${1:-}" = "--host" ]; then
 fi
 case "$HOST" in claude|codex) ;; *) HOST="" ;; esac
 
-# Retry the single known-terminal delegation slot before the briefing opt-out.
+# Retry cleanup of known-terminal delegations before the briefing opt-out.
 # This is independent of capture/harvest and never recursively runs in a worker.
 . "${BASH_SOURCE[0]%/*}/lib/state-dir.sh"
 STATE_DIR="$(claudna_state_dir)"

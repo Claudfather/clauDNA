@@ -209,10 +209,17 @@ It stores the last check time, stable tag or null, and per-host reminder times.
 Concurrent starts skip a busy `R/.release-check.lock`. Neither file contains
 project paths, session IDs or credentials.
 
-Delegation keeps one global lock and a version-1 `active.json` containing only
-`version`, `job_id`, `parent_sid`, `parent_provider`. It derives the durable 32 KiB
-payload path from those validated identities under the parent session, writes it
-before publishing the pointer, and preserves the payload after terminal cleanup.
+Delegation holds `R/delegation/.lock` during admission and cleanup. The private
+version-2 `active.json` index (up to 1 MiB) lists version-1 pointers containing
+`version`, `job_id`, `parent_sid`, and `parent_provider`. Each points to a
+32 KiB record under its parent session. A version-2 running record identifies the
+canonical Git worktree, device, inode and access mode. The launcher locks that
+record before publishing its pointer and keeps the lock while the worker runs.
+Only live read-only jobs can share a worktree. A lost launcher leaves its worktree
+protected. On observed exit the launcher writes the compatible version-1
+terminal record and removes only that job from the index. The last removal
+clears the index. Older launchers fail closed on a populated version-2 index.
+Existing single pointers retain their original recovery rules.
 Legacy full records are recognized read-only without migration. Unresolved or
 unknown legacy slots are retained; known-terminal legacy coordination keeps its
 existing exact-match cleanup, including absent parent history. Unknown execution,

@@ -1,6 +1,7 @@
-"""One foreground native worker, durable session payloads, and a global coordination pointer."""
+"""Foreground native workers with shared consultations and exclusive edits per Git worktree."""
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import math
@@ -13,7 +14,8 @@ import stat
 import subprocess
 import time
 import uuid
-from dataclasses import asdict, dataclass, field
+from contextlib import ExitStack, contextmanager
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from claudna.redact import redact_strings, redact_text
@@ -26,6 +28,7 @@ from claudna.session_store.store import SessionHandle, SessionStore, StoreError,
 RECORD_LIMIT, RESPONSE_LIMIT, TAIL_LIMIT = 1048576, 65536, 16384
 PAYLOAD_LIMIT = 32768
 COORDINATION_VERSION = 1
+REGISTRY_VERSION = 2
 GIT_TIMEOUT_SECONDS = 10
 OPERATOR_PREFIX = "Operator-verified termination: "
 LAUNCHABLE = ("idle", "cleaned", "recovered")
@@ -367,7 +370,8 @@ def preflight(store: SessionStore, host: str, provider: str | None = None) -> di
         return {"outcome": "blocked", "reason": exc.reason, "capture_state": exc.capture_state,
                 "error": str(exc)}
     check = reconcile(store, dry_run=True)
-    if check["outcome"] not in LAUNCHABLE:
+    # Preflight has no workspace or access mode. Only run can check for overlap.
+    if check["outcome"] not in LAUNCHABLE and check.get("scope") != "workspace":
         return {"outcome": "blocked", "reason": check.get("category", check["outcome"]),
                 "coordination": check}
     ready = {"outcome": "ready", "parent_sid": sid, "parent_provider": host}
@@ -382,10 +386,12 @@ def preflight(store: SessionStore, host: str, provider: str | None = None) -> di
         return {"outcome": "blocked", "reason": "claude_cli_missing"}
     if check.get("diagnostics"):
         ready["coordination"] = {"issues": len(check["diagnostics"]), "action": "See reconcile --dry-run"}
+    if check.get("scope") == "workspace" and check["outcome"] == "needs_attention":
+        ready["coordination"] = check
     return ready
 
 
-def _validate(request: Request, store: SessionStore) -> tuple[SessionHandle, str]:
+def _validate(request: Request, store: SessionStore) -> SessionHandle:
     if os.environ.get("CLAUDNA_SESSION_STORE") == "0":
         raise DelegationError("session logging is disabled")
     if os.environ.get(CHILD_ENV) == "1":
@@ -418,6 +424,10 @@ def _validate(request: Request, store: SessionStore) -> tuple[SessionHandle, str
             or any(not isinstance(p, str) or not p or Path(p).is_absolute() or ".." in Path(p).parts
                    for p in request.owned_paths)):
         raise DelegationError("explicit workspace-relative owned paths are required")
+    return parent
+
+
+def _baseline(request: Request) -> str:
     base = _git(request.cwd, "rev-parse", "HEAD")
     if request.native_simplify is not None:
         refs = request.native_simplify
@@ -431,7 +441,55 @@ def _validate(request: Request, store: SessionStore) -> tuple[SessionHandle, str
             raise DelegationError("native simplification requires ownership of the exact nonempty diff")
     if not request.read_only and _git(request.cwd, "status", "--porcelain", "--untracked-files=all"):
         raise DelegationError("editing requires a clean owned workspace")
-    return parent, base
+    return base
+
+
+def _workspace(cwd: str) -> dict:
+    """Subdirectories and aliases belong to the checkout, not the shared Git common dir."""
+    root = Path(_git(cwd, "rev-parse", "--show-toplevel")).resolve(strict=True)
+    if not Path(cwd).is_relative_to(root):
+        raise DelegationError("workspace is outside the Git worktree")
+    info = root.stat()
+    return {"root": str(root), "device": info.st_dev, "inode": info.st_ino}
+
+
+def _overlaps(left: dict, right: dict) -> bool:
+    a, b = Path(left["root"]), Path(right["root"])
+    return (a.is_relative_to(b) or b.is_relative_to(a)
+            or (left["device"], left["inode"]) == (right["device"], right["inode"]))
+
+
+@dataclass
+class _Claim:
+    state: dict
+    live: bool
+
+    def conflicts(self, workspace: dict, read_only: bool) -> bool:
+        if self.live and self.state["read_only"] and read_only:
+            return False
+        return _overlaps(workspace, self.state["workspace"])
+
+    def problem(self) -> dict:
+        if not self.live:
+            return {**_problem("unresolved_worker", "Worker exit was not observed. Do not relaunch.", self.state),
+                    "scope": "workspace"}
+        return {"outcome": "busy", "category": "workspace_conflict", "scope": "workspace",
+                "job_id": self.state["job_id"], "parent_sid": self.state["parent_sid"],
+                "read_only": self.state["read_only"], "reason": "An active delegation needs this worktree.",
+                "action": "Wait for the conflicting job or use an independent worktree."}
+
+
+def _launcher_live(path: Path, read_only: bool) -> bool:
+    """Probe the launcher's lock on its immutable running payload. Never infer exit from absence."""
+    with path.open("rb") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if read_only:
+                # A damaged access flag cannot downgrade a live editor into a reader.
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            return True
+    return False
 
 
 def _data(state: dict, *, cleanup: str = "pending", summary: str = "") -> dict:
@@ -461,16 +519,52 @@ def _matches_pointer(pointer: object, state: dict) -> bool:
         return False
 
 
+def _pointers(path: Path) -> list[dict]:
+    """Read the whole index under .lock. Never treat a damaged index as empty."""
+    try:
+        index = _read_record(path, limit=RECORD_LIMIT)
+    except FileNotFoundError:
+        return []
+    if index.get("version") != REGISTRY_VERSION:
+        if path.stat().st_size > PAYLOAD_LIMIT:
+            raise DelegationError("oversized legacy pointer")
+        return [index]  # Legacy full record or single v1 pointer.
+    jobs = index.get("jobs")
+    if (type(index["version"]) is not int or set(index) != {"version", "jobs"}
+            or not isinstance(jobs, list) or not jobs):
+        raise DelegationError("invalid active job index")
+    seen = set()
+    for pointer in jobs:
+        if (not isinstance(pointer, dict) or set(pointer) != {"version", "job_id", "parent_sid", "parent_provider"}
+                or type(pointer["version"]) is not int or pointer["version"] != COORDINATION_VERSION
+                or validate_sid(pointer["job_id"]) in seen or pointer["parent_provider"] not in SESSION_PROVIDERS):
+            raise DelegationError("invalid or duplicate active job")
+        validate_sid(pointer["parent_sid"])
+        seen.add(pointer["job_id"])
+    return jobs
+
+
+def _registry(jobs: list[dict]) -> dict:
+    index = {"version": REGISTRY_VERSION, "jobs": jobs}
+    if len(json.dumps(index, indent=2).encode()) + 1 > RECORD_LIMIT:
+        raise DelegationError("active job index exceeds 1 MiB")
+    return index
+
+
 def _clear_pointer(path: Path, expected: dict) -> bool:
-    current = read_json(path)
-    if current != expected:
+    jobs = _pointers(path)
+    if expected not in jobs:
         return False
-    path.unlink(missing_ok=True)
+    jobs.remove(expected)
+    if jobs:
+        atomic_write_json(path, _registry(jobs), durable=True)
+    else:
+        path.unlink()
     return True
 
 
-def _save_pointer(path: Path, state: dict) -> None:
-    atomic_write_json(path, _pointer(state), durable=True)
+def _save_pointer(path: Path, index: dict) -> None:
+    atomic_write_json(path, index, durable=True)
 
 
 def _terminal(state: dict) -> bool:
@@ -505,11 +599,22 @@ def _valid_payload(store: SessionStore, state: dict) -> bool:
     required = {"version", "job_id", "parent_sid", "parent_provider", "provider", "cwd", "base",
                 "phase", "outcome", "child_sid", "exit_code", "coordination_cleared"}
     allowed = required | {"permission_denials"}
+    if state.get("version") == REGISTRY_VERSION:
+        allowed = required | {"read_only", "workspace"}
+        workspace = state.get("workspace")
+        if (state.get("phase") != "running" or state.get("outcome") != "incomplete"
+                or state.get("child_sid") is not None or state.get("exit_code") is not None
+                or state.get("coordination_cleared") is not False or type(state.get("read_only")) is not bool
+                or not isinstance(workspace, dict) or set(workspace) != {"root", "device", "inode"}
+                or not isinstance(workspace["root"], str) or not Path(workspace["root"]).is_absolute()
+                or type(workspace["device"]) is not int or type(workspace["inode"]) is not int
+                or not isinstance(state.get("cwd"), str) or not Path(state["cwd"]).is_relative_to(workspace["root"])):
+            return False
     if state.get("phase") == "recovered":
         allowed.update(("recovery_evidence", "observation_error"))
     if not required <= state.keys() <= allowed:
         return False
-    if (type(state["version"]) is not int or state["version"] != 1
+    if (type(state["version"]) is not int or state["version"] not in (1, REGISTRY_VERSION)
             or not isinstance(state["job_id"], str) or not isinstance(state["parent_sid"], str)
             or not isinstance(state["parent_provider"], str) or state["parent_provider"] not in SESSION_PROVIDERS
             or not isinstance(state["provider"], str) or state["provider"] not in AGENT_CLIS
@@ -559,7 +664,7 @@ def _finalize(store: SessionStore, pointer_path: Path, payload_path: Path | None
     if not _terminal(state):
         raise DelegationError("worker exit was not observed; do not clean or relaunch")
     expected = _pointer(state) if payload_path else state
-    if read_json(pointer_path) != expected:
+    if expected not in _pointers(pointer_path):
         raise DelegationError("active delegation pointer changed before cleanup")
     parent = store.session(state["parent_sid"])
     captured = parent.capture_state() not in ("absent", "artifact-only")
@@ -597,9 +702,9 @@ def _problem(category: str, reason: str, state: dict | None = None, *, pending: 
     return result
 
 
-def _read_record(path: Path) -> dict:
+def _read_record(path: Path, *, limit: int = PAYLOAD_LIMIT) -> dict:
     info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_size > PAYLOAD_LIMIT:
+    if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
         raise DelegationError("unsafe operational record")
     record = read_json(path)
     if not isinstance(record, dict):
@@ -654,8 +759,7 @@ def _phases(state: dict, history: tuple) -> set:
     return phases
 
 
-def _recover_cleared_payloads(store: SessionStore, *, dry_run: bool,
-                              active: dict | None = None, active_history: tuple | None = None) -> dict:
+def _recover_cleared_payloads(store: SessionStore, *, dry_run: bool, active: dict, histories: dict) -> dict:
     """A missing pointer cannot rule out an orphan. Validate all jobs before writing."""
     pending, diagnostics, receipts = [], [], []
     seen = set()
@@ -670,14 +774,15 @@ def _recover_cleared_payloads(store: SessionStore, *, dry_run: bool,
             continue
         except (OSError, DelegationError):
             return _problem("unsafe_directory", "Cannot inspect session delegation records.", {"parent_sid": sid})
-        history = active_history if active and sid == active["parent_sid"] else None
+        history = histories.get(sid)
         for path in paths:
             identity = {"parent_sid": sid, "job_id": path.stem}
             if path.stem in seen:
                 return _problem("ownership_conflict", "Job has multiple owners.", identity)
             seen.add(path.stem)
-            if active and path.stem == active["job_id"]:
-                if "version" not in active or sid != active["parent_sid"] or path.suffix != ".json":
+            if path.stem in active:
+                owner = active[path.stem]
+                if "version" not in owner or sid != owner["parent_sid"] or path.suffix != ".json":
                     return _problem("ownership_conflict", "Active job has multiple owners.", identity)
                 continue  # Already checked against the active pointer.
             try:
@@ -749,53 +854,9 @@ def _recover_cleared_payloads(store: SessionStore, *, dry_run: bool,
     return result
 
 
-def _reconcile_locked(store: SessionStore, pointer_path: Path, *, dry_run: bool = False) -> dict:
-    try:
-        pointer = _read_record(pointer_path)
-    except FileNotFoundError:
-        return _recover_cleared_payloads(store, dry_run=dry_run)
-    except (OSError, ValueError, RecursionError):
-        return _problem("invalid_pointer", "Cannot read the active delegation pointer safely.")
-    payload_path = None
-    if "version" not in pointer:
-        if not _valid_legacy_record(store, pointer):
-            return _problem("invalid_pointer", "Invalid legacy delegation record.", pointer)
-        state = pointer
-    else:
-        try:
-            paths = store.session(pointer["parent_sid"]).paths
-            payload_path = paths.delegation_record(pointer["job_id"])
-            if paths.dir.is_symlink() or paths.delegation.is_symlink():
-                raise DelegationError("unsafe directory")
-            state = _read_record(payload_path)
-            if (type(pointer["version"]) is not int or not _valid_payload(store, state)
-                    or not _matches_pointer(pointer, state)):
-                raise DelegationError("invalid pointer")
-        except (OSError, ValueError, KeyError, RecursionError):
-            return _problem("invalid_pointer", "Check active pointer and matching durable payload.", pointer)
-    if payload_path and _operator_recovered(state):
-        return {**_problem("operator_cleanup_pending", "Operator recovery stopped before pointer removal.", state),
-                "action": "Preserve the pointer. Retry the original operator recovery with the identical receipt."}
-    if not _terminal(state):
-        return _problem("unresolved_worker", "Worker exit was not observed. Do not relaunch.", state)
-    try:
-        history = _history(store.session(state["parent_sid"]))
-        phases = _phases(state, history)
-    except (OSError, ValueError, StoreError):
-        return _problem("history_conflict", "Check parent lifecycle, provider and job evidence.", state)
-    report = _recover_cleared_payloads(store, active=state, active_history=history, dry_run=dry_run)
-    if report["outcome"] not in LAUNCHABLE:
-        return report
+def _finish_pointer(store: SessionStore, pointer_path: Path, pointer: dict, payload_path: Path | None,
+                    state: dict, phases: set) -> dict:
     missing_finish = state.get("coordination_cleared") and "finished" not in phases
-    if missing_finish:
-        report.setdefault("diagnostics", []).append({
-            "category": "missing_finished", "job_id": state["job_id"], "parent_sid": state["parent_sid"],
-            "action": "Release only the matching pointer. Preserve the gap in history."})
-    if dry_run:
-        report.setdefault("diagnostics", []).append({
-            "category": "terminal_pointer", "job_id": state["job_id"], "parent_sid": state["parent_sid"],
-            "action": "Run reconcile to finalize the terminal job and release its pointer."})
-        return report
     try:
         if state.get("coordination_cleared"):
             # Never replay a link or a finish into a possibly restored log.
@@ -813,11 +874,113 @@ def _reconcile_locked(store: SessionStore, pointer_path: Path, *, dry_run: bool 
         return _problem("cleanup_write", "Could not finish active cleanup.", state, pending=True)
     except (ValueError, KeyError, StoreError):
         return _problem("history_conflict", "Check active pointer and parent lifecycle.", state)
-    if report.get("diagnostics"):
+    return {"outcome": "cleaned", "job_id": state["job_id"], **({"warning": warning} if warning else {})}
+
+
+def _active_payload(store: SessionStore, pointer: dict) -> tuple[Path | None, dict]:
+    if "version" not in pointer:
+        if not _valid_legacy_record(store, pointer):
+            raise DelegationError("invalid legacy record")
+        return None, pointer
+    paths = store.session(pointer["parent_sid"]).paths
+    path = paths.delegation_record(pointer["job_id"])
+    if paths.dir.is_symlink() or paths.delegation.is_symlink():
+        raise DelegationError("unsafe directory")
+    state = _read_record(path)
+    if (type(pointer["version"]) is not int or not _valid_payload(store, state)
+            or not _matches_pointer(pointer, state)):
+        raise DelegationError("invalid pointer")
+    return path, state
+
+
+def _reconcile_locked(store: SessionStore, pointer_path: Path, *, dry_run: bool = False,
+                      claims: list[_Claim] | None = None) -> dict:
+    """Validate every owner before any replay. A running job protects only its own worktree."""
+    try:
+        pointers = _pointers(pointer_path)
+    except (OSError, ValueError, RecursionError):
+        return _problem("invalid_pointer", "Cannot read the active delegation index safely.")
+    active, histories, terminal, running = {}, {}, [], []
+    for pointer in pointers:
+        try:
+            path, state = _active_payload(store, pointer)
+        except (OSError, ValueError, KeyError, RecursionError):
+            return _problem("invalid_pointer", "Check active pointer and matching durable payload.", pointer)
+        active[state["job_id"]] = state
+        if path and _operator_recovered(state):
+            return {**_problem("operator_cleanup_pending", "Operator recovery stopped before pointer removal.", state),
+                    "action": "Preserve the pointer. Retry the original operator recovery with the identical receipt."}
+        if state.get("version") != REGISTRY_VERSION and not _terminal(state):
+            return _problem("unresolved_worker", "Worker exit was not observed. Do not relaunch.", state)
+        sid = state["parent_sid"]
+        try:
+            if sid not in histories:
+                histories[sid] = _history(store.session(sid))
+            phases = _phases(state, histories[sid])
+            if state.get("version") == REGISTRY_VERSION:
+                if phases != {"started"}:
+                    raise DelegationError("running job lacks a unique start")
+                running.append(_Claim(state, _launcher_live(path, state["read_only"])))
+            else:
+                terminal.append((pointer, path, state, phases))
+        except (OSError, ValueError, StoreError):
+            return _problem("history_conflict", "Check parent lifecycle, provider and job evidence.", state)
+
+    report = _recover_cleared_payloads(store, active=active, histories=histories, dry_run=dry_run)
+    if report["outcome"] not in LAUNCHABLE:
+        return report
+    for pointer, path, state, phases in terminal:
+        if state.get("coordination_cleared") and "finished" not in phases:
+            report.setdefault("diagnostics", []).append({
+                "category": "missing_finished", "job_id": state["job_id"], "parent_sid": state["parent_sid"],
+                "action": "Release only the matching pointer. Preserve the gap in history."})
+        if dry_run:
+            report.setdefault("diagnostics", []).append({
+                "category": "terminal_pointer", "job_id": state["job_id"], "parent_sid": state["parent_sid"],
+                "action": "Run reconcile to finalize the terminal job and release its pointer."})
+            continue
+        result = _finish_pointer(store, pointer_path, pointer, path, state, phases)
+        if result["outcome"] != "cleaned":
+            return result
+        report.update(result)
+        if len(terminal) > 1:
+            report.setdefault("job_ids", []).append(result["job_id"])
+    if terminal and not dry_run and report.get("diagnostics"):
         # SessionStart forwards the active-cleanup report into the next briefing.
         report["issues"] = len(report.pop("diagnostics"))
         report["action"] = "See reconcile --dry-run"
-    return {**report, "outcome": "cleaned", "job_id": state["job_id"], **({"warning": warning} if warning else {})}
+    if claims is not None:
+        claims.extend(running)
+    elif running:
+        for claim in running:
+            if not claim.live:
+                return {**report, **claim.problem()}
+        # General inspection cannot identify a conflict without a proposed worktree.
+        if report["outcome"] == "idle":
+            report.update(outcome="busy", scope="workspace")
+        report["active_count"] = len(running)
+    return report
+
+
+@contextmanager
+def _coordination_lock(path: Path, *, finishing: bool = False, opportunistic: bool = False):
+    """Serialize index updates, distinguishing them from a legacy worker holding .lock.
+
+    New launchers queue on the stable directory inode before taking the old lock.
+    A legacy worker can therefore still return busy immediately. Neither lock is
+    held during worker execution. A finishing job must persist its observed exit.
+    """
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | (fcntl.LOCK_NB if opportunistic else 0))
+        except BlockingIOError:
+            yield False
+            return
+        with exclusive_lock(path, blocking=finishing) as taken:
+            yield taken
+    finally:
+        os.close(directory)
 
 
 def reconcile(store: SessionStore, *, dry_run: bool = False) -> dict:
@@ -835,7 +998,9 @@ def reconcile(store: SessionStore, *, dry_run: bool = False) -> dict:
             ensure_dir(root)
         else:
             return report
-    with exclusive_lock(lock, blocking=False) as taken:
+    # SessionStart runs ordinary reconciliation on the briefing's time budget.
+    # Preflight (dry run) can wait for a consistent snapshot during simultaneous admissions.
+    with _coordination_lock(lock, opportunistic=not dry_run) as taken:
         return _reconcile_locked(store, root / "active.json", dry_run=dry_run) if taken else {"outcome": "busy"}
 
 
@@ -930,30 +1095,45 @@ def run_job(request: Request, store: SessionStore) -> Result:
     path = root / "active.json"
     if root.is_symlink() or (root / ".lock").is_symlink():
         raise DelegationError("unsafe delegation directory or lock")
-    with exclusive_lock(root / ".lock", blocking=False) as taken:
-        if not taken:
-            return Result(outcome="busy")
-        prior = _reconcile_locked(store, path)
-        if prior["outcome"] not in LAUNCHABLE:
-            return Result(outcome=prior["outcome"], summary=prior["reason"], coordination=prior)
-        parent, base = _validate(request, store)
-        command = native_command(request)
-        if request.parent_provider == "grok-build":
-            problem = _worker_problem(request.provider)
-            if problem:
-                raise DelegationError(f"{request.provider}: {problem}")
-            parent.bind_grok_coordinator(os.getcwd())
-        job_id = str(uuid.uuid4())
-        state = {"version": 1, "job_id": job_id, "parent_sid": request.parent_sid,
-                 "parent_provider": request.parent_provider,
-                 "provider": request.provider, "cwd": request.cwd, "base": base,
-                 "phase": "running", "outcome": "incomplete", "child_sid": None, "exit_code": None,
-                 "coordination_cleared": False}
-        payload_path = parent.paths.delegation_record(job_id)
-        ensure_dir(payload_path.parent)
-        _save_payload(payload_path, state)
-        record_delegation(parent, job_id, "started", _data(state))
-        _save_pointer(path, state)
+    with ExitStack() as owner:
+        with _coordination_lock(root / ".lock") as taken:
+            if not taken:
+                return Result(outcome="busy")
+            claims = []
+            prior = _reconcile_locked(store, path, claims=claims)
+            if prior["outcome"] not in LAUNCHABLE:
+                return Result(outcome=prior["outcome"], summary=prior["reason"], coordination=prior)
+            parent = _validate(request, store)
+            request = replace(request, cwd=str(Path(request.cwd).resolve(strict=True)))
+            workspace = _workspace(request.cwd)
+            for claim in claims:
+                if claim.conflicts(workspace, request.read_only):
+                    conflict = claim.problem()
+                    return Result(outcome=conflict["outcome"], summary=conflict["reason"], coordination=conflict)
+            base = _baseline(request)
+            command = native_command(request)
+            if request.parent_provider == "grok-build":
+                problem = _worker_problem(request.provider)
+                if problem:
+                    raise DelegationError(f"{request.provider}: {problem}")
+                parent.bind_grok_coordinator(os.getcwd())
+            job_id = str(uuid.uuid4())
+            state = {"version": 1, "job_id": job_id, "parent_sid": request.parent_sid,
+                     "parent_provider": request.parent_provider,
+                     "provider": request.provider, "cwd": request.cwd, "base": base,
+                     "phase": "running", "outcome": "incomplete", "child_sid": None, "exit_code": None,
+                     "coordination_cleared": False}
+            running = {**state, "version": REGISTRY_VERSION, "workspace": workspace, "read_only": request.read_only}
+            payload_path = parent.paths.delegation_record(job_id)
+            ensure_dir(payload_path.parent)
+            index = _registry([*_pointers(path), _pointer(state)])
+            _save_payload(payload_path, running)
+            handle = owner.enter_context(payload_path.open("rb"))
+            fcntl.flock(handle, fcntl.LOCK_SH if request.read_only else fcntl.LOCK_EX)
+            record_delegation(parent, job_id, "started", _data(state))
+            _save_pointer(path, index)
+
+        # Only the job's own payload stays locked across native execution.
         try:
             exit_code, observed, timed_out, diagnostic = _observe(command, request)
         except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -975,30 +1155,43 @@ def run_job(request: Request, store: SessionStore) -> Result:
                             "protocol_error" if observed.invalid else
                             "completed" if exit_code == 0 and observed.sid and observed.completed
                             and not observed.failed else "failed")
-        _save_payload(payload_path, state)
         result = Result(job_id, state["outcome"], observed.sid, exit_code,
                         redact_text(observed.response or diagnostic)[:RESPONSE_LIMIT],
                         permission_denials=observed.permission_denials)
         if result.outcome == "completed":
             result.native_simplify = receipt
-        try:
-            warning = _finalize(store, path, payload_path, state)
-            result.cleanup = "complete"
-            if warning:
-                result.summary = (warning + "\n" + result.summary)[:RESPONSE_LIMIT]
-        except OSError:
-            # A projection refresh can fail after the cleaned event was fsynced.
-            # Once marked cleared, finished already records pending cleanup.
-            if not state["coordination_cleared"]:
-                try:
-                    record_delegation(parent, job_id, "cleanup_pending", _data(state))
-                except (OSError, ValueError, StoreError):
-                    pass  # The durable terminal payload remains the retry authority.
-            result.cleanup = "pending"
-        except (ValueError, StoreError) as exc:
-            result.cleanup = "needs_attention"
-            result.summary = (redact_text(str(exc)) + "\n" + result.summary)[:RESPONSE_LIMIT]
-        return result
+        with _coordination_lock(root / ".lock", finishing=True):
+            if _read_record(payload_path) != running:
+                issue = _problem("invalid_payload", "Running record changed before cleanup.", state)
+                result.coordination, result.cleanup = issue, "needs_attention"
+                return result
+            # Atomic replacement releases the running claim under the index lock.
+            # Keep terminal records readable by the single-job launcher.
+            _save_payload(payload_path, state)
+            return _complete(store, parent, path, payload_path, state, result)
+
+
+def _complete(store: SessionStore, parent: SessionHandle, path: Path, payload_path: Path,
+              state: dict, result: Result) -> Result:
+    job_id = state["job_id"]
+    try:
+        warning = _finalize(store, path, payload_path, state)
+        result.cleanup = "complete"
+        if warning:
+            result.summary = (warning + "\n" + result.summary)[:RESPONSE_LIMIT]
+    except OSError:
+        # A projection refresh can fail after the cleaned event was fsynced.
+        # Once marked cleared, finished already records pending cleanup.
+        if not state["coordination_cleared"]:
+            try:
+                record_delegation(parent, job_id, "cleanup_pending", _data(state))
+            except (OSError, ValueError, StoreError):
+                pass  # The durable terminal payload remains the retry authority.
+        result.cleanup = "pending"
+    except (ValueError, StoreError) as exc:
+        result.cleanup = "needs_attention"
+        result.summary = (redact_text(str(exc)) + "\n" + result.summary)[:RESPONSE_LIMIT]
+    return result
 
 
 def settle(store: SessionStore, parent_sid: str, job_id: str, decision: str, evidence: str) -> dict:
@@ -1092,5 +1285,11 @@ def main(argv: list[str] | None = None) -> int:
         output = {"outcome": "blocked", "error": redact_text(str(exc))[:1000]}
         if args.verb == "preflight":
             output["reason"] = "preflight_error"
+        elif args.verb == "settle" and isinstance(exc, PermissionError):
+            # A projection refresh can fail after the decision has been fsynced.
+            output["reason"] = "settlement_permission_denied"
+            output["action"] = ("Check status --parent for this job's decision and evidence. "
+                                "If absent after a store write denial, request native review of "
+                                "the same settle command only. Do not relaunch the worker.")
         print(json.dumps(output))
         return 1

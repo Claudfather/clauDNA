@@ -10,10 +10,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - A severity rubric edit now requires fresh referee adjudication only. Cleanup results remain reusable when their inputs and route are unchanged.
 - Review Work distinguishes unnecessary user actions from cosmetic changes. Referee ratings and refutations must cite evidence for each relevant path and its outcome.
-- Native Sonnet Simplify requests enough inline Bash output for large diffs up to Claude Code’s limit. It reports missing diff evidence separately from duplicate reviewers. Full patch verification remains required.
 
 ### Added
 - Polish prepares one private question for a fresh native worker to settle a dispute or weigh another cleanup round. Deliver forwards `--no-referee`. Live use remains disabled pending native isolation checks and an independently reviewed benchmark.
+
+## [0.39.1] - 2026-12-20
+### Fixed
+- Claude Code can request one-command permission to record a verified Delegate decision when its sandbox blocks the session store. It checks for an existing decision before trying to write.
+- Delegate flags conflicting child or result records and refuses to record a decision for that job.
+- Session history can wait for Codex to deliver SessionEnd after the CLI exits. Use `show <session-id> --wait-closed 90` to verify closure without changing session state.
+
+## [0.39.0] - 2026-12-19
+### Fixed
+- Native Sonnet Simplify requests enough inline Bash output for large diffs up to Claude Code’s limit. It reports missing diff evidence separately from duplicate reviewers. Full patch verification remains required.
+
+### Added
+- Delegate can run jobs in independent Git worktrees at the same time. Read-only consultations can share a worktree. Editing jobs keep exclusive access and conflicting requests identify the job to wait for.
 - Maintainers can build and inspect an OpenCode V2 project-skill export from the same portable sources. Native behavior remains unverified.
 - The portable package includes standalone Synthesize for explicitly requested, read-only synthesis of selected research. Ironclad stays in the full package.
 - Maintainers can stage and verify one copy of six portable skills for Grok Build Terminal UI and Antigravity CLI together. Single-host project layouts are also available.

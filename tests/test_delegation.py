@@ -171,6 +171,17 @@ def test_oversized_record_is_drained_without_success(store, job, monkeypatch):
     assert len(result.summary.encode()) <= 65536
 
 
+def test_startup_reconcile_defers_during_an_index_update(store):
+    from concurrent.futures import ThreadPoolExecutor
+
+    root = ensure_dir(store.root / "delegation")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with d._coordination_lock(root / ".lock") as taken:
+            assert taken
+            assert pool.submit(d.reconcile, store).result(timeout=2) == {"outcome": "busy"}
+    assert d.reconcile(store) == {"outcome": "idle"}
+
+
 def test_busy_and_unknown_slots_never_launch(store, job, monkeypatch):
     req, _ = job
     monkeypatch.setattr(d, "native_command", lambda req: pytest.fail("must not launch"))
@@ -316,6 +327,40 @@ def test_claude_command_leaves_permission_policy_to_native_settings(job, monkeyp
     req = replace(job[0], parent_provider="codex", provider="claude")
     assert d.native_command(req) == ["/native/claude", "--print", "--output-format", "json",
                                      "--permission-prompts", "none"]
+
+
+@pytest.mark.parametrize("after_append", [False, True])
+def test_settlement_permission_error_requires_readback_before_retry(
+        store, job, monkeypatch, capsys, after_append):
+    from claudna.session_store import store as storage
+
+    worker(monkeypatch)
+    result = d.run_job(job[0], store)
+    parent = store.session("parent")
+    request = {"parent_sid": "parent", "job_id": result.job_id,
+               "decision": "accepted", "evidence": "Compared the worker answer to the source"}
+
+    def deny(*args, **kwargs):
+        raise PermissionError("blocked by the coordinator sandbox")
+
+    with monkeypatch.context() as blocked:
+        blocked.setattr(storage, "refresh" if after_append else "exclusive_lock", deny)
+        blocked.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(request).encode())))
+        assert d.main(["settle", "--root", str(store.root), "--request", "-"]) == 1
+    output = json.loads(capsys.readouterr().out)
+    assert output["reason"] == "settlement_permission_denied"
+    assert "status --parent" in output["action"]
+    assert "evidence" not in output
+    record, = readers.show(store, "parent")["delegations"]
+    assert record["cleanup"] == "complete" and record["job_id"] == result.job_id
+    if after_append:
+        assert record["decision"] == "accepted" and record["evidence"] == request["evidence"]
+    else:
+        assert "decision" not in record
+        d.settle(store, **request)
+    transitions = [e["data"]["phase"] for e in load_lifecycle(parent.paths).events
+                   if e["kind"] == "delegation.updated"]
+    assert transitions.count("accepted") == transitions.count("started") == 1
 
 
 def test_opposite_settlements_are_atomic(store, job, monkeypatch):
@@ -477,10 +522,11 @@ def test_grok_lost_reply_keeps_both_routes_blocked_until_original_exit(store, jo
     first = d.run_job(req, store)
     assert first.cleanup == "needs_attention"
     assert store.session(sid).paths.delegation_record(first.job_id).exists()
-    monkeypatch.setattr(d, "_worker_problem", lambda *_: pytest.fail("do not even poll the other worker"))
     monkeypatch.setattr(d, "_observe", lambda *_: pytest.fail("no second launch"))
     check = d.preflight(store, "grok-build", "claude")
-    assert check["reason"] == "unresolved_worker" and check["coordination"]["job_id"] == first.job_id
+    assert check["outcome"] == "ready" and check["coordination"]["job_id"] == first.job_id
+    assert check["coordination"]["category"] == "unresolved_worker"
+    monkeypatch.setattr(d, "_worker_problem", lambda *_: pytest.fail("do not poll another worker on conflict"))
     denied = d.run_job(replace(req, provider="claude"), store)
     assert not denied.job_id and denied.coordination["job_id"] == first.job_id
     assert len(readers.show(store, sid)["delegations"]) == 1
@@ -556,7 +602,9 @@ def test_active_coordination_file_is_a_minimal_pointer_to_durable_payload(store,
     seen = {}
 
     def inspect_before_launch(command, request):
-        active = json.loads((store.root / "delegation" / "active.json").read_text())
+        index = json.loads((store.root / "delegation" / "active.json").read_text())
+        assert set(index) == {"version", "jobs"} and index["version"] == 2
+        active, = index["jobs"]
         payload = store.session(request.parent_sid).paths.delegation_record(active["job_id"])
         state = json.loads(payload.read_text())
         seen.update(active=active, state=state)
@@ -666,7 +714,7 @@ def _codex_parent(store, monkeypatch):
     return parent
 
 
-def test_busy_preflight_and_cleanup_cannot_race_a_launch(store, job, monkeypatch):
+def test_preflight_does_not_reserve_capacity_and_cleanup_cannot_race_a_launch(store, job, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
@@ -685,7 +733,7 @@ def test_busy_preflight_and_cleanup_cannot_race_a_launch(store, job, monkeypatch
         launch = pool.submit(d.run_job, job[0], store)
         try:
             assert entered.wait(10)
-            assert d.codex_preflight(store)["reason"] == "busy"
+            assert d.codex_preflight(store)["outcome"] == "ready"
             assert d.run_job(job[0], store).outcome == "busy"
             assert d.reconcile(store)["outcome"] == d.reconcile(store, dry_run=True)["outcome"] == "busy"
         finally:
@@ -693,6 +741,77 @@ def test_busy_preflight_and_cleanup_cannot_race_a_launch(store, job, monkeypatch
         assert launch.result().cleanup == "complete"
     assert d.codex_preflight(store)["outcome"] == "ready"
     assert len(readers.show(store, "parent")["delegations"]) == 1
+
+
+@pytest.mark.parametrize("mode", ["readers", "editors", "worktrees"])
+def test_simultaneous_admission_and_exit(store, job, monkeypatch, mode):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    req, work = job
+    first = replace(req, read_only=mode == "readers")
+    second = replace(first, owned_paths=["other.txt"])
+    if mode == "worktrees":
+        second = replace(second, cwd=str(work.parent / "other"))
+        subprocess.run(["git", "worktree", "add", "-q", "--detach", second.cwd], cwd=work, check=True)
+    start, running = Barrier(2), Barrier(2)
+    worker(monkeypatch)
+    observe = d._observe
+
+    def overlapping(command, request):
+        running.wait(timeout=10)  # Each successful worker stays live until the other request is accounted for.
+        return observe(command, request)
+
+    def launch(request):
+        start.wait(timeout=10)
+        result = d.run_job(request, store)
+        if result.outcome == "busy":
+            running.wait(timeout=10)
+        return result
+
+    monkeypatch.setattr(d, "_observe", overlapping)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(launch, [first, second]))
+    finished = [result for result in results if result.cleanup == "complete"]
+    if mode == "editors":
+        refused, = (result for result in results if result.outcome == "busy")
+        assert not refused.job_id and refused.coordination["job_id"] == finished[0].job_id
+    assert len(finished) == (1 if mode == "editors" else 2)
+    assert all(result.outcome == "completed" for result in finished)
+    assert {job["job_id"] for job in readers.show(store, "parent")["delegations"]} == {
+        result.job_id for result in finished}
+    assert d.reconcile(store) == {"outcome": "idle"}
+
+
+def test_lost_owner_protects_only_its_worktree_and_survives_peer_recovery(store, job, monkeypatch):
+    req, work = job
+    worker(monkeypatch)
+    with monkeypatch.context() as patch:
+        def lost(*args):
+            raise OSError("uncertain worker exit")
+        patch.setattr(d, "_observe", lost)
+        lost_job = d.run_job(replace(req, read_only=True), store)
+    assert lost_job.cleanup == "needs_attention"
+    index = store.root / "delegation/active.json"
+    before = json.loads(index.read_text())
+    payload = store.session(req.parent_sid).paths.delegation_record(lost_job.job_id)
+    original = payload.read_bytes()
+    for read_only in (True, False):
+        conflict = d.run_job(replace(req, read_only=read_only), store)
+        assert conflict.outcome == "needs_attention" and conflict.coordination["job_id"] == lost_job.job_id
+    peer = replace(req, cwd=str(work.parent / "other"))
+    subprocess.run(["git", "clone", "-q", str(work), peer.cwd], check=True)
+    with monkeypatch.context() as patch:
+        def interrupted(*args):
+            raise OSError("interrupted removal")
+        patch.setattr(d, "_clear_pointer", interrupted)
+        pending = d.run_job(peer, store)
+    assert pending.cleanup == "pending" and len(json.loads(index.read_text())["jobs"]) == 2
+    assert d.reconcile(store, dry_run=True)["diagnostics"][0]["job_id"] == pending.job_id
+    assert d.reconcile(store)["job_id"] == lost_job.job_id
+    assert json.loads(index.read_text()) == before and payload.read_bytes() == original
+    assert d.run_job(peer, store).cleanup == "complete"
+    assert d.run_job(req, store).coordination["job_id"] == lost_job.job_id
 
 
 @pytest.mark.parametrize("stage", [
@@ -738,7 +857,11 @@ def test_interrupted_persistence_never_duplicates_work(stage, store, job, monkey
     audit = d.reconcile(store, dry_run=True)
     assert before == {p: p.read_bytes() for p in store.root.rglob("*") if p.is_file()}
     if stage in ("running", "started", "pointer", "observed"):
-        assert check["outcome"] == "blocked" and check["reason"] == "unresolved_worker"
+        if stage in ("running", "started"):
+            assert check["outcome"] == "blocked" and check["reason"] == "unresolved_worker"
+        else:
+            assert check["outcome"] == "ready" and check["coordination"]["scope"] == "workspace"
+            assert check["coordination"]["category"] == "unresolved_worker"
         result = d.run_job(job[0], store)
         assert not result.job_id and result.coordination == audit == d.reconcile(store)
         assert audit["parent_sid"] == parent.sid and audit["job_id"] and audit["action"]
@@ -799,6 +922,25 @@ def test_read_only_historical_cleanup_does_not_block_another_parent(store, job, 
     assert len(readers.show(store, parent.sid)["delegations"]) == 2
     assert d.reconcile(store) == {"outcome": "recovered", "job_ids": [old.job_id]}
     assert d.reconcile(store) == {"outcome": "idle"}
+
+
+@pytest.mark.parametrize("phase", ["link", "finished", "cleaned", "accepted"])
+def test_settlement_refuses_inconsistent_child_history(store, job, monkeypatch, phase):
+    worker(monkeypatch)
+    result = d.run_job(job[0], store)
+    parent = store.session("parent")
+    if phase == "accepted":
+        d.settle(store, parent.sid, result.job_id, "accepted", "checked")
+    events = load_lifecycle(parent.paths).events
+    changed = next(e["data"] for e in events if e["data"].get("job_id") == result.job_id
+                   and e["data"].get("phase", "link") == phase)
+    changed["child_sid"] = "different"
+    parent.paths.lifecycle.write_text("".join(json.dumps(e) + "\n" for e in events))
+    record, = readers.show(store, parent.sid)["delegations"]
+    assert record.get("history_conflict") and "decision" not in record
+    with pytest.raises(d.StoreError, match="conflicting delegation history"):
+        d.settle(store, parent.sid, result.job_id, "accepted", "checked")
+    assert load_lifecycle(parent.paths).events == events
 
 
 @pytest.mark.parametrize("damage", ["duplicate", "replaced"])

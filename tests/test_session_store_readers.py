@@ -265,6 +265,35 @@ class TestReaders:
 
 
 class TestCli:
+    @pytest.mark.parametrize("seconds", ["-1", "nan", "inf"])
+    def test_wait_closed_rejects_invalid_timeouts(self, store, capsys, seconds):
+        s = store.session("s1")
+        s.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None)
+        assert main(["show", "s1", "--root", str(store.root), "--wait-closed", seconds]) == 1
+        assert "finite, nonnegative" in capsys.readouterr().err
+
+    def test_wait_closed_does_not_reuse_a_pre_resume_close(self, store, capsys):
+        s = store.session("s1")
+        s.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None)
+        s.end_session(0, "other")
+        s.open_session("resume", actor=ACTOR, origin=ORIGIN, transcript_path=None)
+        assert main(["show", "s1", "--root", str(store.root), "--wait-closed", "0"]) == 1
+        assert "still open" in capsys.readouterr().err
+
+    def test_wait_closed_rechecks_a_resume_during_readback(self, store, capsys, monkeypatch):
+        s = store.session("s1")
+        s.open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None)
+        s.end_session(0, "other")
+        original = readers.session_doc
+
+        def resume_before_readback(paths, lifecycle):
+            s.open_session("resume", actor=ACTOR, origin=ORIGIN, transcript_path=None)
+            return original(paths, lifecycle)
+
+        monkeypatch.setattr(readers, "session_doc", resume_before_readback)
+        assert main(["show", "s1", "--root", str(store.root), "--wait-closed", "0"]) == 1
+        assert "still open" in capsys.readouterr().err
+
     def test_the_verbs_print_text_and_json(self, store, capsys):
         h = session_with(store, "s1", [{"title": "the title", "blocks": [BLOCK_A]}], close=False)
         h.append("tool.failed", {"tool": "Bash", "signature": "Bash: boom", "exit_code": 1})
