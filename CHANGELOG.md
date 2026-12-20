@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Review Work distinguishes unnecessary user actions from cosmetic changes. Referee ratings and refutations must cite evidence for each relevant path and its outcome.
 - Native Sonnet Simplify requests enough inline Bash output for large diffs up to Claude Code’s limit. It reports missing diff evidence separately from duplicate reviewers. Full patch verification remains required.
 
 ### Added
