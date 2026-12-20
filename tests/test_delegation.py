@@ -329,6 +329,40 @@ def test_claude_command_leaves_permission_policy_to_native_settings(job, monkeyp
                                      "--permission-prompts", "none"]
 
 
+@pytest.mark.parametrize("after_append", [False, True])
+def test_settlement_permission_error_requires_readback_before_retry(
+        store, job, monkeypatch, capsys, after_append):
+    from claudna.session_store import store as storage
+
+    worker(monkeypatch)
+    result = d.run_job(job[0], store)
+    parent = store.session("parent")
+    request = {"parent_sid": "parent", "job_id": result.job_id,
+               "decision": "accepted", "evidence": "Compared the worker answer to the source"}
+
+    def deny(*args, **kwargs):
+        raise PermissionError("blocked by the coordinator sandbox")
+
+    with monkeypatch.context() as blocked:
+        blocked.setattr(storage, "refresh" if after_append else "exclusive_lock", deny)
+        blocked.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(request).encode())))
+        assert d.main(["settle", "--root", str(store.root), "--request", "-"]) == 1
+    output = json.loads(capsys.readouterr().out)
+    assert output["reason"] == "settlement_permission_denied"
+    assert "status --parent" in output["action"]
+    assert "evidence" not in output
+    record, = readers.show(store, "parent")["delegations"]
+    assert record["cleanup"] == "complete" and record["job_id"] == result.job_id
+    if after_append:
+        assert record["decision"] == "accepted" and record["evidence"] == request["evidence"]
+    else:
+        assert "decision" not in record
+        d.settle(store, **request)
+    transitions = [e["data"]["phase"] for e in load_lifecycle(parent.paths).events
+                   if e["kind"] == "delegation.updated"]
+    assert transitions.count("accepted") == transitions.count("started") == 1
+
+
 def test_opposite_settlements_are_atomic(store, job, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier, Lock
@@ -888,6 +922,25 @@ def test_read_only_historical_cleanup_does_not_block_another_parent(store, job, 
     assert len(readers.show(store, parent.sid)["delegations"]) == 2
     assert d.reconcile(store) == {"outcome": "recovered", "job_ids": [old.job_id]}
     assert d.reconcile(store) == {"outcome": "idle"}
+
+
+@pytest.mark.parametrize("phase", ["link", "finished", "cleaned", "accepted"])
+def test_settlement_refuses_inconsistent_child_history(store, job, monkeypatch, phase):
+    worker(monkeypatch)
+    result = d.run_job(job[0], store)
+    parent = store.session("parent")
+    if phase == "accepted":
+        d.settle(store, parent.sid, result.job_id, "accepted", "checked")
+    events = load_lifecycle(parent.paths).events
+    changed = next(e["data"] for e in events if e["data"].get("job_id") == result.job_id
+                   and e["data"].get("phase", "link") == phase)
+    changed["child_sid"] = "different"
+    parent.paths.lifecycle.write_text("".join(json.dumps(e) + "\n" for e in events))
+    record, = readers.show(store, parent.sid)["delegations"]
+    assert record.get("history_conflict") and "decision" not in record
+    with pytest.raises(d.StoreError, match="conflicting delegation history"):
+        d.settle(store, parent.sid, result.job_id, "accepted", "checked")
+    assert load_lifecycle(parent.paths).events == events
 
 
 @pytest.mark.parametrize("damage", ["duplicate", "replaced"])

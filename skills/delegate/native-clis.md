@@ -23,10 +23,18 @@ Keep outcomes distinct: **unavailable/unknown model or quota** is a routing/acce
 Check the coordinator's shell restrictions separately from worker login. A signed-in CLI may still need access to its own local state or provider connection. A timeout alone does not establish the cause.
 
 1. Prefer the usual sandbox. If it cannot support this launch, explain the specific need and use the user's explicit authorization for native per-command review. Evidence from a prior, settled run can justify requesting review **before** a fresh launch. Never submit a failing probe just to trigger a prompt.
-2. In Claude Code, use Bash's native one-command approval for execution outside its sandbox when needed. In the Grok Build Agents Window, request the necessary access through the terminal's native approval control. Use only controls the host exposes. Present the standalone [launch command and quoted request](SKILL.md#host-input-transport) for the selected worker, workspace and task. Never approve a wrapper, command chain, reusable grant or settings change. Keep preflight, verification, status, reconciliation and settlement in the normal sandbox.
+2. In Claude Code, use Bash's native one-command approval for execution outside its sandbox when needed. In the Grok Build Agents Window, request the necessary access through the terminal's native approval control. Use only controls the host exposes. Present the standalone [launch command and quoted request](SKILL.md#host-input-transport) for the selected worker, workspace and task. Never approve a wrapper, command chain, reusable grant or settings change. Keep preflight, verification, status and reconciliation in the normal sandbox.
 3. Preserve Codex's read-only or workspace-write policy and Claude's native tool and permission limits. The host decides whether to allow the command. If approval is unavailable, denied or unanswered, report the blocker. If submission is uncertain, retain the handle and reconcile the original job. Never relaunch it, change stores or switch workers. A separate task needs its own review.
 
 Report login, native approval when observed, worker completion, acceptance and cleanup separately. A successful command does not prove that a prompt appeared. Redact startup errors and distinguish an observed denial from a suspected cause.
+
+## Recording the parent decision
+
+Use the normal sandbox for `settle` by default. In Claude Code, a sandbox that allows workspace writes can still block the parent session's lock or lifecycle log. A known write restriction on this store is enough to plan a separate review before settlement. Never grant broad access to the state directory.
+
+1. On a known restriction or `settlement_permission_denied`, read `status --parent <sid>` in the normal sandbox. Match the job, native child and observed finish. If `history_conflict` is true or history is unavailable or ambiguous, stop, report it and preserve the records. A failed refresh can follow a successful decision write. If the same decision and evidence are already present, stop.
+2. For a verified finish with no decision, use the user's authorization to record it and request Claude Code's native per-command review outside the Bash sandbox for **only** the standalone [settle command and quoted JSON](SKILL.md#host-input-transport). Preserve the original parent, job, decision and evidence. Each job needs its own command. Never rerun the worker, switch stores, approve a wrapper or change permissions.
+3. Check the decision, evidence and cleanup in `status` again. If native approval is refused, unanswered or unavailable, report the outstanding decision. Do not resubmit a denied approval or infer acceptance from a clean exit.
 
 ## Grok Build Agents Window
 

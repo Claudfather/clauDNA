@@ -97,6 +97,39 @@ def capture_state(paths: SessionPaths) -> str:
     return "partial" if remnants else "artifact-only"
 
 
+def delegation_histories(events: list[dict]) -> dict[str, list[dict]]:
+    """Keep each job's native links and observations together, in log order."""
+    histories = {}
+    for event in events:
+        data = event["data"]
+        if (event["kind"] == "delegation.updated"
+                or (event["kind"] == "session.child_linked" and data.get("relation") == "delegation")):
+            histories.setdefault(data["job_id"], []).append(data)
+    return histories
+
+
+def delegation_conflict(history: list[dict]) -> bool:
+    """A cleanup or decision must describe the same worker and result as the finish."""
+    finishes = [d for d in history if d.get("phase") == "finished"]
+    decisions = [d for d in history if d.get("phase") in ("accepted", "rejected")]
+    if not finishes:
+        return bool(decisions)  # A job may still be running or have only operator cleanup.
+    if len(finishes) != 1 or len(decisions) > 1:
+        return True
+    finish = finishes[0]
+    for data in history:
+        if data.get("relation") == "delegation":
+            if (data["child_agent_cli"], data["child_sid"]) != (finish["provider"], finish["child_sid"]):
+                return True
+        elif data["phase"] == "started":
+            if data["provider"] != finish["provider"]:
+                return True
+        elif any(data.get(k) != finish.get(k)
+                 for k in ("provider", "child_sid", "exit_code", "outcome", "permission_denials")):
+            return True
+    return False
+
+
 class SessionHandle:
     """All reads and writes for one session id."""
 
@@ -551,6 +584,8 @@ class SessionHandle:
                 if finishes != [expected]:
                     raise StoreError("delegation requires one matching observed finish")
             if decision:
+                if delegation_conflict(delegation_histories(events)[data["job_id"]]):
+                    raise StoreError("conflicting delegation history")
                 for event in job_events:
                     prior = event["data"]
                     if prior["phase"] in ("accepted", "rejected"):

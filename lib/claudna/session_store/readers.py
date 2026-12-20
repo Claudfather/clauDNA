@@ -12,6 +12,7 @@ Each function returns plain data; the CLI prints it as text or ``--json``.
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -20,10 +21,10 @@ from typing import Iterable
 from .events import REGISTRY
 from .fsio import read_json
 from .paths import SessionPaths
-from .project import (SESSION_SCHEMA, load_activity, load_lifecycle, read_projection, segment_docs,
-                      session_doc, session_facts)
+from .project import (SESSION_SCHEMA, Log, load_activity, load_lifecycle, read_projection, segment_docs,
+                      session_doc, session_facts, session_status)
 from .rollup import current, rollup_path, trusted
-from .store import SessionStore, capture_state
+from .store import SessionStore, capture_state, captured_lifecycle, delegation_conflict, delegation_histories
 
 _SINCE = re.compile(r"^(\d+)([mhdw])$")
 _SINCE_MINUTES = {"m": 1, "h": 60, "d": 60 * 24, "w": 60 * 24 * 7}
@@ -114,33 +115,57 @@ def list_sessions(store: SessionStore, *, since: str | None = None, repo: str | 
     return rows[:limit]
 
 
-def show(store: SessionStore, sid: str) -> dict:
+def show(store: SessionStore, sid: str, *, wait_closed: float | None = None) -> dict:
     """One session: ``session.json``, its segments, the rollup and its lineage."""
     handle = store.session(sid)
     if handle.capture_state() == "artifact-only" or not handle.exists():
         raise LookupError(f"no session {sid}")
     paths = handle.paths
     lifecycle = load_lifecycle(paths)
-    delegations = {}
-    for event in lifecycle.events:
-        data = event["data"]
-        if event["kind"] == "delegation.updated":
-            job = delegations.setdefault(data["job_id"], {})
-            if data["phase"] in ("accepted", "rejected"):
+    if wait_closed is None:
+        return _show_snapshot(store, paths, lifecycle)
+    if not math.isfinite(wait_closed) or wait_closed < 0:
+        raise ValueError("--wait-closed needs finite, nonnegative seconds")
+    # SessionEnd may arrive well after the UI exits. Never hold the hook's lock.
+    deadline = time.monotonic() + wait_closed
+    while True:
+        if not captured_lifecycle(lifecycle):
+            raise ValueError(f"cannot verify closure of {sid}: incomplete session history")
+        if session_status(lifecycle.events)[0] == "closed":
+            report = _show_snapshot(store, paths, lifecycle)
+            # A resume can replace the projections while we assemble the report.
+            if (report["session"]["status"] == "closed"
+                    and paths.lifecycle.stat().st_size == lifecycle.projected_from["bytes"]):
+                return report
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"session {sid} still open or changed during readback after {wait_closed:g}s")
+        time.sleep(min(remaining, 1.0))
+        lifecycle = load_lifecycle(paths)
+
+
+def _show_snapshot(store: SessionStore, paths: SessionPaths, lifecycle: Log) -> dict:
+    delegations = []
+    for job_id, history in delegation_histories(lifecycle.events).items():
+        job = {"job_id": job_id}
+        delegations.append(job)
+        if delegation_conflict(history):
+            job["history_conflict"] = True
+            continue
+        for data in history:
+            if data.get("relation") == "delegation":
+                job.update(provider=data["child_agent_cli"], child_sid=data["child_sid"])
+            elif data["phase"] in ("accepted", "rejected"):
                 job.update(decision=data["phase"], evidence=data["summary"])
             elif data["phase"] == "cleanup_pending" and job.get("phase") == "cleaned":
                 continue  # Older writers could report a refresh failure after durable cleanup.
             else:
                 job.update(data)
-        elif event["kind"] == "session.child_linked" and data.get("relation") == "delegation":
-            delegations.setdefault(data["job_id"], {}).update(
-                job_id=data["job_id"], provider=data["child_agent_cli"], child_sid=data["child_sid"])
-    for job in delegations.values():
         child = store.session(job["child_sid"]) if job.get("child_sid") else None
         job["native_only"] = not (child and child.exists() and
                                   session_doc(child.paths).get("agent_cli") == job["provider"])
     return {"session": session_doc(paths, lifecycle), "segments": segment_docs(paths, lifecycle),
-            "delegations": list(delegations.values()),
+            "delegations": delegations,
             "rollup": _rollup(paths) or current(paths, lifecycle.events)}  # missing or foreign: computed
 
 
@@ -320,6 +345,9 @@ def render(verb: str, data, *, group: bool = False) -> list[str]:
                          f"prompts={c['prompts']} skills={c['skills']} failures={c['failures']} "
                          f"interrupts={c['interrupts']}")
         for job in data.get("delegations", []):
+            if job.get("history_conflict"):
+                lines.append(f"  delegate {job['job_id']} conflicting delegation history")
+                continue
             lines.append(f"  delegate {job['job_id']} {job['provider']}:{job.get('child_sid') or '-'} "
                          f"{job.get('outcome', '-')} decision={job.get('decision', '-')} "
                          f"cleanup={job.get('cleanup', '-')} denials={job.get('permission_denials', 0)} "

@@ -1285,5 +1285,11 @@ def main(argv: list[str] | None = None) -> int:
         output = {"outcome": "blocked", "error": redact_text(str(exc))[:1000]}
         if args.verb == "preflight":
             output["reason"] = "preflight_error"
+        elif args.verb == "settle" and isinstance(exc, PermissionError):
+            # A projection refresh can fail after the decision has been fsynced.
+            output["reason"] = "settlement_permission_denied"
+            output["action"] = ("Check status --parent for this job's decision and evidence. "
+                                "If absent after a store write denial, request native review of "
+                                "the same settle command only. Do not relaunch the worker.")
         print(json.dumps(output))
         return 1
