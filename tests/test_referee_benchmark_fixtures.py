@@ -30,6 +30,12 @@ FIXTURES = Path(__file__).parent / "fixtures" / "referee_private_round"
 def test_unscored_packet_reconstructs_union_from_two_exact_reports(name):
     directory = FIXTURES / name
     fixture = json.loads((directory / "source.json").read_bytes())
+    source = CROP[name]
+    assert fixture["subject"] == source["subject"]
+    assert source["reports"] == [
+        {"original": (directory / row["name"]).read_text(), "anchors": row["anchors"], "sha256": row["sha256"]}
+        for row in fixture["reports"]
+    ]
     subject = AdjudicationSubject(
         **(fixture["subject"] | {"exclusions": tuple(fixture["subject"]["exclusions"])}),
     )
@@ -64,7 +70,11 @@ def test_unscored_packet_reconstructs_union_from_two_exact_reports(name):
         changed = replace(record, text=record.text + "!")
         assert project_adjudication(subject, evidence[:index] + [changed] + evidence[index+1:], **options) is None
 
-CROP = json.loads((FIXTURES / "crop.json").read_bytes())
+CROP = {
+    name: case
+    for mode in ("adjudicate", "convergence")
+    for name, case in json.loads((FIXTURES.parent / "referee" / mode / "cases.json").read_bytes()).items()
+}
 
 
 def exact_union(reports):
@@ -135,11 +145,11 @@ def test_unscored_remaining_crop_uses_full_pinned_union_and_no_private_metadata(
 
 def test_unscored_crop_includes_each_proposed_benchmark_slot_without_scores():
     modes = [case["mode"] for case in CROP.values()]
-    assert modes.count("adjudicate") == 8  # Four original pairs are in separate directories.
+    assert modes.count("adjudicate") == 12
     assert modes.count("convergence") == 12
     assert sum(item.is_dir() for item in FIXTURES.iterdir()) == 4
     for case in CROP.values():
-        keys = {"mode", "subject", "reports"}
+        keys = {"mode", "subject", "reports", "coordinator"}
         if case["mode"] == "convergence":
             keys |= {"advisories", "closures", "regressions"}
         assert set(case) == keys

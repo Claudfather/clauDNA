@@ -168,6 +168,10 @@ if [[ "$OWNER_STANDALONE" == "true" && -n "$OWNER_SESSION" ]]; then
     exit 1
 fi
 
+# The controller checks the exact bumped commit again before tagging.
+(cd "$REPO_ROOT" && PYTHONDONTWRITEBYTECODE=1 "$RELEASE_PYTHON" -B scripts/release_candidate.py --check-referee-review)
+make -C "$REPO_ROOT" check-referee
+
 # Resolve a typed owner before mutating release files. Child HOME/TMP overrides
 # cannot redirect CLAUDNA_STATE_DIR away from the user's effective R.
 OWNER_ARGS=(--label release --json)

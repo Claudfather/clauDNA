@@ -296,3 +296,42 @@ def test_malformed_reply_cannot_grant_verdict_or_retry(offline_round_fixture):
     assert offline_round(**(options | {"runner": malicious_reply})) == ("hold-unusable-reply", None)
     assert offline_round(**options) == ("hold-previous-intent", None)
     assert len(packets) == 1
+
+
+def test_packets_do_not_read_labels_and_a_prior_obligation_requires_no_second_call(monkeypatch):
+    from pathlib import Path
+
+    from claudna.referee import classify_slate, finding_gate
+    from claudna.referee_dispatch import render_request
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    import referee_eval as evaluation
+
+    read = evaluation.read
+
+    def no_key(root, relative):
+        assert relative.name == "cases.json"
+        return read(root, relative)
+
+    monkeypatch.setattr(evaluation, "read", no_key)
+    for mode in evaluation.MODES:
+        cases = evaluation.load_cases(mode)
+        key = evaluation.decode(read(evaluation.ROOT, evaluation.FIXTURES / mode / "expected.json"))
+        for name, case in cases.items():
+            request = render_request(case.packet)
+            label = key["labels"][name]
+            assert name.encode() not in request and label["criterion"].encode() not in request
+            assert b"freeze_ref" not in request and b"private-marker" not in request
+            if label["slot"] == "A06":
+                original = case.state.findings[0]
+                assert original.ratings == ("High", "Medium")
+                source = evaluation.decode(read(evaluation.ROOT, evaluation.FIXTURES / mode / "cases.json"))[name]
+                source["coordinator"]["prior_obligations"] = [{"id": "F1", "severity": "High"}]
+                companion = evaluation.project(name, mode, source)
+                prior = companion.state
+                assert classify_slate(prior).action == "mandatory" and companion.snapshot != case.snapshot
+                assert finding_gate(
+                    label["decision"], evidence_verified=True, before_target=prior.before_target,
+                    review_slot=prior.review_slot, explicit_minimum=prior.explicit_minimum, prior_unclosed="High",
+                ).required_closure
+                assert render_request(companion.packet) == request

@@ -66,11 +66,15 @@ def fixture_targets(root):
     Separate package tests exercise the real archive and lifecycle machinery.
     """
     (root / "scripts").mkdir(exist_ok=True)
-    for name in ("release_candidate.py", "release_toolchain.py", "version_grammar.py", "check-changelog.sh"):
+    for name in ("release_candidate.py", "release_toolchain.py", "version_grammar.py", "check-changelog.sh",
+                 "referee_eval.py"):
         shutil.copy2(ROOT / "scripts" / name, root / "scripts" / name)
     shutil.copytree(ROOT / "lib" / "claudna", root / "lib" / "claudna")
+    shutil.copytree(ROOT / "tests/fixtures/referee", root / "tests/fixtures/referee")
+    production = (ROOT / "Makefile").read_text()
+    recipes = production[production.index(".PHONY: check-referee"):production.index("\ndeps:")]
     (root / "Makefile").write_text(
-        "check:\n\tpython3 scripts/fixture_check.py\n\tbash scripts/check-changelog.sh\n"
+        recipes + "check: check-referee\n\tpython3 scripts/fixture_check.py\n\tbash scripts/check-changelog.sh\n"
         "qualify-package:\n\tpython3 scripts/fixture_package.py '$(PACKAGE_REF)' '$(PACKAGE_OUTPUT)'\n"
         "tag-release:\n\tpython3 scripts/release_candidate.py --tag --ref '$(RELEASE_REF)' "
         "--output '$(RELEASE_OUTPUT)' $(STORAGE_OWNER_ARGS)\n"

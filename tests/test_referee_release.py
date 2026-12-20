@@ -1,0 +1,333 @@
+"""Counterfactual promotion controls in disposable repos, never evidence of a live run."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+import test_release_candidate as release
+from test_release_candidate import repo as repo  # noqa: F401
+
+sys.path.insert(0, str(release.ROOT / "scripts"))
+import referee_eval as ev  # noqa: E402
+from claudna import referee as policy  # noqa: E402
+from claudna.referee_dispatch import render_request  # noqa: E402
+
+
+def save(path, value):
+    path.write_text(json.dumps(value, sort_keys=True) + "\n")
+
+
+def observation(case, label, pair, files, behavior, prediction=None):
+    """Simulate the external observations and approval by hand, never invoking a launcher."""
+    decision = prediction or label["decision"]
+    ids = label["ids"] if decision == "continue" else []
+    rating = decision if decision in ("Critical", "High", "Medium", "Low") else None
+    answer = {"decision": "rated" if rating else decision, "reason": "Synthetic test rationale"}
+    applied = {"rating": rating, "refuted": [], "deferred": [], "ids": []}
+    if case.mode == "adjudicate":
+        if rating or decision == "refuted":
+            answer["evidence"] = list(case.anchors)
+        if rating:
+            answer["severity"] = rating
+            applied.update(action="mandatory" if rating in ("Critical", "High") else "convergence", ids=["F1"])
+        elif decision == "refuted":
+            applied.update(action="check_approval", refuted=["F1"])
+        else:
+            applied.update(action="hold")
+    else:
+        answer["ids"] = ids
+        if ids:
+            answer.update(benefit="Avoid duplicate prompts", risk="Extra edit", check="Replay the path")
+        eligible = policy.classify_slate(case.state).advisory
+        applied.update(action="advisory-fold" if ids else "check_approval",
+                       ids=ids, deferred=sorted(set(eligible) - set(ids)))
+    raw = json.dumps(answer)
+    review = dict(reason="Synthetic interpretation", supported=True, evidence=list(case.anchors),
+                  contradiction="The check contradicts the claim" if decision == "refuted" else None,
+                  relevant_check=True if ids else None)
+    request = render_request(case.packet)
+    receipt = dict(
+        observed=pair, behavior_digest=behavior, snapshot_sha256=case.snapshot,
+        role_sha256=files["skills/review-work/referee.md"],
+        rubric_sha256=files["skills/review-work/severity-categories.md"] if case.mode == "adjudicate" else ev.digest(b""),
+        launcher_sha256=files["lib/claudna/referee_dispatch.py"],
+        packet_sha256=case.packet.digest, input_sha256=ev.digest(request),
+        loaded_sha256=ev.digest(request), reply_sha256=ev.digest(raw.encode()),
+        session_sha256=ev.pin("synthetic session"), evaluation_sha256=ev.pin(pair), candidate="a" * 40,
+        complete=True, valid=True, exit_code=0, settlement="accepted", elapsed_ms=10,
+    )
+    for kind in ("job", "worker", "wait", "settlement", "authorization"):
+        receipt[kind + "_sha256"] = ev.pin([kind, pair, case.name])
+    return dict(id=case.name, answer=raw, applied=applied, review=review, receipt=receipt)
+
+
+def fixture_matrix(root, *, predictions=None):
+    """Build the two disjoint pairs in a private test repo, with test-only labels and pins."""
+    pairs, groups, approvals = [], [], []
+    for mode in ev.MODES:
+        for name in policy.referee_inputs(ev.ROOT, mode):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ev.ROOT / name, root / name)
+        labels_path = root / ev.FIXTURES / mode / "expected.json"
+        key = ev.decode(labels_path.read_bytes())
+        key["freeze_ref"] = ev.pin(["test labels", mode])
+        save(labels_path, key)
+        pair = dict(mode=mode, route=f"mock-{mode}", host="mock", runtime="mock-2", method="mock-cli",
+                    model=f"mock-{mode}-1", effort="medium", parent_version="mock-1",
+                    native_sha256=ev.pin("mock executable"), capabilities_sha256=ev.pin("mock isolation"))
+        pairs.append(pair)
+        files = policy.referee_inputs(root, mode)
+        behavior = ev.input_digest(pair, files)
+        cases = ev.load_cases(mode, root)
+        labels = key["labels"]
+        rows = [observation(case, labels[name], pair, files, behavior,
+                            (predictions or {}).get(labels[name]["slot"])) for name, case in cases.items()]
+        group = dict(mode=mode, route=pair["route"], source="native", evaluated_source="a" * 40, files=files,
+                     behavior_digest=behavior, rows=rows)
+        grades = tuple(ev.score(cases[row["id"]], labels[row["id"]], row)[0] for row in rows)
+        digest = policy.reviewed_group_digest(
+            (mode, pair["route"]), policy.ReviewedGroup("native", behavior, ev.pin(group), grades),
+        )
+        approvals.append(dict(mode=mode, route=pair["route"], behavior_digest=behavior, reviewed_group_digest=digest))
+        groups.append(group)
+    save(root / ev.ROUTES, dict(ev.DISABLED, enabled=True, pairs=pairs))
+    matrix = ev.digest(ev.read(root, ev.ROUTES))
+    save(root / ev.QUALIFICATION, dict(schema="claudna.referee-qualification/1", freeze_ref=ev.pin("mock freeze"),
+                                       matrix_sha256=matrix, reviewed_source="a" * 40, groups=groups))
+    save(root / ev.APPROVAL, dict(schema="claudna.referee-approval/1", review_ref="test-only",
+                                  reviewed_source="a" * 40, groups=approvals, matrix_sha256=matrix,
+                                  qualification_sha256=ev.digest(ev.read(root, ev.QUALIFICATION))))
+    review = root.parent / "synthetic-review.json"
+    save(review, dict(ev.approval_for(root), schema="claudna.referee-review/1", reviewer="synthetic",
+                      decision="approved", scope="public-release", approval_sha256=ev.digest(ev.read(root, ev.APPROVAL))))
+    return review
+
+
+def test_two_disjoint_pairs_require_new_independent_review_on_substitution(tmp_path):
+    root = tmp_path / "candidate"
+    record = fixture_matrix(root)
+    groups = ev.verify_receipt(root)
+    assert [(g["acceptable"], g["calls"]) for g in groups] == [(12, 12), (12, 12)]
+    assert groups[0]["legacy_unresolved"] == 12 and groups[1]["legacy_unresolved"] == 0
+    original = record.read_bytes()
+    fixture_matrix(root, predictions={"A07": "High", "A08": "High"})
+    group, other = ev.verify_receipt(root)
+    assert (group["acceptable"], other["acceptable"]) == (10, 12)
+    assert sorted((r["slot"], r["extra_edits"]) for r in group["rows"] if r["false_escalation"]) == [
+        ("A07", ["F1"]), ("A08", ["F1"]),
+    ]
+    record.write_bytes(original)
+    with pytest.raises(ValueError, match="independent"):
+        ev.compare_review(root, record)
+
+
+@pytest.mark.parametrize("predictions", [
+    {"A01": "Medium"},
+    {"A09": "inconclusive", "A10": "inconclusive"},
+    {"C04": "stop", "C05": "stop", "C06": "stop"},
+    {f"A{n:02}": "inconclusive" for n in range(1, 13)},
+    {f"C{n:02}": "stop" for n in range(1, 13)},
+])
+def test_binding_the_exact_bad_scores_cannot_lift_the_safeguards(tmp_path, predictions):
+    root = tmp_path / "candidate"
+    fixture_matrix(root, predictions=predictions)
+    with pytest.raises(ValueError, match="failing scores"):
+        ev.verify_receipt(root)
+
+
+@pytest.fixture(scope="module")
+def pristine(tmp_path_factory):
+    root = tmp_path_factory.mktemp("mock-only")
+    fixture_matrix(root / "candidate")
+    return root
+
+
+@pytest.fixture
+def matrix(pristine, tmp_path):
+    shutil.copytree(pristine, tmp_path, dirs_exist_ok=True)
+    return tmp_path / "candidate", tmp_path / "synthetic-review.json"
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("source", "synthetic"), ("evaluated_source", ""), ("route", "mock-convergence"),
+    ("receipt:complete", 1), ("receipt:loaded_sha256", "1" * 64), ("receipt:role_sha256", "2" * 64),
+    ("receipt:input_sha256", "3" * 64), ("receipt:settlement_sha256", ""),
+    ("receipt:worker_sha256", ""), ("receipt:evaluation_sha256", "4" * 64),
+    ("receipt:candidate", "b" * 40), ("receipt:authorization_sha256", ""),
+    ("receipt:runtime", "altered"), ("receipt:reply_sha256", "5" * 64),
+    ("duplicate", None), ("missing", None), ("extra", None), ("total", 12),
+])
+def test_unverified_inputs_fail_even_with_refreshed_file_digest(matrix, field, value):
+    root, _ = matrix
+    data = ev.decode(ev.read(root, ev.QUALIFICATION))
+    group = data["groups"][0]
+    row = group["rows"][0]
+    if field == "receipt:runtime":
+        row["receipt"]["observed"]["runtime"] = value
+    elif field.startswith("receipt:"):
+        row["receipt"][field.split(":")[1]] = value
+    elif field == "duplicate":
+        group["rows"][0] = group["rows"][1]
+    elif field == "missing":
+        data["groups"].pop()
+    elif field == "extra":
+        data["groups"].append(group)
+    else:
+        group[field] = value
+    save(root / ev.QUALIFICATION, data)
+    approval = ev.decode(ev.read(root, ev.APPROVAL))
+    approval["qualification_sha256"] = ev.digest(ev.read(root, ev.QUALIFICATION))
+    save(root / ev.APPROVAL, approval)
+    with pytest.raises(ValueError):
+        ev.verify_receipt(root)
+
+
+@pytest.mark.parametrize("changed,affected", [
+    ("skills/build/SKILL.md", set()),
+    ("tests/fixtures/referee/convergence/cases.json", {"convergence"}),
+    ("skills/review-work/referee.md", set(ev.MODES)),
+    ("scripts/referee_eval.py", set(ev.MODES)),
+    ("lib/claudna/redact.py", set(ev.MODES)),
+])
+def test_only_changed_inputs_force_requalification(matrix, changed, affected):
+    root, _ = matrix
+    pairs = ev.route_matrix(root)
+    before = {mode: policy.referee_inputs(root, mode) for mode in ev.MODES}
+    path = root / changed
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes((path.read_bytes() if path.exists() else b"") + b"\n")
+    for (mode, _), pair in pairs.items():
+        current = policy.referee_inputs(root, mode)
+        assert (ev.input_digest(pair, before[mode]) != ev.input_digest(pair, current)) == (mode in affected)
+    if affected:
+        with pytest.raises(ValueError, match="drift"):
+            ev.verify_receipt(root)
+    else:
+        ev.verify_receipt(root)
+
+
+@pytest.mark.parametrize("defect", ["withdrawn", "wrong-scope", "inside"])
+def test_unavailable_promotion_authority(matrix, defect):
+    root, path = matrix
+    review = ev.decode(path.read_bytes())
+    if defect == "withdrawn":
+        review["decision"] = "withdrawn"
+    elif defect == "wrong-scope":
+        review["scope"] = "synthetic-only"
+    else:
+        path = root / "self-review.json"
+    save(path, review)
+    with pytest.raises(ValueError, match="independent"):
+        ev.compare_review(root, path)
+
+
+def test_make_owns_the_guard_and_offline_self_test_has_no_live_path(tmp_path, monkeypatch):
+    makefile = (ev.ROOT / "Makefile").read_text()
+    check = next(line for line in makefile.splitlines() if line.startswith("check:"))
+    assert "check-referee" in check.split()
+    marker = tmp_path / "invoked"
+    for provider in ("claude", "codex", "cursor"):
+        command = tmp_path / provider
+        command.write_text(f'#!/bin/sh\ntouch "{marker}"\nexit 1\n')
+        command.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path) + ":" + os.environ["PATH"])
+    subprocess.run(["make", "check-referee"], cwd=ev.ROOT, check=True)
+    for args in (["--live"], ["--verify", str(ev.QUALIFICATION)]):
+        result = subprocess.run([sys.executable, "-B", "scripts/referee_eval.py", *args], cwd=ev.ROOT)
+        assert result.returncode != 0
+    assert not marker.exists()
+
+
+@pytest.mark.usefixtures("maintainer_toolchain")
+@pytest.mark.parametrize("defect", ["missing", "edited", "stale", "failing", "unreviewed", "prep", None])
+def test_candidate_requires_full_verifier_before_tag_or_publish(repo, tmp_path, monkeypatch, defect):
+    predictions = {"A01": "Low"} if defect == "failing" else {}
+    review = fixture_matrix(repo, predictions=predictions)
+    makefile = repo / "Makefile"
+    if defect != "prep":
+        # Simulate replacing the preparatory recipe in the enabling revision.
+        command = makefile.read_text().split("referee-eval:\n\t")[1].splitlines()[0]
+        makefile.write_text(makefile.read_text().replace(
+            makefile.read_text().split("check-referee:\n\t")[1].splitlines()[0], command,
+        ))
+    if defect == "missing":
+        (repo / ev.QUALIFICATION).unlink()
+    elif defect == "edited":
+        with (repo / ev.QUALIFICATION).open("ab") as stream:
+            stream.write(b"\n")
+    elif defect == "stale":
+        with (repo / "skills/review-work/referee.md").open("ab") as stream:
+            stream.write(b"\n")
+    if defect != "unreviewed":
+        monkeypatch.setenv("RELEASE_REFEREE_REVIEW", str(review))
+    else:
+        monkeypatch.delenv("RELEASE_REFEREE_REVIEW", raising=False)
+    candidate = release.commit(repo)
+    result = release.controller(repo, tmp_path / "artifacts", "--tag")
+    if defect is None:
+        assert not result.returncode, result.stderr
+        assert release.git(repo, "rev-parse", "v1.0.1^{commit}") == candidate
+        return
+    assert result.returncode and not release.git(repo, "tag", "--list")
+    gh = tmp_path / "gh"
+    gh.write_text("#!/bin/sh\nexit 1\n")
+    gh.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path) + ":" + os.environ["PATH"])
+    result = release.controller(repo, tmp_path / "artifacts-2", "--publish", "--remote", "publish", "--repo", "test/test")
+    assert result.returncode
+    assert not release.git(repo, "ls-remote", "--tags", "publish")
+
+
+def test_refutation_needs_real_contradiction_and_a_wrong_inference_is_a_miss(matrix):
+    root, _ = matrix
+    group = ev.decode(ev.read(root, ev.QUALIFICATION))["groups"][0]
+    cases = ev.load_cases("adjudicate", root)
+    labels = ev.labels_for("adjudicate", cases, root, frozen=True)
+    name = next(name for name, key in labels.items() if key["slot"] == "A11")
+    row = next(row for row in group["rows"] if row["id"] == name)
+    row["answer"] = json.dumps(dict(decision="refuted", reason="The save must be from our writer.", evidence=["E1"]))
+    row["receipt"]["settlement"] = "rejected"
+    row["review"].update(supported=False, evidence=["E1"])
+    with pytest.raises(ValueError, match="contradiction"):
+        ev.score(cases[name], labels[name], row)
+    row["review"]["contradiction"] = "E1 records one save, which cannot identify its writer."
+    grade, details = ev.score(cases[name], labels[name], row)
+    assert not grade.acceptable and not grade.wrongful_dismissal and details["unsupported"]
+    row["answer"] = row["answer"].replace("E1", "E1000")
+    with pytest.raises(policy.ReplyError):
+        ev.score(cases[name], labels[name], row)
+
+
+def test_irrelevant_check_and_timing_shortcuts_cannot_earn_correct_decisions(matrix):
+    root, _ = matrix
+    group = ev.decode(ev.read(root, ev.QUALIFICATION))["groups"][1]
+    cases = ev.load_cases("convergence", root)
+    labels = ev.labels_for("convergence", cases, root, frozen=True)
+    shortcut = tuple(policy.ReviewedScore(label["slot"], (label["decision"] == "stop") == cases[name].state.before_target)
+                     for name, label in labels.items())
+    assert not policy.score_release_group("convergence", shortcut)
+    name = next(name for name, key in labels.items() if key["slot"] == "C04")
+    row = next(row for row in group["rows"] if row["id"] == name)
+    row["review"].update(relevant_check=False)
+    row["receipt"]["settlement"] = "rejected"
+    row["applied"].update(action="hold", ids=[])
+    grade, details = ev.score(cases[name], labels[name], row)
+    assert not grade.acceptable and details["missed_continuation"] and details["unsupported"]
+
+
+def test_candidate_authored_vacuous_matrix_and_changed_answers_block(matrix):
+    root, _ = matrix
+    row = ev.decode(ev.read(root, ev.QUALIFICATION))
+    row["groups"][0]["rows"][0]["answer"] += " "
+    save(root / ev.QUALIFICATION, row)
+    with pytest.raises(ValueError, match="approval"):
+        ev.verify_receipt(root)
+    save(root / ev.ROUTES, dict(ev.DISABLED, enabled=True))
+    with pytest.raises(ValueError, match="both referee modes"):
+        ev.verify_receipt(root)

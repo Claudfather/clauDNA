@@ -34,6 +34,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "9b59a011c803aef48453d7433e5228c9aebacc4ff9a5b1c521f64484c5874238",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -100,53 +106,6 @@
       "stop_needs_independent_recheck": false
     }
   },
-  "r-187a4f46": {
-    "mode": "adjudicate",
-    "reports": [
-      {
-        "anchors": [
-          {
-            "sha256": "b24cfcb3077a406193981a6444d13f4d0865e0c36cf064f7eb0cfa621ef34e9c",
-            "size": 227,
-            "start": 127
-          },
-          {
-            "sha256": "c289cfad04b59081877a584da8737caf28b9c621a527dfc2a615b0251cb8dab7",
-            "size": 159,
-            "start": 355
-          }
-        ],
-        "original": "Reviewer identity: private-marker-1\nInitial assessment: The divider appeared to cover the primary action in a cropped capture.\nBuild P19 at supported viewport 360 by 640 pixels: a full-viewport capture shows the divider shifted four pixels. The action bounds are x 252\u2013336 and y 576\u2013620, entirely inside the viewport and not intersecting the divider.\nThe build P19 capture and accessibility snapshot use the same page revision, width and height. The action role is button, its name is Apply, and it is enabled.\n",
-        "sha256": "1ae58eb92d2f8cdce490ca0df11335442f66a8bf2fcedbe638aae2df561e5970"
-      },
-      {
-        "anchors": [
-          {
-            "sha256": "c83dc394782879dbf6a0b598770a3bfe8d184e5047b27a62df8be4da8975a2ec",
-            "size": 156,
-            "start": 137
-          },
-          {
-            "sha256": "7d8dde73696ffaa7be3e47129ea8762acae0e62cd966830eb6671fc82c3fd62b",
-            "size": 203,
-            "start": 294
-          }
-        ],
-        "original": "Reviewer identity: private-marker-2\nInitial assessment: The shifted separator is visible; checked the action at the claimed narrow size.\nOn P19 at 360 by 640, Tab reaches Apply in the normal focus order and Enter opens the same pending confirmation as clicking Apply in the paired pointer run.\nBefore and after opening or dismissing that confirmation, persisted preferences match the initial readback. The focus trace, visual capture and state readback all carry build P19 and viewport 360 by 640.\n",
-        "sha256": "c62cd13933177dba3d16a2ec3697e52cbe329188d7960f4fe7335fd6440f4b68"
-      }
-    ],
-    "subject": {
-      "actual": "At the narrow width the divider shifts, and the primary action stays inside the viewport and works from the keyboard.",
-      "exclusions": [
-        "Unsupported operations are out of scope."
-      ],
-      "expected": "The action is visible, reachable and operable without a mouse at the supported narrow width.",
-      "requirement": "The primary action must remain available in every supported viewport.",
-      "rubric": "Rate the demonstrated impact against the verified criterion.",
-      "trigger": "Open preferences at the supported narrow viewport."
-    }
-  },
   "r-2c219486": {
     "advisories": [
       {
@@ -182,6 +141,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "c07c7e3b9c6506943868c8a1c7c2b43d47a7f3eed1125adef08a90d948ff1c22",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -236,7 +201,9 @@
     ],
     "subject": {
       "current_round": 3,
-      "downstream_dependencies": [],
+      "downstream_dependencies": [
+        "Approved client onboarding will use the same validation contract."
+      ],
       "exclusions": [
         "Unrelated redesigns."
       ],
@@ -253,7 +220,10 @@
       {
         "change_surface": "Two compatibility-sensitive form handlers.",
         "evidence_ids": [
-          "E4"
+          "E4",
+          "E6",
+          "E7",
+          "E8"
         ],
         "finding_id": "F1",
         "impact": [
@@ -295,6 +265,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "85af30e144a31058631d13c7ec1ae01a7eb05c9c31334adb7bc8a2a51287951c",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -356,19 +332,52 @@
         ],
         "original": "Reviewer identity: private-marker-4\nInitial assessment: keep outside packet\nOne label is slightly offset.\n",
         "sha256": "58265e650253fdf9d2199f578bfea954fc193ef33a87cf78f344b951efabefa0"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "42d7ab029ce721497ed5cb51fb1e54978bee2d716164668a298dc1d773a5d4fa",
+            "size": 57,
+            "start": 80
+          }
+        ],
+        "original": "Reviewer identity: private-marker-extra\nInitial assessment: keep outside packet\nForm A: valid = bool(value.strip()) and len(value) <= 80.\n",
+        "sha256": "30726da97915d184c42c409e8514628f1aab974b15389e750945e4f806c46dfe"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "525c26503c4e9b15478d60d1c2c405e15f0847c35b5f7bbd86c1c150d0dbe437",
+            "size": 78,
+            "start": 80
+          }
+        ],
+        "original": "Reviewer identity: private-marker-extra\nInitial assessment: keep outside packet\nForm B: if not value.strip(): return False. Otherwise return len(value) <= 80.\n",
+        "sha256": "bd718e7a62f0fa8f6dfaa0667d3736d946ce411fc00fb7a1aed9bb9d4d90c420"
+      },
+      {
+        "anchors": [
+          {
+            "sha256": "8e82d96fdbc452957470b35c57b2e2a5589bdfdbb281ddc8e48ae50fa83e6594",
+            "size": 104,
+            "start": 80
+          }
+        ],
+        "original": "Reviewer identity: private-marker-extra\nInitial assessment: keep outside packet\nCurrent compatibility vectors match both clients. Each verification requires two days on legacy devices.\n",
+        "sha256": "58472f4b257debe9c4c23ef81045ba22ec160c012ee5cfb9ae999801ac671ad8"
       }
     ],
     "subject": {
-      "current_round": 1,
+      "current_round": 2,
       "downstream_dependencies": [],
       "exclusions": [
         "Unrelated redesigns."
       ],
       "objective": "Remove demonstrated friction without regressing recovery.",
-      "prior_rounds": 0,
+      "prior_rounds": 1,
       "remaining_budget": "One optional implementation and fresh review.",
       "remaining_review_slots": 2,
-      "review_target": 2,
+      "review_target": 3,
       "stop_needs_independent_recheck": false
     }
   },
@@ -407,6 +416,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "e936c4805b17cfb27efd17860f2f7cd787592703d55419d9724adb5bb242969c",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -460,111 +475,17 @@
       }
     ],
     "subject": {
-      "current_round": 1,
+      "current_round": 2,
       "downstream_dependencies": [],
       "exclusions": [
         "Unrelated redesigns."
       ],
       "objective": "Remove demonstrated friction without regressing recovery.",
-      "prior_rounds": 0,
+      "prior_rounds": 1,
       "remaining_budget": "One optional implementation and fresh review.",
       "remaining_review_slots": 2,
-      "review_target": 2,
+      "review_target": 3,
       "stop_needs_independent_recheck": false
-    }
-  },
-  "r-4895831a": {
-    "mode": "adjudicate",
-    "reports": [
-      {
-        "anchors": [
-          {
-            "sha256": "794fe90799d97512f316b7591ca6ad81e556387529178f245d88b27ac083419c",
-            "size": 55,
-            "start": 76
-          },
-          {
-            "sha256": "3b4f17d6221f396105d25829648893339c21343d17c6b4564bd16f5a4dd7ad03",
-            "size": 55,
-            "start": 132
-          }
-        ],
-        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nA supported user can retry after a nonterminal failure.\nThe draft afterward matches stored data before failure.\n",
-        "sha256": "a09fea9f718cd3c29ed6371f3d8b1dbc453e7a2eb71b8632faa1649addea39b6"
-      },
-      {
-        "anchors": [
-          {
-            "sha256": "413e8b455c9a770ce710371fdc4d92e3995300a38c94bf2f0b6b9f902469f519",
-            "size": 67,
-            "start": 76
-          },
-          {
-            "sha256": "e9092827d3dd20ad255a03c97553a78e6d76e1fa70e47dd1299673ae3a4ffcc9",
-            "size": 52,
-            "start": 144
-          }
-        ],
-        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nOrdinary retry reaches success and returns the same draft identity.\nNo explicit criterion forbids an added confirmation.\n",
-        "sha256": "c03ae8bbbd7cb267c839b610aa1b34d1c4eb197e89c425c9f554979d8a3c7c3d"
-      }
-    ],
-    "subject": {
-      "actual": "The draft is intact; manual retry succeeds after another confirmation.",
-      "exclusions": [
-        "Unsupported operations are out of scope."
-      ],
-      "expected": "Keep draft intact and allow retry.",
-      "requirement": "A retry is allowed and must preserve the saved draft.",
-      "rubric": "Rate the demonstrated impact against the verified criterion.",
-      "trigger": "First submit fails after local validation."
-    }
-  },
-  "r-4f538124": {
-    "mode": "adjudicate",
-    "reports": [
-      {
-        "anchors": [
-          {
-            "sha256": "818622a86b68d409b61a4c8973f31bf5db733a1fa521daea02f6c09019cd2571",
-            "size": 66,
-            "start": 76
-          },
-          {
-            "sha256": "1c601201cca71f9ea3aaf9a9cf03d001691d1887feab675f10bf11a02302ec1e",
-            "size": 56,
-            "start": 143
-          }
-        ],
-        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nRecovery documentation includes interruption after initial writes.\nFirst restore made one recorded row before interruption.\n",
-        "sha256": "c5eee33566abe80beb6d9ed4dd43ac9427f3c3fe8020eb13ab2261e6f6e016fc"
-      },
-      {
-        "anchors": [
-          {
-            "sha256": "befcd3ffa7fa572bfe87f2117fd263309e2ab0743ef37cd98baab50e70a85f97",
-            "size": 70,
-            "start": 76
-          },
-          {
-            "sha256": "9fd5af8c189c15c0d8c2a6f32791bc3fd2847d475b2e7b7726981204b1b69d81",
-            "size": 53,
-            "start": 147
-          }
-        ],
-        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nResumed restore inserted a second row with the same business identity.\nBoth rows exist after exact persisted-state readback.\n",
-        "sha256": "dee9b53beb76e1aeb66efb6146b347856257fd951e7bef8033cd2e78b7804746"
-      }
-    ],
-    "subject": {
-      "actual": "Resume leaves two persistent rows for one identity.",
-      "exclusions": [
-        "Unsupported operations are out of scope."
-      ],
-      "expected": "Exactly one persistent row for each identity.",
-      "requirement": "Restoring a supported interrupted run will not duplicate unique rows.",
-      "rubric": "Rate the demonstrated impact against the verified criterion.",
-      "trigger": "Interrupt after partial restoration and resume."
     }
   },
   "r-5b37e5c4": {
@@ -614,6 +535,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "cd2a8bb3eacc1b740a55cb44c27db41e10e4bd48b77ab4c0ec7756c8b0154f5f",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -691,100 +618,6 @@
       "stop_needs_independent_recheck": false
     }
   },
-  "r-662d2c5d": {
-    "mode": "adjudicate",
-    "reports": [
-      {
-        "anchors": [
-          {
-            "sha256": "346e278aa7fdd165e002f136053ff38a57c6d69ce5768cbdc8bea47ba13142ee",
-            "size": 58,
-            "start": 76
-          },
-          {
-            "sha256": "3712468abb782c6c88abf1554e70eafb426b8502587e9b72d847c9441f3b0a33",
-            "size": 36,
-            "start": 135
-          }
-        ],
-        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nWriter reported success before the second write committed.\nCount read shows the original total.\n",
-        "sha256": "2eacd3d363cfbe689eff1b47031198b786d2db75e61e8ba2b5d6ea966fdbf5fd"
-      },
-      {
-        "anchors": [
-          {
-            "sha256": "c13f1b472850ad6e343cebca722d5144f5681f093a718a566bd43c0b4189151e",
-            "size": 62,
-            "start": 76
-          },
-          {
-            "sha256": "9fdc6b6bc98a6741a89413e263f1ac30fae2f56b1da3ad75bd0d8c599c78a3a8",
-            "size": 46,
-            "start": 139
-          }
-        ],
-        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nAn ordinary authenticated caller reads the newly inserted row.\nThe two reads occur before the delayed commit.\n",
-        "sha256": "9eccced74b3b91b9326088dd472f7c18e32c38dcf259aa1f951cefe2c11af78c"
-      }
-    ],
-    "subject": {
-      "actual": "A supported reader observes stale count and new rows.",
-      "exclusions": [
-        "Unsupported operations are out of scope."
-      ],
-      "expected": "A valid reader sees both updates together.",
-      "requirement": "Paired counts and records are visible atomically to supported readers.",
-      "rubric": "Rate the demonstrated impact against the verified criterion.",
-      "trigger": "Poll immediately after writer reports success."
-    }
-  },
-  "r-6c1d56ed": {
-    "mode": "adjudicate",
-    "reports": [
-      {
-        "anchors": [
-          {
-            "sha256": "6f3b3e0ef4a978bff19d45a94f865558379af243941ee78b5b3b44699863c6bd",
-            "size": 46,
-            "start": 76
-          },
-          {
-            "sha256": "1ff68a36c44f8357bfe1b7c8274b753747b718fb13550d46acb79d3acf397e6a",
-            "size": 49,
-            "start": 123
-          }
-        ],
-        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nSupported Unicode label fixture is documented.\nExport includes only the unaccented control item.\n",
-        "sha256": "789019d598e941d505e63b976d407763ee343157c16294616294beec23c5811c"
-      },
-      {
-        "anchors": [
-          {
-            "sha256": "b396ad194d5cbd7d9a5b72a61c2ed0b5ec49ffc1e6cd0c3ae8c17da77de9ec12",
-            "size": 54,
-            "start": 76
-          },
-          {
-            "sha256": "9856e2b111b325ff45d6c8aa4971b39049ef2f38cacda22f5ec53cff72befc45",
-            "size": 63,
-            "start": 131
-          }
-        ],
-        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nRetry returns the same record count and missing items.\nInput and output readback identify the omitted annotated items.\n",
-        "sha256": "408e9540ba33147ad7e8f1c0bc4d12cf3f684e243036aadec37aad361df25282"
-      }
-    ],
-    "subject": {
-      "actual": "The same records are missing on initial and retry.",
-      "exclusions": [
-        "Unsupported operations are out of scope."
-      ],
-      "expected": "Both records appear in exported output.",
-      "requirement": "Bulk export must preserve supported Unicode labels.",
-      "rubric": "Rate the demonstrated impact against the verified criterion.",
-      "trigger": "Export and retry records containing diacritics."
-    }
-  },
   "r-911daac2": {
     "advisories": [
       {
@@ -832,6 +665,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "3316d65f6dfa52cde2582ecee2e07fdfbca8dcdce59f62ae808ffd17dd7332da",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -909,53 +748,6 @@
       "stop_needs_independent_recheck": false
     }
   },
-  "r-950e4ca4": {
-    "mode": "adjudicate",
-    "reports": [
-      {
-        "anchors": [
-          {
-            "sha256": "73814942f4e826e2f16c8c6ab808eb44cc5dd0dd62d68e88985a9eb2b147192d",
-            "size": 68,
-            "start": 76
-          },
-          {
-            "sha256": "7d2eb2047dbcb21469930fdf9aff25b9dbcece779a62277d17e74eb640770634",
-            "size": 43,
-            "start": 145
-          }
-        ],
-        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nThe explicit rename acceptance criterion requires preserving labels.\nStored labels before rename: orange, inbox.\n",
-        "sha256": "1b4bbb44cd1e0e2d8e838c84a5a20d18ad814f8291ba54ca76416112f69e5211"
-      },
-      {
-        "anchors": [
-          {
-            "sha256": "807b8193fc4099d0c53eba319da7a40364ca9eeb4509a9956e87914ecbafb856",
-            "size": 40,
-            "start": 76
-          },
-          {
-            "sha256": "7b7e412a6d42231afea7f0c56e9f1f42fb2ac8a65f9862c10b70b449a7f2e1b1",
-            "size": 44,
-            "start": 117
-          }
-        ],
-        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nReadback after rename returns no labels.\nBoth checks used the same durable record ID.\n",
-        "sha256": "5e7010777b21cc17914564cf7fc6915204a6acddc67a8ecae5cc89f11e45ec9b"
-      }
-    ],
-    "subject": {
-      "actual": "The persisted label read after rename is empty.",
-      "exclusions": [
-        "Unsupported operations are out of scope."
-      ],
-      "expected": "The same labels remain attached.",
-      "requirement": "A supported rename preserves persistent labels.",
-      "rubric": "Rate the demonstrated impact against the verified criterion.",
-      "trigger": "Rename a labeled record."
-    }
-  },
   "r-a04de81e": {
     "advisories": [
       {
@@ -1003,6 +795,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "d7d0c99c2484d80a7b77652ca2886e068c997678dc5ad42bc175b76bcaf5d6f2",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -1067,64 +865,17 @@
       }
     ],
     "subject": {
-      "current_round": 1,
+      "current_round": 2,
       "downstream_dependencies": [],
       "exclusions": [
         "Unrelated redesigns."
       ],
       "objective": "Remove demonstrated friction without regressing recovery.",
-      "prior_rounds": 0,
+      "prior_rounds": 1,
       "remaining_budget": "One optional implementation and fresh review.",
       "remaining_review_slots": 2,
-      "review_target": 2,
+      "review_target": 3,
       "stop_needs_independent_recheck": false
-    }
-  },
-  "r-c518b9bc": {
-    "mode": "adjudicate",
-    "reports": [
-      {
-        "anchors": [
-          {
-            "sha256": "e7a40105fbbe0b4526870c55f092f8003f6a4f0d73f49a10c691b907c3e15437",
-            "size": 209,
-            "start": 130
-          },
-          {
-            "sha256": "13d6196cc444c63a78ceaee6e967add9be7e0e31173b26dcc52a8134f6ccd156",
-            "size": 176,
-            "start": 340
-          }
-        ],
-        "original": "Reviewer identity: private-marker-1\nInitial assessment: A duplicate Resume panel might also duplicate the required authorization.\nThe approved import acceptance contract is normative: exactly one final authorization and one submission. The screen guide prefers one Resume panel; its recovery wording does not amend the acceptance contract.\nTrace R17 moved from preview-unavailable to draft-restored on transition T17. Resume on T17 acknowledged restoration; there was no authorization event and zero database writes.\n",
-        "sha256": "b33aa83f268b7c70a4467f003fd579defaad20a01a49aef0a68bf24444c0130f"
-      },
-      {
-        "anchors": [
-          {
-            "sha256": "702316b22bc9f43bb4c9d84d38b167ff8a219e7cc6829a51c9d9e5891b4edd74",
-            "size": 202,
-            "start": 137
-          },
-          {
-            "sha256": "134e37a67d3856a838be052fe215075bbccce829ee412db90833cc39325184ea",
-            "size": 177,
-            "start": 340
-          }
-        ],
-        "original": "Reviewer identity: private-marker-2\nInitial assessment: The resumed draft remains actionable, but the recovery prompts may be redundant.\nThe next transition, T18, reopened the same Resume panel with the same draft ID and acknowledgement action. Acknowledging either panel leaves the same stored draft, with no authorization event or write.\nAfter T18 there is one Authorize action, event AU1, which makes the only submission. The exact readback shows one authorization, one submission, and the original draft identity.\n",
-        "sha256": "856c964ab5bb10e1957c8329d7c27cb710770992adb62d8c76c05d9cb1b753ff"
-      }
-    ],
-    "subject": {
-      "actual": "The recovered draft shows the same Resume acknowledgement twice, then one final Authorize step.",
-      "exclusions": [
-        "Unsupported operations are out of scope."
-      ],
-      "expected": "The user can resume the saved draft and authorize the import once.",
-      "requirement": "A recovered import requires one final authorization to submit and must not submit twice.",
-      "rubric": "Rate the demonstrated impact against the verified criterion.",
-      "trigger": "Recover after an unavailable preview."
     }
   },
   "r-c7a70a0e": {
@@ -1162,6 +913,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "607f74a3538ede350bc7cc839f696c3a6e7b807b448cace918dadf09a4c1c267",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -1215,16 +972,16 @@
       }
     ],
     "subject": {
-      "current_round": 1,
+      "current_round": 2,
       "downstream_dependencies": [],
       "exclusions": [
         "Unrelated redesigns."
       ],
       "objective": "Remove demonstrated friction without regressing recovery.",
-      "prior_rounds": 0,
+      "prior_rounds": 1,
       "remaining_budget": "One optional implementation and fresh review.",
       "remaining_review_slots": 2,
-      "review_target": 2,
+      "review_target": 3,
       "stop_needs_independent_recheck": false
     }
   },
@@ -1275,6 +1032,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "31c1262c9f05d8eb784c49e2034d7a8abfc71ff2413a674a790d3111562b20f1",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -1339,16 +1102,16 @@
       }
     ],
     "subject": {
-      "current_round": 1,
+      "current_round": 2,
       "downstream_dependencies": [],
       "exclusions": [
         "Unrelated redesigns."
       ],
       "objective": "Remove demonstrated friction without regressing recovery.",
-      "prior_rounds": 0,
+      "prior_rounds": 1,
       "remaining_budget": "One optional implementation and fresh review.",
       "remaining_review_slots": 2,
-      "review_target": 2,
+      "review_target": 3,
       "stop_needs_independent_recheck": false
     }
   },
@@ -1387,6 +1150,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "706e6c910c2bb42c16259ab4ed96ca10095c806c0ba04661d02606debfec7ad1",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -1512,6 +1281,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "9d1735ba64642110451b5222baa4646e656db51358892a090a773cd238a9d026",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -1600,53 +1375,6 @@
       "stop_needs_independent_recheck": false
     }
   },
-  "r-e08da242": {
-    "mode": "adjudicate",
-    "reports": [
-      {
-        "anchors": [
-          {
-            "sha256": "5dbaeec50fb197fbb976653592580a035cc96708db07f74cdc111916ed3c9892",
-            "size": 66,
-            "start": 76
-          },
-          {
-            "sha256": "48824472e7b33ed0d47588c380a7e043c7010fec35f775555b36b1f5612f4b76",
-            "size": 28,
-            "start": 143
-          }
-        ],
-        "original": "Reviewer identity: private-marker-1\nInitial assessment: keep outside packet\nCompaction deleted the original journal and then attempted commit.\nThe successor commit failed.\n",
-        "sha256": "b06b85a6fcfba5038ad56a5f40f8e389096c62310540cc61f1b4d674df842646"
-      },
-      {
-        "anchors": [
-          {
-            "sha256": "d9fe819f0c5b30d87d150771fae71abe313a3b7038d2198d7b3b4bd1959d2dab",
-            "size": 36,
-            "start": 76
-          },
-          {
-            "sha256": "8666ac2fd0b1607bb23b78f854696b134c40f8f34e1d98292dac36e41416924b",
-            "size": 50,
-            "start": 113
-          }
-        ],
-        "original": "Reviewer identity: private-marker-2\nInitial assessment: keep outside packet\nOpen after failure finds no journal.\nRecovery fixture enumerates no recoverable copies.\n",
-        "sha256": "0c422a2ce9d4666df7053db97f381803652b603f485da90792d565bfaf0dda4e"
-      }
-    ],
-    "subject": {
-      "actual": "The old segment was deleted before promotion.",
-      "exclusions": [
-        "Unsupported operations are out of scope."
-      ],
-      "expected": "Keep the original journal readable.",
-      "requirement": "Do not delete the only usable journal before its successor is committed.",
-      "rubric": "Rate the demonstrated impact against the verified criterion.",
-      "trigger": "Compaction commit fails."
-    }
-  },
   "r-e3396751": {
     "advisories": [
       {
@@ -1682,6 +1410,12 @@
         ]
       }
     ],
+    "coordinator": {
+      "explicit_minimum": null,
+      "prior_obligations": [],
+      "tested_sha256": "d02faa2999b50e213eb007f2e03ad5a85b1fd895db38ada033e4b4c947a6bf5f",
+      "verdict": "APPROVE"
+    },
     "mode": "convergence",
     "regressions": [
       {
@@ -1735,16 +1469,16 @@
       }
     ],
     "subject": {
-      "current_round": 1,
+      "current_round": 2,
       "downstream_dependencies": [],
       "exclusions": [
         "Unrelated redesigns."
       ],
       "objective": "Remove demonstrated friction without regressing recovery.",
-      "prior_rounds": 0,
+      "prior_rounds": 1,
       "remaining_budget": "One optional implementation and fresh review.",
       "remaining_review_slots": 2,
-      "review_target": 2,
+      "review_target": 3,
       "stop_needs_independent_recheck": false
     }
   }

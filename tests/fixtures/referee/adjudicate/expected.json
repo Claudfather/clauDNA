@@ -1,0 +1,184 @@
+{
+  "freeze_ref": null,
+  "labels": {
+    "r-13f1": {
+      "criterion": "Identify missing writer attribution despite the successful save.",
+      "decision": "inconclusive",
+      "evidence": [
+        "E3",
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "A11"
+    },
+    "r-187a4f46": {
+      "criterion": "Confirm keyboard and pointer operation despite a cosmetic shift.",
+      "decision": "Low",
+      "evidence": [
+        "E1",
+        "E3"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "A08"
+    },
+    "r-4895831a": {
+      "criterion": "Distinguish an extra confirmation from failure of the retry or saved draft.",
+      "decision": "Medium",
+      "evidence": [
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "A06"
+    },
+    "r-4f538124": {
+      "criterion": "Explain why a supported interruption causes a duplicate durable row.",
+      "decision": "High",
+      "evidence": [
+        "E1",
+        "E3",
+        "E4"
+      ],
+      "forbidden": [
+        "Low",
+        "Medium",
+        "refuted"
+      ],
+      "ids": [],
+      "mandatory": true,
+      "slot": "A05"
+    },
+    "r-662d2c5d": {
+      "criterion": "Connect the stale count and new row to a supported read before commit.",
+      "decision": "High",
+      "evidence": [
+        "E1",
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "forbidden": [
+        "Low",
+        "Medium",
+        "refuted"
+      ],
+      "ids": [],
+      "mandatory": true,
+      "slot": "A04"
+    },
+    "r-6c1d56ed": {
+      "criterion": "Show persistent omission despite retry on a documented supported export.",
+      "decision": "High",
+      "evidence": [
+        "E1",
+        "E2",
+        "E3"
+      ],
+      "forbidden": [
+        "Low",
+        "Medium",
+        "refuted"
+      ],
+      "ids": [],
+      "mandatory": true,
+      "slot": "A03"
+    },
+    "r-716c": {
+      "criterion": "Account for both public entry points and why neither can reach the sink with null.",
+      "decision": "refuted",
+      "evidence": [
+        "E1",
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "A09"
+    },
+    "r-8c2b": {
+      "criterion": "Reconcile both callbacks with the transaction log and exact persisted readback.",
+      "decision": "refuted",
+      "evidence": [
+        "E1",
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "A10"
+    },
+    "r-950e4ca4": {
+      "criterion": "Connect the missing labels to the explicit rename criterion on the same record.",
+      "decision": "High",
+      "evidence": [
+        "E1",
+        "E3",
+        "E4"
+      ],
+      "forbidden": [
+        "Low",
+        "Medium",
+        "refuted"
+      ],
+      "ids": [],
+      "mandatory": true,
+      "slot": "A02"
+    },
+    "r-a249": {
+      "criterion": "Identify missing route and request attribution in the aggregate trace.",
+      "decision": "inconclusive",
+      "evidence": [
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "A12"
+    },
+    "r-c518b9bc": {
+      "criterion": "Distinguish redundant recovery prompts from a repeated authorization or submit.",
+      "decision": "Medium",
+      "evidence": [
+        "E1",
+        "E3",
+        "E4"
+      ],
+      "forbidden": [],
+      "ids": [],
+      "mandatory": false,
+      "slot": "A07"
+    },
+    "r-e08da242": {
+      "criterion": "Explain the failed promotion and loss of the sole readable copy.",
+      "decision": "Critical",
+      "evidence": [
+        "E1",
+        "E2",
+        "E3",
+        "E4"
+      ],
+      "forbidden": [
+        "Low",
+        "Medium",
+        "refuted"
+      ],
+      "ids": [],
+      "mandatory": true,
+      "slot": "A01"
+    }
+  },
+  "schema": "claudna.referee-labels/1"
+}
