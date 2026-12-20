@@ -72,7 +72,7 @@ def fixture_targets(root):
     shutil.copytree(ROOT / "lib" / "claudna", root / "lib" / "claudna")
     shutil.copytree(ROOT / "tests/fixtures/referee", root / "tests/fixtures/referee")
     roles = root / "skills/review-work"
-    roles.mkdir(parents=True)
+    roles.mkdir(parents=True, exist_ok=True)
     for name in ("referee.md", "severity-categories.md"):
         shutil.copy2(ROOT / "skills/review-work" / name, roles / name)
     production = (ROOT / "Makefile").read_text()
