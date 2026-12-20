@@ -8,10 +8,12 @@ import json
 import pytest
 
 from claudna.referee import (
-    AdjudicationSubject, AdvisoryHistory, ConvergenceSubject, EligibleAdvisory, FindingGate,
+    AdjudicationSubject, AdvisoryHistory, ConvergenceSubject, EligibleAdvisory, EvidenceAnchor, FindingGate,
     NeutralExcerpt, ProofPartition, RefereePreference, ReplayIntent, ReplyError, SlateFinding, SlateState,
     VerifiedSettlement,
-    advisory_progress, classify_slate, compare_finding_gates, finding_gate, partition_proof, project_adjudication, project_convergence, replay_outcome, validate_reply,
+    advisory_progress, classify_slate, compare_finding_gates, decode_reply, extract_evidence,
+    fallback_convergence, finding_gate, packet_matches, partition_proof, project_adjudication,
+    project_convergence, replay_outcome, screen_mixed, validate_reply,
 )
 
 
@@ -46,6 +48,9 @@ def test_advisory_progress(credits, regressions, expected):
 def test_required_regression_and_missing_evidence():
     assert progress([["Medium"]], [], required=True) == "stop"
     assert progress([["Medium"]], [], complete=False) == "unknown"
+    assert progress([["Medium"]], [], required=None) == "unknown"
+    assert progress([["Medium"]], [], complete="unknown") == "unknown"
+    assert progress([["Low", "Low"]], []) == "unknown"
 
 
 def test_worsening_regression_never_turns_stop_into_eligibility():
@@ -116,6 +121,11 @@ def test_reply_contract_accepts_only_mode_specific_structures(mode, raw):
 def test_reply_contract_fails_closed(mode, raw):
     with pytest.raises(ReplyError):
         validate_reply(mode, raw, ["E2"])
+
+
+def test_nonfinite_exponent_is_not_a_valid_number():
+    with pytest.raises(ReplyError):
+        decode_reply('{"value":1e999}')
 
 
 def gate(rating, **overrides):
@@ -320,11 +330,10 @@ def test_required_first_preserves_prior_and_does_not_offer_uncheckable_advisorie
         SlateFinding("F4", ("Low",), unchanged_failed_remedy=True),
         SlateFinding("F5", ("Low", "Medium")),
     ))
-    assert classify_slate(replay).action == "hold"  # conservative unsupported interacting-dispute case
-    replay = replace(replay, findings=replay.findings[:3] + (SlateFinding("F5", ("Medium",)),))
     plan = classify_slate(replay)
     assert plan.action == "mandatory"
     assert plan.required == ("F3",) and plan.advisory == ("F5",) and plan.deferred == ("F2", "F4")
+    assert plan.advisory_ranges == (("F5", ("Low", "Medium")),)
 
 
 def test_no_material_required_difference_before_target_but_at_critical_threshold(slate):
@@ -410,7 +419,8 @@ def test_settled_rating_replays_without_mutating_originals(slate, adjudication_p
 
 def test_convergence_replay_exact_subset_and_no_second_call(slate, convergence_inputs):
     subject, advisories, excerpts, options = convergence_inputs
-    state = replace(slate, findings=(SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Low", "Medium"))))
+    state = replace(slate, before_target=False,
+                    findings=(SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Low", "Medium"))))
     packet = project_convergence(subject, advisories, excerpts, **options)
     body = {"decision": "continue", "ids": ["F7", "F2"], "benefit": "Preserve retries.", "risk": "Shared edits.",
             "check": "Replay both cases.", "reason": "Improvement is observable."}
@@ -419,6 +429,7 @@ def test_convergence_replay_exact_subset_and_no_second_call(slate, convergence_i
         state, reservation, reservation, packet, settled, already_applied=False, proof_ready=("F7", "F2"),
     )
     assert applied.plan.action == "advisory-fold" and applied.plan.advisory == ("F2", "F7")
+    assert applied.plan.advisory_ranges == (("F7", ("Low", "Medium")),)
     lost_proof = replay_outcome(
         state, reservation, reservation, packet, settled, already_applied=False, proof_ready=("F2",),
     )
@@ -509,7 +520,8 @@ def test_convergence_stop_transition_preserves_independent_recheck(
     subject, advisories, excerpts, options = convergence_inputs
     subject = replace(subject, stop_needs_independent_recheck=needs_recheck)
     packet = project_convergence(subject, advisories, excerpts, **options)
-    state = replace(slate, findings=(SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Low", "Medium"))))
+    state = replace(slate, before_target=False,
+                    findings=(SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Low", "Medium"))))
     body = (
         {"decision": "stop", "ids": [], "reason": "Cost outweighs benefit."} if worker_stops else
         {"decision": "continue", "ids": ["F2", "F7"], "benefit": "Preserve retries.", "risk": "Shared edits.",
@@ -580,7 +592,8 @@ def test_round_adapter_pins_originals_and_dispatches_at_most_once(
     journal = operation / f"referee-{binding.round_id}.json"
     subject, advisories, excerpts, options = convergence_inputs
     packet = project_convergence(subject, advisories, excerpts, **options)
-    state = replace(slate, findings=(SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Low", "Medium"))))
+    state = replace(slate, before_target=False,
+                    findings=(SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Low", "Medium"))))
     if scenario == "opt-out":
         state = replace(state, preference=RefereePreference(False, "explicit"))
     attempts = []
@@ -703,16 +716,16 @@ def test_terminal_safety_rejects_changed_or_oversized_reply(
     assert "fixture-secret" not in repr(result)
 
 
-@pytest.mark.parametrize(("ratings", "validity_disputed", "reply", "reason"), [
+@pytest.mark.parametrize(("ratings", "validity_disputed", "reply", "next_action"), [
     (("Critical",), True,
-     {"decision": "rated", "severity": "Medium", "evidence": ["E1"], "reason": "But less severe."},
-     "validity-only dispute cannot change severity"),
+     {"decision": "rated", "severity": "Medium", "evidence": ["E1"], "reason": "Recovery takes one retry."},
+     "convergence"),
     (("High", "Medium"), False,
-     {"decision": "refuted", "evidence": ["E1"], "reason": "Positive contradiction."},
-     "rating-only dispute cannot refute validity"),
+     {"decision": "refuted", "evidence": ["E1"], "reason": "The saved title survived every preview."},
+     "check_approval"),
 ])
-def test_adjudication_cannot_change_outside_dispute_kind(
-    slate, adjudication_packet_inputs, ratings, validity_disputed, reply, reason,
+def test_verified_ruling_is_binding_even_if_neither_party_proposed_it(
+    slate, adjudication_packet_inputs, ratings, validity_disputed, reply, next_action,
 ):
     subject, rows, options = adjudication_packet_inputs
     packet = project_adjudication(subject, rows, **options)
@@ -720,8 +733,9 @@ def test_adjudication_cannot_change_outside_dispute_kind(
     intent, settled = settlement_for(packet, reply)
     settled = replace(settled, full_refutation_verified=True)
     result = replay_outcome(state, intent, intent, packet, settled, already_applied=False)
-    assert result.plan.action == "hold" and result.plan.reason == reason
-    assert not result.refuted and not result.applied_rating
+    assert result.plan.action == next_action
+    assert result.refuted == (("F7",) if next_action == "check_approval" else ())
+    assert result.applied_rating == reply.get("severity")
 
 
 @pytest.mark.parametrize("depth", [100, 3000])
@@ -739,7 +753,15 @@ def test_deep_untrusted_reply_holds_before_decoded_string_walk(
     deep = '{"reason":' + "[" * depth + '"nested"' + "]" * depth + "}"
     if depth == 100:
         assert isinstance(json.loads(deep)["reason"], list)
-    monkeypatch.setattr(redaction, "redact_strings", lambda _value: pytest.fail("malformed reply walked"))
+    # Preflight checks the packet again, but must never walk the malformed reply.
+    walk = redaction.redact_strings
+
+    def checked_walk(value):
+        if isinstance(value, dict) and "reason" in value:
+            pytest.fail("malformed reply walked")
+        return walk(value)
+
+    monkeypatch.setattr(redaction, "redact_strings", checked_walk)
     hold = replay_outcome(state, intent, intent, packet, replace(settled, raw_reply=deep), already_applied=False)
     assert hold.plan.action == "hold"
 
@@ -754,3 +776,207 @@ def test_confirmed_validity_keeps_original_critical_fix(slate, adjudication_pack
     result = replay_outcome(state, intent, intent, packet, settled, already_applied=False)
     assert result.applied_rating == "Critical" and not result.refuted
     assert result.plan.action == "mandatory" and result.plan.required == ("F7",)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_interacting_disputes_recompute_after_each_ruling_then_converge(
+    slate, adjudication_packet_inputs, convergence_inputs, reverse,
+):
+    subject, rows, options = adjudication_packet_inputs
+    original = replace(slate, before_target=False, approvals_verified=False, findings=(
+        SlateFinding("F7", ("Medium", "Low")),
+        SlateFinding("F3", ("High", "Medium"), validity_disputed=True),
+        SlateFinding("F2", ("High", "Medium", "Critical")),
+    ))
+    if reverse:
+        original = replace(original, findings=tuple(
+            replace(row, ratings=row.ratings[::-1]) for row in reversed(original.findings)
+        ))
+    state = original
+    for finding_id, verdict in (
+        ("F2", {"decision": "rated", "severity": "Low"}),
+        ("F3", {"decision": "refuted"}),
+    ):
+        plan = classify_slate(state)
+        assert (plan.action, plan.dispute_id) == ("adjudicate", finding_id)
+        packet = project_adjudication(subject, rows, **options)
+        intent, settlement = settlement_for(packet, dict(verdict, evidence=["E1"], reason="Verified trigger."))
+        outcome = replay_outcome(state, intent, intent, packet,
+                                 replace(settlement, full_refutation_verified=True), already_applied=False)
+        state = outcome.next_state
+        assert state and state.approvals_verified is False
+        assert outcome.plan == classify_slate(state)
+    assert len(original.findings) == 3 and len(state.findings) == 2
+    assert outcome.plan.action == "convergence" and outcome.plan.advisory == ("F2", "F7")
+    objective, advisories, excerpts, options = convergence_inputs
+    objective = replace(objective, stop_needs_independent_recheck=True)
+    packet = project_convergence(objective, advisories, excerpts, **options)
+    intent, settled = settlement_for(packet, {"decision": "stop", "ids": [], "reason": "Small benefit."})
+    stop = replay_outcome(state, intent, intent, packet, settled, already_applied=False)
+    assert stop.plan.action == "independent-recheck" and stop.deferred == ("F2", "F7")
+    assert stop.next_state is None
+
+
+def test_cap_only_asks_about_material_disputes_until_hold_is_unavoidable(slate, adjudication_packet_inputs):
+    cap = replace(slate, review_slot=False, findings=(
+        SlateFinding("F1", ("Low",), validity_disputed=True),
+        SlateFinding("F2", ("Medium", "High")),
+        SlateFinding("F3", ("High",), validity_disputed=True),
+    ))
+    assert classify_slate(cap).dispute_id == "F2"
+    subject, rows, options = adjudication_packet_inputs
+    packet = project_adjudication(subject, rows, **options)
+    for rating, expected in (("Medium", "adjudicate"), ("High", "hold")):
+        intent, settled = settlement_for(packet, {
+            "decision": "rated", "severity": rating, "evidence": ["E1"], "reason": "Verified impact.",
+        })
+        result = replay_outcome(cap, intent, intent, packet, settled, already_applied=False)
+        assert result.plan.action == expected
+        assert result.plan.dispute_id == ("F3" if rating == "Medium" else None)
+        assert not result.plan.required and not result.plan.advisory
+
+
+def test_invariant_late_high_hold_does_not_mask_a_possible_critical_fix(slate):
+    state = replace(slate, before_target=False, explicit_minimum="Critical", findings=(
+        SlateFinding("F1", ("High",)),
+        SlateFinding("F2", ("Low", "High")),
+        SlateFinding("F3", ("High", "Critical")),
+    ))
+    assert classify_slate(state).dispute_id == "F2"
+    assert classify_slate(replace(state, findings=state.findings[:2])).action == "hold"
+
+
+def test_new_refutation_cannot_erase_older_high_closure(slate, adjudication_packet_inputs):
+    state = replace(slate, before_target=False, explicit_minimum="Critical", findings=(
+        SlateFinding("F1", ("Critical",), validity_disputed=True, prior_unclosed="High"),
+    ))
+    assert classify_slate(state).dispute_id == "F1"
+    subject, rows, options = adjudication_packet_inputs
+    packet = project_adjudication(subject, rows, **options)
+    intent, settled = settlement_for(packet, {
+        "decision": "refuted", "evidence": ["E1"], "reason": "New path disproved.",
+    })
+    result = replay_outcome(state, intent, intent, packet,
+                            replace(settled, full_refutation_verified=True), already_applied=False)
+    assert result.plan.action == "hold" and result.plan.blocked_required == ("F1",)
+    assert not result.refuted and result.next_state.findings[0].prior_unclosed == "High"
+
+
+@pytest.mark.parametrize("problem", ["late", "early", "unsettled", "denied"])
+def test_fallback_uses_independent_proof_only_after_verified_rejection(slate, convergence_inputs, problem):
+    subject, advisories, rows, options = convergence_inputs
+    early = problem != "late"
+    if early:
+        subject = replace(subject, current_round=1, prior_rounds=0)
+    state = replace(slate, before_target=early, findings=(
+        SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Low", "Medium")),
+    ))
+    packet = project_convergence(subject, advisories, rows, **options)
+    intent = ReplayIntent("synthetic", "0" * 64, packet.digest)
+    rejected = VerifiedSettlement(intent, "", "rejected", problem != "denied", problem != "unsettled", False)
+    result = replay_outcome(state, intent, intent, packet, rejected, already_applied=False, proof_ready=("F7",))
+    if problem == "early":
+        assert result.plan.action == "advisory-fold" and result.plan.advisory == ("F7",)
+        assert result.deferred == ("F2",) and result.plan.advisory_ranges == (("F7", ("Low", "Medium")),)
+    elif problem == "late":
+        assert result.plan.action == "check_approval" and result.deferred == ("F2", "F7")
+    else:
+        assert result.plan.action == "hold" and result.next_state is None
+
+
+def test_projection_holds_if_either_mode_requires_redaction(adjudication_packet_inputs, convergence_inputs):
+    subject, rows, options = adjudication_packet_inputs
+    assert project_adjudication(replace(subject, trigger="token=fixture-secret"), rows, **options) is None
+    objective, advisories, rows, options = convergence_inputs
+    unsafe = replace(objective, exclusions=("password=fixture-secret",))
+    assert project_convergence(unsafe, advisories, rows, **options) is None
+
+
+def test_union_from_individual_joint_and_coordinator_is_exact_and_blind(adjudication_packet_inputs):
+    subject, rows, options = adjudication_packet_inputs
+    originals = {
+        "individual": b"Critical\nOriginal read: Orchid.",
+        "joint": b"Low\nPreview read: Orchid.",
+        "coordinator": b"High\nOriginal read: Orchid.",
+    }
+    pins = {name: sha256(raw).hexdigest() for name, raw in originals.items()}
+    anchors = {}
+    for name, raw in originals.items():
+        fact = rows[0 if name == "joint" else 1]
+        anchors[name] = (EvidenceAnchor(fact.evidence_id, fact.source_order, raw.index(b"\n") + 1,
+                                        len(fact.text), fact.source_excerpt_digest),)
+    inventory = {"required_ids": options["required_ids"]}
+    union = extract_evidence(originals, pins, anchors, **inventory)
+    assert union == rows
+    assert project_adjudication(subject, union, **options) == project_adjudication(subject, rows, **options)
+    changed = originals | {"individual": b"Low\nOriginal read: Orchid."}
+    changed_pins = pins | {"individual": sha256(changed["individual"]).hexdigest()}
+    changed_anchors = anchors | {"individual": (replace(anchors["individual"][0], start=4),)}
+    assert extract_evidence(changed, changed_pins, changed_anchors, **inventory) == rows
+    assert extract_evidence(changed, pins, anchors, **inventory) is None
+    assert extract_evidence(changed, changed_pins, anchors, **inventory) is None
+    assert extract_evidence(originals, pins, anchors, required_ids=("E1",)) is None
+    assert extract_evidence(originals, pins, anchors | {"joint": ()}, **inventory) is None
+    assert extract_evidence(originals, pins, anchors | {"joint": anchors["individual"]}, **inventory) is None
+    for missing in originals:
+        cut = {name: raw for name, raw in originals.items() if name != missing}
+        assert extract_evidence(cut, pins, anchors, **inventory) is None
+
+
+def test_packet_preflight_rejects_extra_fields_or_drift_even_with_recomputed_digest(
+    slate, convergence_inputs, adjudication_packet_inputs,
+):
+    subject, advisories, rows, options = convergence_inputs
+    before = replace(slate, findings=(SlateFinding("F2", ("Low",)), SlateFinding("F7", ("Medium", "Low"))))
+    late = replace(before, before_target=False)
+    packet = project_convergence(subject, advisories, rows, **options)
+    assert packet_matches(late, packet)
+    assert not packet_matches(before, packet)  # wrong threshold
+    assert not packet_matches(replace(late, review_slot=False), packet)
+    assert not packet_matches(replace(late, findings=late.findings[:1]), packet)
+    dropped = replace(late, findings=(late.findings[0], SlateFinding("F7", ("Low",))))
+    assert not packet_matches(dropped, packet)
+    subject, rows, options = adjudication_packet_inputs
+    dispute = replace(slate, findings=(SlateFinding("F7", ("High", "Low")),))
+    adjudication = project_adjudication(subject, rows, **options)
+    assert packet_matches(dispute, adjudication)
+    assert not packet_matches(dispute, packet)
+    assert not packet_matches(late, adjudication)
+    for state, original in ((late, packet), (dispute, adjudication)):
+        for extra in ({"desired_verdict": "approve"}, {"evidence": []}, {"exclusions": ["token=fixture-secret"]}):
+            raw = json.dumps(json.loads(original.payload) | extra, sort_keys=True, separators=(",", ":")).encode()
+            altered = replace(original, payload=raw, digest=sha256(raw).hexdigest())
+            assert not packet_matches(state, altered)
+            intent = ReplayIntent("synthetic", "0" * 64, altered.digest)
+            rejected = VerifiedSettlement(intent, "", "rejected", True, True, False)
+            outcome = replay_outcome(state, intent, intent, altered, rejected, already_applied=False)
+            assert outcome.plan.action == "hold"
+
+
+def test_mixed_proof_loss_only_removes_linked_work(slate):
+    state = replace(slate, findings=(
+        SlateFinding("F1", ("High",)), SlateFinding("F2", ("Medium",)), SlateFinding("F3", ("Low",)),
+        SlateFinding("F4", ("Medium", "Low")), SlateFinding("F5", ("Critical",)),
+    ))
+    plan = classify_slate(state)
+    ready = ("F2", "F4")
+    result = screen_mixed(plan, proof_ready=ready, inseparable=(("F2", "F3"),))
+    assert result.action == "mandatory" and result.required == ("F1", "F5")
+    assert result.advisory == ("F4",) and result.deferred == ("F2", "F3")
+    assert result.advisory_ranges == (("F4", ("Low", "Medium")),)
+    assert screen_mixed(plan).required == ("F1", "F5")
+    blocked = screen_mixed(plan, proof_ready=ready, inseparable=(("F1", "F2"), ("F2", "F3")))
+    assert blocked.action == "hold" and blocked.independent_required == ("F5",)
+    assert blocked.blocked_required == ("F1",)
+    assert fallback_convergence(state, proof_ready=ready).plan.action == "hold"
+
+
+def test_fallback_does_not_bypass_discretionary_limits_or_create_work(slate):
+    state = replace(slate, findings=(SlateFinding("F2", ("Medium",)),))
+    assert fallback_convergence(state, stop_needs_independent_recheck=True).plan.action == "independent-recheck"
+    assert fallback_convergence(state, proof_ready=("F2",)).plan.action == "advisory-fold"
+    for change in ({"review_slot": False}, {"discretionary_progress": "unknown"}, {"preflight_verified": False},
+                   {"before_target": False, "explicit_minimum": "High"}):
+        assert fallback_convergence(replace(state, **change), proof_ready=("F2",)).plan.action == "hold"
+    for invalid in (("F2", "F2"), ("F3",)):
+        assert fallback_convergence(state, proof_ready=invalid).plan.action == "hold"
