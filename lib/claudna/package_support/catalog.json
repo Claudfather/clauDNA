@@ -233,7 +233,7 @@
       ]
     }
   },
-  "package_version": "0.40.0",
+  "package_version": "0.40.1",
   "schema": "claudna.package-support/1",
   "skills": {
     "adversarial-review": {
@@ -817,10 +817,10 @@
   "sources": {
     ".agents/plugins/marketplace.json": "b537c39cf727d44c93da3c55892daf382394e163dd26f3aeabcc12d21d36163e",
     ".claude-plugin/marketplace.json": "951282634d5c2369fcd5b1904c45821ac5a0dfcd365377074fd34f706018d6d1",
-    ".claude-plugin/plugin.json": "68bd19cddcb50e5ff05f9bea65d88f98f0aac51bd8e916595abb85f6987fa3e6",
-    ".codex-plugin/plugin.json": "d9200f0a4a3f2bd488c24cc09a57a529db7223f153ccd99961099339432f49ee",
+    ".claude-plugin/plugin.json": "248a7cd50300ee2af2365f5b4f564163cc7a9064125e0f284c3fda92e4a888ba",
+    ".codex-plugin/plugin.json": "73c838eca921a8a96d566eb47b7d6105e9b0932084e4bc5c17995609c324e8c5",
     ".cursor-plugin/marketplace.json": "bf37d8df35f18fcdb1d6b677a7ac5551d1873a378603ad649da97a2d3495e852",
-    ".cursor-plugin/plugin.json": "8ab0da37f0a010a94cffb20ab71cbd6357bfe57423daf4433b40418b23cde22c",
+    ".cursor-plugin/plugin.json": "0c20a15d0f7394ed00728f858990e2dd0bc43c32cdb0626cf8cd4164b573105d",
     "agents/checkout-editor.md": "bbb1bc5d63adf224f6019eeb852b11f79b5329a699461e83e67848d34daef21e",
     "agents/code-reviewer.md": "b7d5159100f8bba6e407406e439c743c69cd3154abcb1533759d761a49e0b15d",
     "agents/dbt-engineer.md": "2da6b34c832287e1f2a92f8e5fc7472ecdc798d44b221c22812e7eb747637a64",

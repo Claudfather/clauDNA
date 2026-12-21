@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.40.1] - 2026-12-21
 ### Added
 - A shared guide for organizing collected research and reviews, with approved workflow placements and instructions for testing whether agents consult it. The existing commands, storage behavior and review routes are unchanged.
 
