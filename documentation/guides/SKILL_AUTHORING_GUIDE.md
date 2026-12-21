@@ -4,7 +4,7 @@ type: knowledge
 status: current
 owner: chris
 created: 2026-05-17
-updated: 2026-10-27
+updated: 2026-12-21
 ---
 
 # Skill Authoring Guide
@@ -311,6 +311,38 @@ For skills where the agent might rationalize skipping steps, include a table map
 These tables are surprisingly effective at preventing the agent from taking shortcuts.
 
 ## Common Patterns
+
+### Sharing a method across workflows
+
+When several skills use the same technique, keep one reference under
+`skills/_shared/`. A skill that needs it should tell the agent **when to open
+and read the file**, which inputs to use and where the result belongs. Put
+that instruction in the procedure at the relevant step. A passing mention in
+the description or a list of related files is easy to overlook.
+
+For research and review, check the [approved placements](SYNTHESIS.md#approved-placements)
+and the [multi-PR example](SYNTHESIS.md#how-to-integrate-the-method). When a
+workflow just reads an existing result, keep the method out of its instructions.
+
+### Testing shared instructions
+
+Define the expected results and permitted reads before testing. Run the current
+skill first. Repeat with the proposed instruction in the complete packaged
+workflow, using fresh contexts on the same host and model with the same inputs.
+For wording comparisons, include a control without the instruction, run at
+least five independent samples per variant and inspect each result by hand.
+
+| Check | Example for a multi-PR review |
+|---|---|
+| Retrieval | When two PRs change the same behavior incompatibly, confirm from the tool trace that the coordinator received the contents of the correct packaged reference before combining results. |
+| Application | Include conflicting summaries, one missing check and an out-of-scope report. Verify that the coordinator leaves that report unopened, explains the conflict, preserves both verdicts and identifies the missing check and any lone blocker. |
+| Restraint | With unrelated routine changes, confirm the coordinator skips the reference and produces the ordinary report. |
+
+A valid link proves the file is reachable. An invocation record or the agent's
+own assertion cannot establish that it read the method. Where the host exposes
+no trace, report retrieval as unverified. If both versions produce the right
+answer, report any change in retrieval without claiming better results. Keep
+these checks in evaluation so normal runs incur no extra work or logging.
 
 ### Subagent Delegation
 

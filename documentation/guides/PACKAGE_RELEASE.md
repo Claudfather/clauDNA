@@ -4,7 +4,7 @@ type: knowledge
 status: current
 owner: claudna
 created: 2026-11-04
-updated: 2026-12-19
+updated: 2026-12-21
 ---
 
 # Exact-commit package qualification
@@ -153,6 +153,16 @@ separate PR review, Polish or release gate.
 The following entries use **chat only**. Use a plain request. The planning
 and diagnostic entries also accept explicit `--output session`. Invoke Synthesize directly
 with the question and sources. The source workflows keep their existing defaults.
+
+The [shared synthesis reference](../../skills/_shared/synthesis.md) currently
+ships only in the full package. Its presence does not activate the
+[approved workflow placements](SYNTHESIS.md#approved-placements). When a
+portable skill adopts the reference, bundle it inside the exported skill
+and rewrite the link for that directory. For Synthesize, review the changed
+source before updating `SYNTHESIZE_SOURCE` in [the exporter](../../scripts/portable_skills.py).
+Check the portable output without access to the source checkout. Keep the
+standalone command explicit and chat-only. Record [observed use](SKILL_AUTHORING_GUIDE.md#testing-shared-instructions)
+separately from package inspection.
 
 | Portable skill | What to supply | Result in chat |
 |---|---|---|
