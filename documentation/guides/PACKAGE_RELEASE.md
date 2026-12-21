@@ -154,12 +154,14 @@ The following entries use **chat only**. Use a plain request. The planning
 and diagnostic entries also accept explicit `--output session`. Invoke Synthesize directly
 with the question and sources. The source workflows keep their existing defaults.
 
-The full package includes the [shared synthesis reference](../../skills/_shared/synthesis.md).
-Its presence does not activate the [approved workflow placements](SYNTHESIS.md#approved-placements).
-When adapting a producer for portable use, include the same reviewed reference
-inside that skill's export and resolve the link there. Verify it from the
-export without access to the source checkout. Keep the standalone command
-explicit and chat-only in the portable edition. Record [observed use](SKILL_AUTHORING_GUIDE.md#testing-shared-instructions)
+The [shared synthesis reference](../../skills/_shared/synthesis.md) currently
+ships only in the full package. Its presence does not activate the
+[approved workflow placements](SYNTHESIS.md#approved-placements). When a
+portable skill adopts the reference, bundle it inside the exported skill
+and rewrite the link for that directory. For Synthesize, review the changed
+source before updating `SYNTHESIZE_SOURCE` in [the exporter](../../scripts/portable_skills.py).
+Check the portable output without access to the source checkout. Keep the
+standalone command explicit and chat-only. Record [observed use](SKILL_AUTHORING_GUIDE.md#testing-shared-instructions)
 separately from package inspection.
 
 | Portable skill | What to supply | Result in chat |

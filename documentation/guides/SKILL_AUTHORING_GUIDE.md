@@ -326,21 +326,22 @@ workflow just reads an existing result, keep the method out of its instructions.
 
 ### Testing shared instructions
 
-Test a realistic task against the current skill before editing it. Record what
-went wrong. Repeat with the proposed instruction in the complete packaged
-workflow, using fresh contexts and the same inputs. For wording comparisons,
-include a control without the instruction, run at least five independent
-samples per variant and inspect flagged results by hand.
+Define the expected results and permitted reads before testing. Run the current
+skill first. Repeat with the proposed instruction in the complete packaged
+workflow, using fresh contexts on the same host and model with the same inputs.
+For wording comparisons, include a control without the instruction, run at
+least five independent samples per variant and inspect each result by hand.
 
 | Check | Example for a multi-PR review |
 |---|---|
 | Retrieval | When two PRs change the same behavior incompatibly, confirm from the tool trace that the coordinator received the contents of the correct packaged reference before combining results. |
-| Application | Check that the report explains the conflict, retains both verdicts and keeps a blocker reported by only one reviewer visible. Confirm it used only the allowed summaries. |
+| Application | Include conflicting summaries, one missing check and an out-of-scope report. Verify that the coordinator leaves that report unopened, explains the conflict, preserves both verdicts and identifies the missing check and any lone blocker. |
 | Restraint | With unrelated routine changes, confirm the coordinator skips the reference and produces the ordinary report. |
 
 A valid link proves the file is reachable. An invocation record or the agent's
 own assertion cannot establish that it read the method. Where the host exposes
-no trace, report retrieval as unverified. Inspect the output separately. Keep
+no trace, report retrieval as unverified. If both versions produce the right
+answer, report any change in retrieval without claiming better results. Keep
 these checks in evaluation so normal runs incur no extra work or logging.
 
 ### Subagent Delegation
