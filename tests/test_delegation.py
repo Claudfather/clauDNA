@@ -434,7 +434,23 @@ def test_prepare_reports_all_retained_paths(store, job, monkeypatch, capsys, fai
     assert all(Path(path).is_dir() for path in targets)
 
 
-def test_prepare_publishes_only_one_receipt_on_late_cancellation(store, job, monkeypatch, capsys):
+@pytest.mark.parametrize("hook", ["post-index-change", "post-checkout"])
+def test_prepare_does_not_run_repository_write_hooks(store, job, monkeypatch, hook):
+    req, work = job
+    marker = work / "hook-output"
+    monkeypatch.setenv("HOOK_MARKER", str(marker))
+    script = work / ".git/hooks" / hook
+    script.parent.mkdir(exist_ok=True)
+    script.write_text('#!/bin/sh\nprintf invoked >> "$HOOK_MARKER"\n')
+    script.chmod(0o755)
+    (work / "code.txt").write_text("new contents")
+    prepare_one(store, req)
+    assert not marker.exists()
+    assert b"core.hookspath" not in subprocess.check_output(["git", "config", "--local", "--list"], cwd=work)
+
+
+@pytest.mark.parametrize("checkout_error", [False, True])
+def test_prepare_publishes_only_one_receipt_on_late_cancellation(store, job, monkeypatch, capsys, checkout_error):
     req, work = job
     monkeypatch.chdir(work)
     raw = dict(parent_sid=req.parent_sid, parent_provider=req.parent_provider, cwd=req.cwd,
@@ -442,16 +458,27 @@ def test_prepare_publishes_only_one_receipt_on_late_cancellation(store, job, mon
     monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(raw).encode())))
     original_print = print
     original_handler = signal.getsignal(signal.SIGINT)
+    git = d._git
+
+    def fail_checkout(*args, **kwargs):
+        if checkout_error and args[1:3] == ("worktree", "add"):
+            raise OSError("checkout failed")
+        return git(*args, **kwargs)
 
     def interrupt_print(message, **kwargs):
         original_print(message, **kwargs)
-        if json.loads(message)["outcome"] == "prepared":
-            signal.raise_signal(signal.SIGINT)
+        signal.raise_signal(signal.SIGINT)
 
+    monkeypatch.setattr(d, "_git", fail_checkout)
     monkeypatch.setattr(d, "print", interrupt_print, raising=False)
     rc = d.main(["prepare", "--root", str(store.root), "--request", "-"])
     result = json.loads(capsys.readouterr().out)
-    assert rc == 0 and result["outcome"] == "prepared"
+    if checkout_error:
+        assert rc == 1 and result["outcome"] == "blocked"
+        retained, = result["retained_paths"]
+        assert Path(retained).is_dir()
+    else:
+        assert rc == 0 and result["outcome"] == "prepared"
     assert signal.getsignal(signal.SIGINT) == original_handler
 
 

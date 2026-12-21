@@ -273,8 +273,10 @@ class NativeObservation:
 
 def _git(cwd: str, *args: str, env: dict | None = None, stdin: bytes | None = None) -> str:
     try:
+        # Snapshot/index writes and detached checkout creation must not
+        # trigger repository hooks that regenerate files in the caller.
         result = subprocess.run(["git", "--no-optional-locks", "-c", "core.fsmonitor=",
-                                 "-c", "core.splitIndex=false", *args], cwd=cwd,
+                                 "-c", "core.splitIndex=false", "-c", "core.hooksPath=/dev/null", *args], cwd=cwd,
                                 capture_output=True, input=stdin, timeout=GIT_TIMEOUT_SECONDS, env=env)
     except subprocess.TimeoutExpired as exc:
         raise DelegationError(f"git {args[0]} timed out after {GIT_TIMEOUT_SECONDS} seconds") from exc
@@ -1440,17 +1442,19 @@ def main(argv: list[str] | None = None) -> int:
                     created = []
                     handlers[signal.SIGINT] = signal.getsignal(signal.SIGINT)
                     try:
-                        receipt = json.dumps(prepare(store, _created=created, **payload))
-                        # Preparation is complete. Finish publishing exactly one
-                        # receipt even if cancellation arrives during stdout I/O.
-                        for sig in handlers:
-                            signal.signal(sig, signal.SIG_IGN)
+                        try:
+                            receipt = json.dumps(prepare(store, _created=created, **payload))
+                            code = 0
+                        finally:
+                            # Both success and failure publish exactly one receipt.
+                            for sig in handlers:
+                                signal.signal(sig, signal.SIG_IGN)
                     except (ValueError, OSError, KeyboardInterrupt) as exc:
-                        print(json.dumps({"outcome": "blocked", "retained_paths": created,
-                                          "error": redact_text(str(exc) or "interrupted")[:1000]}))
-                        return 1
+                        receipt = json.dumps({"outcome": "blocked", "retained_paths": created,
+                                              "error": redact_text(str(exc) or "interrupted")[:1000]})
+                        code = 1
                     print(receipt, flush=True)
-                    return 0
+                    return code
                 output = asdict(run_job(Request(**payload), store))
                 if output["coordination"] is None:
                     del output["coordination"]
