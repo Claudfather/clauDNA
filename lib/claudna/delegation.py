@@ -12,6 +12,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import tempfile
 import time
 import uuid
 from contextlib import ExitStack, contextmanager
@@ -60,6 +61,7 @@ class Request:
     workspace_owned: bool = False
     read_only: bool = False
     native_simplify: dict | None = None
+    prepared: dict | None = None
 
 
 @dataclass
@@ -269,18 +271,22 @@ class NativeObservation:
             self.invalid, self.response = True, ""
 
 
-def _git(cwd: str, *args: str) -> str:
+def _git(cwd: str, *args: str, env: dict | None = None, stdin: bytes | None = None) -> str:
     try:
-        result = subprocess.run(["git", "--no-optional-locks", "-c", "core.fsmonitor=", *args], cwd=cwd,
-                                capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS)
+        # Snapshot/index writes and detached checkout creation must not
+        # trigger repository hooks that regenerate files in the caller.
+        result = subprocess.run(["git", "--no-optional-locks", "-c", "core.fsmonitor=",
+                                 "-c", "core.splitIndex=false", "-c", "core.hooksPath=/dev/null", *args], cwd=cwd,
+                                capture_output=True, input=stdin, timeout=GIT_TIMEOUT_SECONDS, env=env)
     except subprocess.TimeoutExpired as exc:
         raise DelegationError(f"git {args[0]} timed out after {GIT_TIMEOUT_SECONDS} seconds") from exc
     if result.returncode:
         if args[0] == "rev-parse":
             raise DelegationError("workspace must be an existing Git checkout with a committed baseline")
-        detail = result.stderr.strip().partition("\n")[0] or f"exit code {result.returncode}"
+        detail = os.fsdecode(result.stderr).strip().partition("\n")[0] or f"exit code {result.returncode}"
         raise DelegationError(f"git {args[0]} failed: {redact_text(detail)}")
-    return result.stdout.removesuffix("\n")
+    # Git's -z paths can contain both CR and LF. Never translate line endings.
+    return os.fsdecode(result.stdout).removesuffix("\n")
 
 
 def _check_lifecycle_file(parent: SessionHandle) -> None:
@@ -409,24 +415,35 @@ def preflight(store: SessionStore, host: str, provider: str | None = None) -> di
     return ready
 
 
-def _validate(request: Request, store: SessionStore) -> SessionHandle:
+def _coordinator(store: SessionStore, parent_sid: str, parent_provider: str) -> SessionHandle:
     if os.environ.get("CLAUDNA_SESSION_STORE") == "0":
         raise DelegationError("session logging is disabled")
     if os.environ.get(CHILD_ENV) == "1":
         raise DelegationError("recursive delegation is disabled")
-    if request.provider not in AGENT_CLIS or request.parent_provider not in SESSION_PROVIDERS:
+    if parent_provider not in SESSION_PROVIDERS:
+        raise DelegationError("unsupported provider")
+    if parent_provider == "grok-build":
+        parent = _grok_parent(store)
+        if parent_sid != parent.sid:
+            raise DelegationError("request does not match the native Grok Build conversation")
+        return parent
+    return _parent(store, parent_sid, parent_provider)
+
+
+def _owned_cwd(cwd: str, workspace_owned: bool) -> str:
+    if (workspace_owned is not True or not isinstance(cwd, str)
+            or not Path(cwd).is_absolute() or not Path(cwd).is_dir()):
+        raise DelegationError("explicit absolute owned-workspace handoff is required")
+    return str(Path(cwd).resolve(strict=True))
+
+
+def _validate(request: Request, store: SessionStore) -> SessionHandle:
+    parent = _coordinator(store, request.parent_sid, request.parent_provider)
+    if request.provider not in AGENT_CLIS:
         raise DelegationError("unsupported provider")
     if request.provider == request.parent_provider:
         raise DelegationError("use native subagents for same-provider work")
-    if request.parent_provider == "grok-build":
-        parent = _grok_parent(store)
-        if request.parent_sid != parent.sid:
-            raise DelegationError("request does not match the native Grok Build conversation")
-    else:
-        parent = _parent(store, request.parent_sid, request.parent_provider)
-    if (request.workspace_owned is not True or not isinstance(request.read_only, bool)
-            or not isinstance(request.cwd, str) or not Path(request.cwd).is_absolute()
-            or not Path(request.cwd).is_dir()):
+    if not isinstance(request.read_only, bool):
         raise DelegationError("explicit absolute owned-workspace handoff is required")
     if request.model is not None and (not isinstance(request.model, str) or not request.model.strip()):
         raise DelegationError("model must be an explicit name or null for the native default")
@@ -472,6 +489,135 @@ def _overlaps(left: dict, right: dict) -> bool:
     a, b = Path(left["root"]), Path(right["root"])
     return (a.is_relative_to(b) or b.is_relative_to(a)
             or (left["device"], left["inode"]) == (right["device"], right["inode"]))
+
+
+def _check_git_environment() -> None:
+    # These override both Git's cwd discovery and the worker's write destination.
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"):
+        if key in os.environ:
+            raise DelegationError(f"cannot isolate a worktree with {key} set")
+
+
+def _checkpoint(source: str, untracked_paths: list[str]) -> tuple[str, str]:
+    """Materialize working versions without inheriting the caller's cached stat data."""
+    head = _git(source, "rev-parse", "HEAD")
+    index = Path(_git(source, "rev-parse", "--absolute-git-dir")) / "index"
+    original = index.read_bytes()
+    entries = _git(source, "ls-files", "-v", "--stage", "-z").split("\0")[:-1]
+    if any(not entry.startswith("H ") for entry in entries):
+        raise DelegationError("checkpoint requires a resolved, non-sparse index without assume-unchanged entries")
+    if not isinstance(untracked_paths, list) or not all(isinstance(p, str) and p for p in untracked_paths):
+        raise DelegationError("untracked_paths must list exact non-ignored files")
+    if untracked_paths:
+        untracked = set(_git(source, "ls-files", "--others", "--exclude-standard", "-z").split("\0"))
+        if any(p not in untracked or p.endswith("/") for p in untracked_paths):
+            raise DelegationError("select only exact, non-ignored untracked files at the caller root")
+    with tempfile.TemporaryDirectory(prefix="delegate-index-") as tmp:
+        private = Path(tmp) / "index"
+        env = dict(os.environ, GIT_INDEX_FILE=str(private), GIT_LITERAL_PATHSPECS="1")
+        # A newer index timestamp can make a same-size, same-mtime edit look clean.
+        records = "".join(entry[2:] + "\0" for entry in entries)
+        _git(source, "update-index", "-z", "--index-info", env=env, stdin=os.fsencode(records))
+        _git(source, "add", "-u", env=env)
+        if untracked_paths:
+            # Unlike add, update-index never traverses a replacement directory.
+            names = os.fsencode("\0".join(untracked_paths) + "\0")
+            try:
+                _git(source, "update-index", "--add", "-z", "--stdin", env=env, stdin=names)
+            except DelegationError as exc:
+                raise DelegationError(f"could not stage exact untracked files: {exc}") from exc
+            tracked = {entry.partition("\t")[2] for entry in entries}
+            captured = _git(source, "ls-files", "--stage", "-z", env=env).split("\0")[:-1]
+            modes = {e.partition("\t")[2]: e[:6] for e in captured}
+            additions = {path: modes[path] for path in modes.keys() - tracked}
+            if (additions.keys() != set(untracked_paths)
+                    or not set(additions.values()) <= {"100644", "100755", "120000"}):
+                raise DelegationError("untracked file selection changed during checkpoint")
+        tree = _git(source, "write-tree", env=env)
+        if (head != _git(source, "rev-parse", "HEAD") or original != index.read_bytes()
+                or _git(source, "diff", "--name-only", "--ignore-submodules=none", env=env)):
+            raise DelegationError("caller changed during checkpoint or has dirty submodules")
+    if tree == _git(source, "rev-parse", head + "^{tree}"):
+        return head, head
+    # No branch, stash, reset or commit on the caller's branch. This object is
+    # reachable through the detached worktrees only, never an integration patch.
+    base = _git(source, "-c", "user.name=clauDNA", "-c", "user.email=delegate@localhost",
+                "commit-tree", tree, "-p", head, "-m", "Private Delegate working snapshot")
+    return head, base
+
+
+def _worktree_parent(source: str) -> Path:
+    # A linked checkout may already be under <main>-worktrees.
+    listing = _git(source, "worktree", "list", "--porcelain", "-z")
+    primary = Path(listing.partition("\0")[0].removeprefix("worktree "))
+    directory = primary.with_name(primary.name + "-worktrees")
+    if not directory.is_absolute() or directory.is_symlink() or directory.resolve().is_relative_to(Path(source)):
+        raise DelegationError("unsafe sibling worktree directory")
+    return directory
+
+
+def prepare(store: SessionStore, *, parent_sid: str, parent_provider: str, cwd: str, workspace_owned: bool,
+            count: int, untracked_paths: list[str], _created: list[str] | None = None) -> dict:
+    """Pin once for this group. The parent can resume work after preparation."""
+    _check_shell(parent_sid, parent_provider)
+    _coordinator(store, parent_sid, parent_provider)
+    _check_git_environment()
+    if type(count) is not int or count < 1:
+        raise DelegationError("prepare requires a positive editor count")
+    caller = _workspace(_owned_cwd(cwd, workspace_owned))
+    if caller != _workspace(os.getcwd()):
+        raise DelegationError("prepare must run from the calling checkout")
+    source = caller["root"]
+    root = _coordination_root(store)
+    with _coordination_lock(root / ".lock") as taken:
+        if not taken:
+            raise DelegationError("coordination is busy")
+        claims = []
+        prior = _reconcile_locked(store, root / "active.json", dry_run=True, claims=claims)
+        if prior["outcome"] not in LAUNCHABLE:
+            raise DelegationError(prior["reason"])
+        if any(claim.conflicts(caller, True) for claim in claims):
+            raise DelegationError("caller has an active editor or unresolved worker")
+        directory = _worktree_parent(source).resolve()
+        # Only ancestors matter here. Sibling checkouts below the container
+        # are independent and may already have running editors.
+        if (any(directory.is_relative_to(claim.state["workspace"]["root"]) for claim in claims)
+                or any((p / ".git").exists() for p in (directory, *directory.parents))):
+            raise DelegationError("worktree destination is inside another checkout or protected workspace")
+        head, base = _checkpoint(source, untracked_paths)
+
+    directory.mkdir(mode=0o700, exist_ok=True)
+    worktrees = []
+    created = [] if _created is None else _created
+    for _ in range(count):
+        # Defer cancellation only for the allocation and receipt update.
+        previous = signal.pthread_sigmask(signal.SIG_BLOCK, (signal.SIGINT, signal.SIGTERM, signal.SIGHUP))
+        try:
+            target = tempfile.mkdtemp(prefix="delegate-", dir=str(directory))
+            created.append(target)
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+        _git(source, "worktree", "add", "--detach", target, base)
+        worktrees.append({**_workspace(target), "base": base, "source": source, "parent_sid": parent_sid})
+    return {"outcome": "prepared", "head": head, "base": base, "worktrees": worktrees}
+
+
+def _prepared_cwd(request: Request, cwd: str) -> str:
+    _check_git_environment()
+    receipt = request.prepared
+    if request.read_only or request.native_simplify is not None or not isinstance(receipt, dict):
+        raise DelegationError("prepared worktrees are for ordinary edits only")
+    source = _workspace(cwd)["root"]
+    target = _owned_cwd(receipt["root"], True)
+    if (target == source or Path(target).parent != _worktree_parent(source)
+            or not Path(target).name.startswith("delegate-")
+            or receipt != {**_workspace(target), "base": receipt["base"], "source": source,
+                           "parent_sid": request.parent_sid}
+            or _git(target, "rev-parse", "--abbrev-ref", "HEAD") != "HEAD"
+            or _git(source, "rev-parse", "--path-format=absolute", "--git-common-dir")
+            != _git(target, "rev-parse", "--path-format=absolute", "--git-common-dir")):
+        raise DelegationError("prepared worktree does not match the caller and original checkout")
+    return target
 
 
 @dataclass
@@ -1105,19 +1251,28 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
     return exit_code, observation, timed_out, redact_text(tail.decode(errors="replace"))
 
 
+def _check_shell(parent_sid: str, parent_provider: str) -> None:
+    if _grok_shell() and parent_provider != "grok-build":
+        raise DelegationError("a Grok Build agent must use its own conversation")
+    codex_parent = parent_provider == "codex"
+    expected = {parent_sid} if codex_parent else set()
+    if _codex_ids() != expected or (codex_parent and _codex_host_conflict()):
+        raise DelegationError("request does not match the current Codex identity")
+
+
+def _coordination_root(store: SessionStore) -> Path:
+    root = ensure_dir(store.root / "delegation")
+    if root.is_symlink() or (root / ".lock").is_symlink():
+        raise DelegationError("unsafe delegation directory or lock")
+    return root
+
+
 def run_job(request: Request, store: SessionStore) -> Result:
     # Check shell identity before recovery can change history. A matching caller
     # can still finish pending cleanup when launching new jobs is disabled.
-    if _grok_shell() and request.parent_provider != "grok-build":
-        raise DelegationError("a Grok Build agent must use its own conversation")
-    codex_parent = request.parent_provider == "codex"
-    expected = {request.parent_sid} if codex_parent else set()
-    if _codex_ids() != expected or (codex_parent and _codex_host_conflict()):
-        raise DelegationError("request does not match the current Codex identity")
-    root = ensure_dir(store.root / "delegation")
+    _check_shell(request.parent_sid, request.parent_provider)
+    root = _coordination_root(store)
     path = root / "active.json"
-    if root.is_symlink() or (root / ".lock").is_symlink():
-        raise DelegationError("unsafe delegation directory or lock")
     with ExitStack() as owner:
         with _coordination_lock(root / ".lock") as taken:
             if not taken:
@@ -1127,13 +1282,18 @@ def run_job(request: Request, store: SessionStore) -> Result:
             if prior["outcome"] not in LAUNCHABLE:
                 return Result(outcome=prior["outcome"], summary=prior["reason"], coordination=prior)
             parent = _validate(request, store)
-            request = replace(request, cwd=str(Path(request.cwd).resolve(strict=True)))
+            cwd = _owned_cwd(request.cwd, request.workspace_owned)
+            if request.prepared is not None:
+                cwd = _prepared_cwd(request, cwd)
+            request = replace(request, cwd=cwd)
             workspace = _workspace(request.cwd)
             for claim in claims:
                 if claim.conflicts(workspace, request.read_only):
                     conflict = claim.problem()
                     return Result(outcome=conflict["outcome"], summary=conflict["reason"], coordination=conflict)
             base = _baseline(request)
+            if request.prepared is not None and request.prepared["base"] != base:
+                raise DelegationError("prepared worktree changed its checkpoint")
             command = native_command(request)
             if request.parent_provider == "grok-build":
                 problem = _worker_problem(request.provider)
@@ -1243,7 +1403,7 @@ def main(argv: list[str] | None = None) -> int:
     from claudna.session_store import readers
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("verb", choices=("preflight", "run", "settle", "status", "reconcile"))
+    parser.add_argument("verb", choices=("preflight", "prepare", "run", "settle", "status", "reconcile"))
     parser.add_argument("--root")
     parser.add_argument("--request", choices=("-",))
     parser.add_argument("--parent")
@@ -1263,8 +1423,8 @@ def main(argv: list[str] | None = None) -> int:
         store = SessionStore(Path(args.root)) if args.root else SessionStore()
         payload = None
         if args.request == "-":
-            if args.verb not in ("run", "settle"):
-                raise DelegationError("JSON input is supported only by run and settle")
+            if args.verb not in ("prepare", "run", "settle"):
+                raise DelegationError("JSON input is supported only by prepare, run and settle")
             raw = sys.stdin.buffer.read(RECORD_LIMIT + 1)
             if len(raw) > RECORD_LIMIT:
                 raise DelegationError("request exceeds 1 MiB")
@@ -1273,11 +1433,28 @@ def main(argv: list[str] | None = None) -> int:
             if args.parent is not None:
                 raise DelegationError("preflight uses the current native identity; omit --parent")
             output = preflight(store, args.host or "codex", args.provider)
-        elif args.verb == "run":
+        elif args.verb in ("prepare", "run"):
             if args.request != "-":
-                raise DelegationError("run requires --request -")
+                raise DelegationError(f"{args.verb} requires --request -")
             handlers = {sig: signal.signal(sig, signal.default_int_handler) for sig in (signal.SIGTERM, signal.SIGHUP)}
             try:
+                if args.verb == "prepare":
+                    created = []
+                    handlers[signal.SIGINT] = signal.getsignal(signal.SIGINT)
+                    try:
+                        try:
+                            receipt = json.dumps(prepare(store, _created=created, **payload))
+                            code = 0
+                        finally:
+                            # Both success and failure publish exactly one receipt.
+                            for sig in handlers:
+                                signal.signal(sig, signal.SIG_IGN)
+                    except (ValueError, OSError, KeyboardInterrupt) as exc:
+                        receipt = json.dumps({"outcome": "blocked", "retained_paths": created,
+                                              "error": redact_text(str(exc) or "interrupted")[:1000]})
+                        code = 1
+                    print(receipt, flush=True)
+                    return code
                 output = asdict(run_job(Request(**payload), store))
                 if output["coordination"] is None:
                     del output["coordination"]

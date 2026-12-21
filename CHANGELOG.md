@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-21
+### Added
+- Delegate can run parallel editors in separate worktrees from one checkpoint of the calling checkout, including staged and unstaged changes and selected untracked files. The parent keeps its original branch, index and working files.
+
 ## [0.40.1] - 2026-12-21
 ### Added
 - A shared guide for organizing collected research and reviews, with approved workflow placements and instructions for testing whether agents consult it. The existing commands, storage behavior and review routes are unchanged.

@@ -20,6 +20,24 @@ These are capability tiers, not CLI model aliases or price claims. Use verified 
 
 Keep outcomes distinct: **unavailable/unknown model or quota** is a routing/access limitation; **native failure** is an incomplete execution; **a denied required task action** prevents acceptance without an independently verified permitted result. Honor a pinned unavailable model by reporting the blocker, not substituting. A completed opinion with a real evidence gap can receive one bounded clarification/correction when authorized; a disagreement or refusal is not grounds to shop models. Preserve existing authorization and native controls throughout.
 
+## Parallel edits
+
+Prepare once per group, including a single edit when the parent keeps working. Use the calling shell's actual Git checkout, even on a linked worktree or detached HEAD. Pause writes just for preparation. Inspect `git --no-optional-locks status --short --untracked-files=all`. Verify that sharing the tracked changes is authorized. List only intended, non-ignored untracked files by exact path relative to the root. Use `[]` for none. Exclude credentials, unrelated private inputs and dependency trees. Stop if the scope is unclear.
+
+Use the [quoted input transport](SKILL.md#host-input-transport) and the verified parent. Set `count` to the number of editors. This command writes local Git objects and sibling directories. If the shell blocks these writes, use native one-time review of this standalone preparation only.
+
+```bash
+python3 -B -S "<claudna-root>/scripts/delegate.py" prepare --request - <<'CLAUDNA_DELEGATE_JSON'
+{"parent_sid":"<actual-parent>","parent_provider":"claude","cwd":"/absolute/caller","workspace_owned":true,"count":2,"untracked_paths":["new-input.txt"]}
+CLAUDNA_DELEGATE_JSON
+```
+
+Check `head`, `base` and each returned worktree before dispatch. A disposable index captures the working versions of staged and unstaged tracked files, deletions and selected new files. A dirty snapshot becomes a local commit parented to the caller's HEAD. The caller's branch and staging area stay in place. Git objects may persist after cleanup. Never push the checkpoint. Clean groups use HEAD directly.
+
+Each `run` request uses the original `cwd`, `read_only: false` and one distinct `prepared` object. Give workers relative paths in their own checkout. Keep a mapping of tasks, receipts and job IDs. Never fall back to editing the caller on failure. The launcher checks each detached worktree and records its actual cwd and base. The parent owns review and any authorized integration. Apply only reviewed worker changes relative to `base` and test the combined result. Avoid reapplying the caller's changes.
+
+Worker cleanup releases the claim. Preserve the checkouts for review. Follow [Worktree cleanup](../worktree/SKILL.md#step-6-merge-and-cleanup) only for verified task-created, clean checkouts after exit and preservation of results. Check ignored files too. Leave partial edits, uncertain ownership and interrupted preparation intact. Report every path in `retained_paths` if preparation fails. Never force removal.
+
 ## One-time launch approval
 
 Check the coordinator's shell restrictions separately from worker login. A signed-in CLI may still need access to its own local state or provider connection. A timeout alone does not establish the cause.
