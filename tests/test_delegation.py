@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 from dataclasses import asdict, replace
@@ -431,6 +432,27 @@ def test_prepare_reports_all_retained_paths(store, job, monkeypatch, capsys, fai
     result = json.loads(capsys.readouterr().out)
     assert result["outcome"] == "blocked" and result["retained_paths"] == targets
     assert all(Path(path).is_dir() for path in targets)
+
+
+def test_prepare_publishes_only_one_receipt_on_late_cancellation(store, job, monkeypatch, capsys):
+    req, work = job
+    monkeypatch.chdir(work)
+    raw = dict(parent_sid=req.parent_sid, parent_provider=req.parent_provider, cwd=req.cwd,
+               workspace_owned=True, count=1, untracked_paths=[])
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(raw).encode())))
+    original_print = print
+    original_handler = signal.getsignal(signal.SIGINT)
+
+    def interrupt_print(message, **kwargs):
+        original_print(message, **kwargs)
+        if json.loads(message)["outcome"] == "prepared":
+            signal.raise_signal(signal.SIGINT)
+
+    monkeypatch.setattr(d, "print", interrupt_print, raising=False)
+    rc = d.main(["prepare", "--root", str(store.root), "--request", "-"])
+    result = json.loads(capsys.readouterr().out)
+    assert rc == 0 and result["outcome"] == "prepared"
+    assert signal.getsignal(signal.SIGINT) == original_handler
 
 
 def test_checkpoint_clean_base_and_mismatched_receipts(store, job, blocked_request):

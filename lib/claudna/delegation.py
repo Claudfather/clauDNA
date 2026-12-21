@@ -1438,14 +1438,19 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 if args.verb == "prepare":
                     created = []
+                    handlers[signal.SIGINT] = signal.getsignal(signal.SIGINT)
                     try:
-                        output = prepare(store, _created=created, **payload)
-                        print(json.dumps(output), flush=True)
-                        return 0
+                        receipt = json.dumps(prepare(store, _created=created, **payload))
+                        # Preparation is complete. Finish publishing exactly one
+                        # receipt even if cancellation arrives during stdout I/O.
+                        for sig in handlers:
+                            signal.signal(sig, signal.SIG_IGN)
                     except (ValueError, OSError, KeyboardInterrupt) as exc:
                         print(json.dumps({"outcome": "blocked", "retained_paths": created,
                                           "error": redact_text(str(exc) or "interrupted")[:1000]}))
                         return 1
+                    print(receipt, flush=True)
+                    return 0
                 output = asdict(run_job(Request(**payload), store))
                 if output["coordination"] is None:
                     del output["coordination"]
