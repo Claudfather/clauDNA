@@ -366,7 +366,7 @@ def test_checkpoint_keeps_split_index_readable(store, job):
     assert git("show", ":code.txt") == b"before"
 
 
-@pytest.mark.parametrize("race", [True, False])
+@pytest.mark.parametrize("race", ["directory", "repository", "crlf"])
 def test_checkpoint_never_expands_untracked_selection(store, job, monkeypatch, race):
     req, work = job
     selected = work / "input\n"
@@ -375,7 +375,7 @@ def test_checkpoint_never_expands_untracked_selection(store, job, monkeypatch, r
         selected.mkdir()
         (selected / "private").write_text("excluded")
 
-    if race:
+    if race != "crlf":
         selected.touch()
         git = d._git
 
@@ -383,7 +383,10 @@ def test_checkpoint_never_expands_untracked_selection(store, job, monkeypatch, r
             output = git(*args, **kwargs)
             if "--others" in args:
                 selected.unlink()
-                replace_with_directory()
+                if race == "repository":
+                    subprocess.run(["git", "clone", "-q", req.cwd, str(selected)], check=True)
+                else:
+                    replace_with_directory()
             return output
 
         monkeypatch.setattr(d, "_git", change_after_listing)
@@ -393,9 +396,12 @@ def test_checkpoint_never_expands_untracked_selection(store, job, monkeypatch, r
     with pytest.raises(d.DelegationError, match="untracked"):
         prepare_one(store, req, untracked_paths=[selected.name])
     assert not (work.parent / "work-worktrees").exists()
+    if race != "repository":
+        oid = d._git(req.cwd, "hash-object", str(selected / "private"))
+        assert subprocess.run(["git", "cat-file", "-e", oid], cwd=work).returncode != 0
 
 
-@pytest.mark.parametrize("failure", [KeyboardInterrupt(), OSError("checkout failed")])
+@pytest.mark.parametrize("failure", [KeyboardInterrupt(), OSError("checkout failed"), "receipt"])
 def test_prepare_reports_all_retained_paths(store, job, monkeypatch, capsys, failure):
     req, work = job
     git = d._git
@@ -404,14 +410,22 @@ def test_prepare_reports_all_retained_paths(store, job, monkeypatch, capsys, fai
     def interrupt(*args, **kwargs):
         if args[1:3] == ("worktree", "add"):
             targets.append(args[-2])
-            if sum(map(len, targets)) > 1000:
+            if failure != "receipt" and sum(map(len, targets)) > 1000:
                 raise failure
         return git(*args, **kwargs)
 
+    dumps = json.dumps
+
+    def interrupt_receipt(value, *args, **kwargs):
+        if failure == "receipt" and isinstance(value, dict) and value.get("outcome") == "prepared":
+            raise KeyboardInterrupt
+        return dumps(value, *args, **kwargs)
+
+    monkeypatch.setattr(json, "dumps", interrupt_receipt)
     monkeypatch.setattr(d, "_git", interrupt)
     monkeypatch.chdir(work)
     raw = dict(parent_sid=req.parent_sid, parent_provider=req.parent_provider, cwd=req.cwd,
-               workspace_owned=True, count=100, untracked_paths=[])
+               workspace_owned=True, count=2 if failure == "receipt" else 100, untracked_paths=[])
     monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(raw).encode())))
     assert d.main(["prepare", "--root", str(store.root), "--request", "-"]) == 1
     result = json.loads(capsys.readouterr().out)

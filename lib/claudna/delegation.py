@@ -41,12 +41,6 @@ class DelegationError(ValueError):
     """A request cannot be performed without guessing or widening authority."""
 
 
-class PreparationFailed(DelegationError):
-    def __init__(self, reason: str, retained_paths: list[str]):
-        super().__init__(f"no workers started; inspect retained paths: {reason}")
-        self.retained_paths = retained_paths
-
-
 class ParentUnavailable(DelegationError):
     def __init__(self, message: str, reason: str, capture_state: str):
         super().__init__(message)
@@ -510,7 +504,6 @@ def _checkpoint(source: str, untracked_paths: list[str]) -> tuple[str, str]:
     entries = _git(source, "ls-files", "-v", "--stage", "-z").split("\0")[:-1]
     if any(not entry.startswith("H ") for entry in entries):
         raise DelegationError("checkpoint requires a resolved, non-sparse index without assume-unchanged entries")
-    tracked = {entry.partition("\t")[2] for entry in entries}
     if not isinstance(untracked_paths, list) or not all(isinstance(p, str) and p for p in untracked_paths):
         raise DelegationError("untracked_paths must list exact non-ignored files")
     if untracked_paths:
@@ -525,10 +518,19 @@ def _checkpoint(source: str, untracked_paths: list[str]) -> tuple[str, str]:
         _git(source, "update-index", "-z", "--index-info", env=env, stdin=os.fsencode(records))
         _git(source, "add", "-u", env=env)
         if untracked_paths:
-            _git(source, "add", "--", *untracked_paths, env=env)
-        captured = set(_git(source, "ls-files", "-z", env=env).split("\0")[:-1])
-        if captured - tracked != set(untracked_paths):
-            raise DelegationError("untracked file selection changed during checkpoint")
+            # Unlike add, update-index never traverses a replacement directory.
+            names = os.fsencode("\0".join(untracked_paths) + "\0")
+            try:
+                _git(source, "update-index", "--add", "-z", "--stdin", env=env, stdin=names)
+            except DelegationError as exc:
+                raise DelegationError(f"could not stage exact untracked files: {exc}") from exc
+            tracked = {entry.partition("\t")[2] for entry in entries}
+            captured = _git(source, "ls-files", "--stage", "-z", env=env).split("\0")[:-1]
+            modes = {e.partition("\t")[2]: e[:6] for e in captured}
+            additions = {path: modes[path] for path in modes.keys() - tracked}
+            if (additions.keys() != set(untracked_paths)
+                    or not set(additions.values()) <= {"100644", "100755", "120000"}):
+                raise DelegationError("untracked file selection changed during checkpoint")
         tree = _git(source, "write-tree", env=env)
         if (head != _git(source, "rev-parse", "HEAD") or original != index.read_bytes()
                 or _git(source, "diff", "--name-only", "--ignore-submodules=none", env=env)):
@@ -553,7 +555,7 @@ def _worktree_parent(source: str) -> Path:
 
 
 def prepare(store: SessionStore, *, parent_sid: str, parent_provider: str, cwd: str, workspace_owned: bool,
-            count: int, untracked_paths: list[str]) -> dict:
+            count: int, untracked_paths: list[str], _created: list[str] | None = None) -> dict:
     """Pin once for this group. The parent can resume work after preparation."""
     _check_shell(parent_sid, parent_provider)
     _coordinator(store, parent_sid, parent_provider)
@@ -584,15 +586,17 @@ def prepare(store: SessionStore, *, parent_sid: str, parent_provider: str, cwd: 
 
     directory.mkdir(mode=0o700, exist_ok=True)
     worktrees = []
-    created = []
-    try:
-        for _ in range(count):
+    created = [] if _created is None else _created
+    for _ in range(count):
+        # Defer cancellation only for the allocation and receipt update.
+        previous = signal.pthread_sigmask(signal.SIG_BLOCK, (signal.SIGINT, signal.SIGTERM, signal.SIGHUP))
+        try:
             target = tempfile.mkdtemp(prefix="delegate-", dir=str(directory))
             created.append(target)
-            _git(source, "worktree", "add", "--detach", target, base)
-            worktrees.append({**_workspace(target), "base": base, "source": source, "parent_sid": parent_sid})
-    except (ValueError, OSError, KeyboardInterrupt) as exc:
-        raise PreparationFailed(str(exc) or "interrupted", created) from exc
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+        _git(source, "worktree", "add", "--detach", target, base)
+        worktrees.append({**_workspace(target), "base": base, "source": source, "parent_sid": parent_sid})
     return {"outcome": "prepared", "head": head, "base": base, "worktrees": worktrees}
 
 
@@ -1433,13 +1437,20 @@ def main(argv: list[str] | None = None) -> int:
             handlers = {sig: signal.signal(sig, signal.default_int_handler) for sig in (signal.SIGTERM, signal.SIGHUP)}
             try:
                 if args.verb == "prepare":
-                    output = prepare(store, **payload)
-                else:
-                    output = asdict(run_job(Request(**payload), store))
-                    if output["coordination"] is None:
-                        del output["coordination"]
-                    if output["native_simplify"] is None:
-                        del output["native_simplify"]
+                    created = []
+                    try:
+                        output = prepare(store, _created=created, **payload)
+                        print(json.dumps(output), flush=True)
+                        return 0
+                    except (ValueError, OSError, KeyboardInterrupt) as exc:
+                        print(json.dumps({"outcome": "blocked", "retained_paths": created,
+                                          "error": redact_text(str(exc) or "interrupted")[:1000]}))
+                        return 1
+                output = asdict(run_job(Request(**payload), store))
+                if output["coordination"] is None:
+                    del output["coordination"]
+                if output["native_simplify"] is None:
+                    del output["native_simplify"]
             finally:
                 for sig, handler in handlers.items():
                     signal.signal(sig, handler)
@@ -1468,9 +1479,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if args.verb != "run" or (output["outcome"] == "completed" and output["cleanup"] == "complete") else 1
     except (OSError, ValueError, TypeError, KeyError, StoreError) as exc:
         output = {"outcome": "blocked", "error": redact_text(str(exc))[:1000]}
-        if isinstance(exc, PreparationFailed):
-            output["retained_paths"] = exc.retained_paths
-        elif args.verb == "preflight":
+        if args.verb == "preflight":
             output["reason"] = "preflight_error"
         elif args.verb == "settle" and isinstance(exc, PermissionError):
             # A projection refresh can fail after the decision has been fsynced.
