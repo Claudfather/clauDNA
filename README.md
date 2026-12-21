@@ -85,6 +85,8 @@ Codex receives its manifest-selected skill set and store/startup handlers; role 
 
 **Prefer a shared workflow with modes.** Before adding a skill, check whether an existing skill can carry the new behavior. The canonical catalog budget limits the text maintainers can add. Actual listings depend on host selection and manual-invocation rules.
 
+**Make research easy to reuse.** Give readers a concise conclusion and a way to check the details that matter to them. Keep consequential disagreements visible. A team receiving a plan should be able to implement it with the plan, the skill pack and the target codebase alone. See [Synthesis in clauDNA workflows](documentation/guides/SYNTHESIS.md) for current behavior and approved placements.
+
 **Descriptions are routing surfaces.** The `description` field is what the model reads when choosing a skill, so it states *when to reach for the skill*, never how the skill works internally: trigger conditions first, confusable siblings disambiguated in place ("For X, use /claudna:Y"), CLI flags documented only in `argument-hint`. The grammar is contract-bound and validator-enforced — see [SKILL_CONTRACT.md §2.1](./SKILL_CONTRACT.md).
 
 ## Skills
@@ -131,11 +133,15 @@ On a host without Claude Code's namespaced commands (Cursor, or an agent that re
 
 | Skill | Description |
 |-------|-------------|
+| `/synthesize` | Ask explicitly to combine selected research around a question. Returns a concise answer in chat with supporting detail, sources and unresolved disagreements. |
 | `/capture` | Save knowledge to the vault — a note you write, external content (URL / file / text), or the current session's learnings (bare `/capture`) |
 | `/index` | Organize the shared knowledge store; regenerate INDEX.md |
 | `/recall` | Orientation briefing — what the fleet and this project already know, before you start |
 | `/publish` | Distribute knowledge to other surfaces (bots, docs sites) |
 | `/claudron` | Claudron vault engine — `lookup` / `status` / `doctor` over the shared knowledge vault (needs the Claudron CLI); `doctor` applies the engine's migrations only after you confirm; save via `/capture` |
+
+For example, `/claudna:synthesize "What blocks checkout?" notes.md test-results.md`
+uses the two selected files. It leaves them unchanged and starts no new investigation.
 
 ### Git
 

@@ -84,7 +84,7 @@ stale while another process changes package or store files.
 
 <!-- BEGIN GENERATED PACKAGE SUPPORT -->
 
-Source package version: **0.40.0**. Generated declarations; native certification is **unknown**.
+Source package version: **0.40.1**. Generated declarations; native certification is **unknown**.
 
 | Host | Selected skills | Agent policy | Declared hook handlers | Baseline checks |
 |---|---:|---|---|---|
@@ -137,7 +137,7 @@ Source package version: **0.40.0**. Generated declarations; native certification
 | [weigh-development-paths](../../skills/weigh-development-paths/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [worktree](../../skills/worktree/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 
-Companion counts exclude each workflow’s SKILL.md. The package also includes 22 shared files and 9 role prompts. The host’s agent policy determines how a role can run.
+Companion counts exclude each workflow’s SKILL.md. The package also includes 23 shared files and 9 role prompts. The host’s agent policy determines how a role can run.
 
 [checkout-editor](../../agents/checkout-editor.md), [code-reviewer](../../agents/code-reviewer.md), [dbt-engineer](../../agents/dbt-engineer.md), [modal-ops](../../agents/modal-ops.md), [neon-analyst](../../agents/neon-analyst.md), [railway-ops](../../agents/railway-ops.md), [snowflake-analyst](../../agents/snowflake-analyst.md), [spec-reviewer](../../agents/spec-reviewer.md), [vercel-ops](../../agents/vercel-ops.md)
 
