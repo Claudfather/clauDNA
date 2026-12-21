@@ -141,7 +141,7 @@ Only after Step 3, record the start in the attempt. For an authorized standalone
 
 ### Step 5: Branch and implement
 
-Use the assigned isolated branch or create `implement/<slug>` from the selected base. Preserve unrelated edits. Work in logical commits, apply `engineering-principles.md`, run tests continuously and update relevant documentation. For an authorized cross-provider task use /claudna:delegate on a clean owned workspace. Pause writes until observed exit, inspect the diff, verify and settle. If the implementation conflicts with the plan, stop for a decision. In unattended mode preserve the branch, describe the conflict and return `blocked`.
+Use the assigned isolated branch or create `implement/<slug>` from the selected base. Preserve unrelated edits. Work in logical commits, apply `engineering-principles.md`, run tests continuously and update relevant documentation. For an authorized cross-provider task use /claudna:delegate with a clean exclusive workspace or let Delegate prepare isolated editors from the caller. Pause writes in each worker checkout until observed exit, inspect the diff, verify and settle. If the implementation conflicts with the plan, stop for a decision. In unattended mode preserve the branch, describe the conflict and return `blocked`.
 
 ### Step 6: Verify
 

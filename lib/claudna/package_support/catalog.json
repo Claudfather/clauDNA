@@ -332,7 +332,7 @@
       "requires_context": null
     },
     "delegate": {
-      "description": "Use when seeking other-provider opinions, execution or cleanup. For same-provider work or isolation, use /claudna:worktree.",
+      "description": "Use for other-provider opinions, implementation, parallel edits or cleanup. For same-provider work use /claudna:worktree.",
       "hosts": [
         "claude-code",
         "codex"
@@ -831,7 +831,7 @@
     "agents/spec-reviewer.md": "27422c452fe226bf12c00a83b5337d0d836697c3e0ec44c1fcb8bec959607185",
     "agents/vercel-ops.md": "f724612f520f945193a909319cc0a3cd1928d1bc9bcdf005b22eac4c003da5ee",
     "lib/claudna/__init__.py": "adec830c4941fa15c3414bb5de657bfc35bfca389f55f31d87adf006eb0ab960",
-    "lib/claudna/delegation.py": "37c946b1d02c4dd13c7601b1a4500508956201fe5145677154f7b38dc5ac5b27",
+    "lib/claudna/delegation.py": "1a327048f48b069cfdfef517f114297f293d8381c2ace7dc6de5302bc68f9f76",
     "lib/claudna/package_support/host-policy.json": "595056dad19cd8181e7ef69bd6ad67c9ebcbcb0d1578f4fb5532d95242418c51",
     "lib/claudna/redact.py": "5d6bd49696b23e9398c39c0a7f9cf8bf273c4d99f11f73d4358804155b60961f",
     "lib/claudna/referee.py": "e5b232e80db0d6ce9c8935a9217ecd0b0da967de747a94e1dfdecbeb01b269da",
@@ -907,7 +907,7 @@
     "skills/_shared/contracts/synthesis-contract.md": "f4a36a4738d7ac3ac63a9e51c274af06cccacd476b101554ef5e0ddd0e3bbc3e",
     "skills/_shared/documentation-standard.md": "74220b079783b9e2c2bacd9c35bb3c09290d5acd6c1f8c37465c2971c3df647f",
     "skills/_shared/infra-cli-contract.md": "820e5db70c7b6da88cc97fa0fadf7b4013130f25c881c24e2c10347be1b935db",
-    "skills/_shared/orchestration-guide.md": "42de68329acab1c172d98f57cf51c3e7cadf9b5cc8f3d62b82911ad94ea8a1c9",
+    "skills/_shared/orchestration-guide.md": "8e28559344c199cd58013f3e846d09a62c5798979052b2ca6d0814acf6f2cef7",
     "skills/_shared/output-guide.md": "6b85adcd806ea24ef289b82a9c30d26e9d8af85534b7c48535764789c0a61914",
     "skills/_shared/planning-standard.md": "e3d019f188ff24e6c21428c6b696aa2242eb811b2db0f5e9064747a9a1869d8d",
     "skills/_shared/pre-handoff-checklist.md": "aeef1c5ebfe82592b384fb7a9e21f531b7fea1c2d9cf35682e710e055f036345",
@@ -958,7 +958,7 @@
     "skills/audit/system/subagent-prompts.md": "f48485bcdbaacf6ad4ae881ee06aa587406f5ef08afa8a17242f7b43a1b56467",
     "skills/audit/system/system.md": "b4242563cc88160679dac646a81e31a44f68b820b46ac63bb57c897e4b572635",
     "skills/audit/tech-debt/tech-debt.md": "191b2c1d476e05ce572e011217524c72d207122df52a1a76e7b2458cc3348766",
-    "skills/build/SKILL.md": "f677e863a1323ead595c91d2e7bbfac9b69dda550d1f8fae1e973ab134355a57",
+    "skills/build/SKILL.md": "173ba3f5cc491dd2c96e874ac5ccdf23cd4bcdf16393b39bd5716c7813b75fb8",
     "skills/build/challenge-round-questions.md": "0932f0cfbc3d1d51f0719df29b8c20cc8564123d7e50a7bbb013bee048bdcaf5",
     "skills/build/engineering-principles.md": "14a95e4adf996ac91f59f69cbdec954b11745339c06c72ef3f1bda926a7b7867",
     "skills/build/red-flags-and-rationalizations.md": "3597a8f35a8b88154522d4f89462100e4f2918f0fa53cfb3960f72e1715bf247",
@@ -969,8 +969,8 @@
     "skills/claudron/status.md": "8a2d9112cead5802cb5464a21894e8430b9b889203e9e20bbb282d4be11493dc",
     "skills/cleanup-legacy-install/SKILL.md": "a65f292d370a895903dfb35526aa3e3cce6a03d55df605f86a1ab119744bf541",
     "skills/dbt/SKILL.md": "6849c0dd19677018fced69a54464b7af72950dd94976618e4f0e740ba821d1a8",
-    "skills/delegate/SKILL.md": "9f81267380305d091de44e0bfc6a672fea88475e6bcb3dfb76ae0bd2facaee9d",
-    "skills/delegate/native-clis.md": "2bfec9c5443371e4ed5f14a30d10118eac68d9bae5cdac66c263e7442ee58e1f",
+    "skills/delegate/SKILL.md": "f81acaf29efabcfc85fba9c8b14593e6dc7ef3bdac7c27092e0d8a5021de6441",
+    "skills/delegate/native-clis.md": "183b67bf908733b332b0fbf77d1110d32797c55c6a55d5523c4005147dc27b8a",
     "skills/deliver/SKILL.md": "617a8b171ba837f42da98ff504503f8baf54eae190a4b1cc2fd68098c4e32a8e",
     "skills/development-retro/SKILL.md": "2e22448e4f78ca0deae6af30ffb1c5e9601a7f11a92b92c3c107be83443b5481",
     "skills/extract-system-spec/SKILL.md": "8a8816ad0df037b941acf4484429201a7fedc30fbe22617b55ac1accf69cd9ce",

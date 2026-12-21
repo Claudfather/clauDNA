@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 from dataclasses import asdict, replace
+from pathlib import Path
 
 import pytest
 from conftest import ACTOR, ORIGIN
@@ -280,6 +281,76 @@ def test_dirty_workspace_and_logging_opt_out_do_not_launch(store, job, monkeypat
     monkeypatch.setenv("CLAUDNA_SESSION_STORE", "0")
     with pytest.raises(d.DelegationError, match="logging"):
         d.run_job(req, store)
+
+
+def prepare_one(store, req, **options):
+    payload = dict(parent_sid=req.parent_sid, parent_provider=req.parent_provider, cwd=req.cwd,
+                   workspace_owned=True, count=1, untracked_paths=[])
+    with pytest.MonkeyPatch.context() as patch:
+        patch.chdir(req.cwd)
+        return d.prepare(store, **{**payload, **options})
+
+
+def test_checkpoint_is_pinned_before_caller_resumes_and_retains_failed_edits(store, job, monkeypatch):
+    req, work = job
+    (work / ".gitignore").write_text("ignored\n")
+    (work / "ignored").write_text("local")
+    (work / "file [1]").write_bytes(b"\x00\x01")
+    batch = prepare_one(store, req, untracked_paths=["file [1]"])
+    receipt, = batch["worktrees"]
+    child = Path(receipt["root"])
+    assert not (child / "ignored").exists()
+    assert (child / "file [1]").read_bytes() == b"\x00\x01"
+    (work / "code.txt").write_text("parent continued")
+    worker(monkeypatch, "from pathlib import Path\np = Path('code.txt')\np.write_text(p.read_text() + ' edit')",
+           exit_code=1)
+    result = d.run_job(replace(req, prepared=receipt), store)
+    assert result.outcome == "failed" and result.cleanup == "complete"
+    d.settle(store, req.parent_sid, result.job_id, "rejected", "partial edit")
+    record = json.loads(store.session(req.parent_sid).paths.delegation_record(result.job_id).read_text())
+    assert record["cwd"] == str(child) and record["base"] == batch["base"]
+    assert (child / "code.txt").read_text() == "before edit"
+    assert (work / "code.txt").read_text() == "parent continued"
+
+
+@pytest.mark.parametrize("path", ["ignored", "code.txt", "../outside", "new*", ":(glob)*", "dir", ".git/index"])
+def test_checkpoint_rejects_nonliteral_or_unavailable_inputs(store, job, path):
+    req, work = job
+    (work / ".gitignore").write_text("ignored\n")
+    (work / "ignored").write_text("local")
+    (work / "dir").mkdir()
+    (work / "dir/file").touch()
+    with pytest.raises(d.DelegationError, match="untracked"):
+        prepare_one(store, req, untracked_paths=[path])
+    assert not (work.parent / "work-worktrees").exists()
+
+
+def test_checkpoint_clean_base_and_mismatched_receipts(store, job, blocked_request):
+    req, work = job
+    batch = prepare_one(store, req)
+    receipt, = batch["worktrees"]
+    assert batch["base"] == batch["head"] == d._git(req.cwd, "rev-parse", "HEAD")
+    for field, value in (("base", "a" * 40), ("inode", 0), ("parent_sid", "other"), ("root", str(work))):
+        assert "prepared" in blocked_request(replace(req, prepared={**receipt, field: value}))
+    assert "prepared" in blocked_request(replace(req, prepared=receipt, read_only=True))
+    (Path(receipt["root"]) / "code.txt").write_text("unreviewed")
+    assert "clean" in blocked_request(replace(req, prepared=receipt))
+
+
+def test_checkpoint_blocks_wrong_identity_or_redirected_git(store, job, monkeypatch):
+    req, work = job
+    with pytest.raises(d.DelegationError, match="owned-workspace"):
+        prepare_one(store, req, workspace_owned=False)
+    with pytest.raises(d.DelegationError, match="count"):
+        prepare_one(store, req, count=True)
+    with monkeypatch.context() as patch:
+        patch.setenv("CODEX_THREAD_ID", "other")
+        with pytest.raises(d.DelegationError, match="identity"):
+            prepare_one(store, req)
+    monkeypatch.setenv("GIT_INDEX_FILE", str(work / "other-index"))
+    with pytest.raises(d.DelegationError, match="GIT_INDEX_FILE"):
+        prepare_one(store, req)
+    assert not (work / "other-index").exists()
 
 
 @pytest.mark.parametrize("provider", ["codex", "claude"])
@@ -845,6 +916,8 @@ def test_lost_owner_protects_only_its_worktree_and_survives_peer_recovery(store,
         patch.setattr(d, "_observe", lost)
         lost_job = d.run_job(replace(req, read_only=True), store)
     assert lost_job.cleanup == "needs_attention"
+    with pytest.raises(d.DelegationError, match="unresolved worker"):
+        prepare_one(store, req)
     index = store.root / "delegation/active.json"
     before = json.loads(index.read_text())
     payload = store.session(req.parent_sid).paths.delegation_record(lost_job.job_id)

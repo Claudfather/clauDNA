@@ -53,6 +53,10 @@ assert "Bounded task. Own only: probe.txt." in sys.stdin.read()
 if expected_config := os.environ.get("EXPECTED_GIT_CONFIG"):
     assert os.environ.get("GIT_CONFIG_GLOBAL") == expected_config
     assert "GIT_DIR" not in os.environ and "GIT_INDEX_FILE" not in os.environ
+if edit := os.environ.get("FIXTURE_EDIT"):
+    assert Path("probe.txt").read_text() == "caller"
+    assert Path("new.txt").read_text() == "new"
+    Path("probe.txt").write_text(edit)
 Path(os.environ["WORKER_STARTED"]).touch()
 if release := os.environ.get("RELEASE_WORKER"):
     while not Path(release).exists():
@@ -79,16 +83,16 @@ for record in records:
     return env
 
 
-def process(harness, command, *, payload=None):
+def process(harness, command, *, payload=None, cwd=None):
     return subprocess.run(
-        command, input=json.dumps(payload) if payload is not None else "", cwd=harness["HOME"],
+        command, input=json.dumps(payload) if payload is not None else "", cwd=cwd or harness["HOME"],
         env=harness, capture_output=True, text=True, timeout=40,
     )
 
 
-def cli(harness, script, *args, payload=None):
+def cli(harness, script, *args, payload=None, cwd=None):
     result = process(harness, [sys.executable, "-B", "-S", str(ROOT / "scripts" / script), *map(str, args)],
-                     payload=payload)
+                     payload=payload, cwd=cwd)
     assert result.stderr == ""
     assert result.stdout, result
     return result.returncode, json.loads(result.stdout)
@@ -560,6 +564,70 @@ def running_worker(harness, payload, marker):
             stdout, stderr = handle.communicate(timeout=8)
         assert handle.returncode == 0 and not stderr, (stdout, stderr)
         assert json.loads(stdout)["cleanup"] == "complete"
+
+
+def test_same_claude_parent_prepares_two_editors_from_dirty_linked_checkout(harness, tmp_path):
+    harness = claude_shell(harness, SID)
+    capture_parent(harness, "claude")
+    req = fixture_job(harness, tmp_path, "claude", "codex")
+    primary = Path(req["cwd"])
+    caller = tmp_path / "caller linked"
+
+    def git(root, *args):
+        result = process(harness, ["git", "--no-optional-locks", "-C", str(root), *args])
+        assert not result.returncode, result.stderr
+        return result.stdout.strip()
+
+    git(primary, "worktree", "add", "-b", "feature", str(caller))
+    (caller / "probe.txt").write_text("base")
+    (caller / "gone").write_text("remove")
+    git(caller, "add", ".")
+    git(caller, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "caller")
+    (caller / "probe.txt").write_text("index")
+    (caller / "staged").write_text("added")
+    git(caller, "add", ".")
+    (caller / "probe.txt").write_text("caller")
+    (caller / "gone").unlink()
+    (caller / "new.txt").write_text("new")
+    (caller / "private").write_text("excluded")
+    index = Path(git(caller, "rev-parse", "--absolute-git-dir")) / "index"
+
+    def snapshot():
+        return (git(caller, "rev-parse", "HEAD"), git(caller, "symbolic-ref", "HEAD"), index.read_bytes(),
+                git(caller, "show-ref"), {p.name: p.read_bytes() for p in caller.iterdir()})
+
+    before = snapshot()
+    payload = dict(parent_sid=SID, parent_provider="claude", workspace_owned=True, cwd=str(caller),
+                   count=2, untracked_paths=["new.txt"])
+    rc, wrong = cli(harness, "delegate.py", "prepare", "--request", "-", payload=payload, cwd=primary)
+    assert rc == 1 and "calling checkout" in wrong["error"]
+    rc, batch = cli(harness, "delegate.py", "prepare", "--request", "-", payload=payload, cwd=caller)
+    assert rc == 0 and batch["outcome"] == "prepared", batch
+    assert batch["head"] == before[0] != git(primary, "rev-parse", "HEAD")
+    assert git(caller, "rev-parse", batch["base"] + "^") == before[0]
+    one, two = batch["worktrees"]
+    roots = [Path(item["root"]) for item in (one, two)]
+    assert len(set(roots + [primary, caller])) == 4
+    for tree in roots:
+        assert git(tree, "rev-parse", "HEAD") == batch["base"] and not git(tree, "status", "--porcelain")
+        assert (tree / "staged").read_text() == "added"
+        assert not (tree / "gone").exists() and not (tree / "private").exists()
+    edit = dict(req, cwd=str(caller), read_only=False)
+    with running_worker(dict(harness, FIXTURE_EDIT="one"), dict(edit, prepared=one), tmp_path / "one"):
+        with running_worker(dict(harness, FIXTURE_EDIT="two"), dict(edit, prepared=two), tmp_path / "two"):
+            assert [(root / "probe.txt").read_text() for root in roots] == ["one", "two"]
+            status = cli(harness, "delegate.py", "status", "--parent", SID)[1]
+            assert len(status["active"]["jobs"]) == 2
+            assert {p["parent_sid"] for p in status["active"]["jobs"]} == {SID}
+            rc, conflict = cli(harness, "delegate.py", "run", "--request", "-", payload=dict(edit, prepared=one))
+            assert rc == 1 and conflict["outcome"] == "busy"
+            rc, conflict = cli(harness, "delegate.py", "prepare", "--request", "-",
+                               payload=dict(payload, cwd=one["root"]), cwd=one["root"])
+            assert rc == 1 and "active editor" in conflict["error"]
+            assert snapshot() == before
+    assert snapshot() == before
+    assert all(git(root, "diff", "--name-only") == "probe.txt" for root in roots)
+    assert cli(harness, "delegate.py", "reconcile")[1]["outcome"] == "idle"
 
 
 def test_concurrent_cross_host_consults_and_independent_worktree_edits(harness, tmp_path):

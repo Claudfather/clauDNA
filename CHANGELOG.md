@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Delegate can run parallel editors in separate worktrees from one checkpoint of the calling checkout, including staged and unstaged changes and selected untracked files. The parent keeps its original branch, index and working files.
+
 ## [0.40.0] - 2026-12-20
 ### Fixed
 - Polish rejects duplicate reviews and rechecks that reuse a worker or completed wait under a new acceptance record.

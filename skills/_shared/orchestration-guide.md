@@ -2,7 +2,7 @@
 
 ## Cross-provider bounded work
 
-`/claudna:delegate` uses the other provider's native CLI under existing provider/account/billing authorization. Require actual recorded parent identity, a clean owned workspace and a meaningful check; parent writes pause until observed exit. Parent acceptance is separate from worker completion and is recorded in the existing lifecycle. The launcher owns its small bookkeeping and automatic cleanup; the caller owns the workspace and its existing pipeline. No handoff directories/transcript copies, guessed process reaping or replacement workers. Same-host subagents remain a different surface.
+`/claudna:delegate` uses the other provider's native CLI under existing provider/account/billing authorization. Require recorded parent identity and a meaningful check. Delegate can prepare isolated editors from one caller checkpoint. Keep each editing checkout exclusive until observed exit. Parent acceptance is separate from worker completion and is recorded in the existing lifecycle. The launcher owns its small bookkeeping and automatic cleanup; the caller owns the workspace and its existing pipeline. No handoff directories/transcript copies, guessed process reaping or replacement workers. Same-host subagents remain a different surface.
 
 **Codex:** Read `../_shared/codex-tools.md` before dispatch. Required independent review cannot be replaced by an inline self-review.
 
