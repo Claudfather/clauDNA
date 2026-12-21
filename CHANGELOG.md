@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A shared guide for organizing collected research and reviews, with approved workflow placements and instructions for testing whether agents consult it. The existing commands, storage behavior and review routes are unchanged.
+
 ## [0.40.0] - 2026-12-20
 ### Fixed
 - Polish rejects duplicate reviews and rechecks that reuse a worker or completed wait under a new acceptance record.

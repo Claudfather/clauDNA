@@ -28,4 +28,6 @@ clauDNA is a plugin pack (markdown skills/agents + shell hooks) shipped to Claud
 
 ## Codex source work
 
+For changes to research, planning or review workflows, check the [synthesis placements](documentation/guides/SYNTHESIS.md#approved-placements) before adding a step. Keep the method in [the shared guide](skills/_shared/synthesis.md). Verify the agent reads and uses it [when the trigger applies](documentation/guides/SKILL_AUTHORING_GUIDE.md#testing-shared-instructions).
+
 Read CLAUDE.md, applicable nested instructions and `skills/_shared/codex-tools.md`. Use actual exposed controls; bundled roles require complete filled prompts and real same-host spawn/wait. Global user settings/auth/plugins are not implementation targets. Preserve manifest-selected scope and Codex hook handlers; the generated support table derives their counts. Run fresh checks in isolated exports with private HOME/TMP; preserve baseline failures separately.

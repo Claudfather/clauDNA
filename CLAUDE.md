@@ -57,6 +57,7 @@ above require an explicit setup action. See [SETUP_GUIDE](./SETUP_GUIDE.md#optio
 
 ## Design Philosophy
 
+- **Share the method and keep decisions local.** Check the [synthesis placements](documentation/guides/SYNTHESIS.md#approved-placements) before changing how a workflow combines research or reviews. Point producers to [the shared guide](skills/_shared/synthesis.md) at the existing decision point. [Test retrieval and application](documentation/guides/SKILL_AUTHORING_GUIDE.md#testing-shared-instructions) separately.
 - **Prefer existing workflows.** Consider whether a lens or mode can serve the need before adding a skill. The canonical authoring catalog has a ceiling. The listings a host loads depend on its manifest and invocation settings. See [SKILL_CONTRACT.md §5.1](./SKILL_CONTRACT.md).
 - **Descriptions are routing surfaces.** State when to use the skill (trigger conditions first), name the confusable sibling ("For X, use /claudna:Y"), keep CLI flags in `argument-hint`, and never summarize the skill's workflow in its description — the model follows the summary instead of reading the body. Grammar is contract-bound: [SKILL_CONTRACT.md §2.1](./SKILL_CONTRACT.md).
 

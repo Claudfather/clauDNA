@@ -107,6 +107,10 @@ Every skill must satisfy [SKILL_CONTRACT.md](./SKILL_CONTRACT.md). The short ver
 - Update the explicit Cursor and Codex manifest lists according to each host's eligibility rules in [SKILL_CONTRACT §2.2](SKILL_CONTRACT.md#22-host-and-context-scoping).
 - Regenerate the support inventory with `python3 scripts/generate_package_support.py` and update routing fixtures when the change affects routing behavior.
 
+When a skill combines research or reviews, check its [approved role](documentation/guides/SYNTHESIS.md#approved-placements)
+and [test access to shared instructions](documentation/guides/SKILL_AUTHORING_GUIDE.md#testing-shared-instructions).
+Keep the trigger and output in the caller and the reusable method in one place.
+
 Run `make check-skills` for authoring violations, `make check-manifest` for host
 selection, and `make check` before pushing.
 
