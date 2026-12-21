@@ -36,7 +36,7 @@ Check `head`, `base` and each returned worktree before dispatch. A disposable in
 
 Each `run` request uses the original `cwd`, `read_only: false` and one distinct `prepared` object. Give workers relative paths in their own checkout. Keep a mapping of tasks, receipts and job IDs. Never fall back to editing the caller on failure. The launcher checks each detached worktree and records its actual cwd and base. The parent owns review and any authorized integration. Apply only reviewed worker changes relative to `base` and test the combined result. Avoid reapplying the caller's changes.
 
-Worker cleanup releases the claim. Preserve the checkouts for review. Follow [Worktree cleanup](../worktree/SKILL.md#step-6-merge-and-cleanup) only for verified task-created, clean checkouts after exit and preservation of results. Check ignored files too. Leave partial edits, uncertain ownership and interrupted preparation intact and report paths. Never force removal.
+Worker cleanup releases the claim. Preserve the checkouts for review. Follow [Worktree cleanup](../worktree/SKILL.md#step-6-merge-and-cleanup) only for verified task-created, clean checkouts after exit and preservation of results. Check ignored files too. Leave partial edits, uncertain ownership and interrupted preparation intact. Report every path in `retained_paths` if preparation fails. Never force removal.
 
 ## One-time launch approval
 

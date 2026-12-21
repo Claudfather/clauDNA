@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import sys
 from dataclasses import asdict, replace
@@ -323,6 +324,99 @@ def test_checkpoint_rejects_nonliteral_or_unavailable_inputs(store, job, path):
     with pytest.raises(d.DelegationError, match="untracked"):
         prepare_one(store, req, untracked_paths=[path])
     assert not (work.parent / "work-worktrees").exists()
+
+
+def test_checkpoint_does_not_trust_cached_index_stat(store, job):
+    req, work = job
+    code = work / "code.txt"
+    index = work / ".git/index"
+    d._git(req.cwd, "config", "core.trustctime", "false")
+    code.write_text("staged")
+    stamp = 1700000000
+    os.utime(code, (stamp, stamp))
+    d._git(req.cwd, "add", "code.txt")
+    os.utime(index, (stamp, stamp))
+    original = index.read_bytes()
+    code.write_text("latest")
+    os.utime(code, (stamp, stamp))
+    assert d._git(req.cwd, "diff", "--name-only") == "code.txt"
+    batch = prepare_one(store, req, count=2)
+    for item in batch["worktrees"]:
+        assert (Path(item["root"]) / "code.txt").read_text() == "latest"
+    assert index.read_bytes() == original and index.stat().st_mtime == stamp
+
+
+def test_checkpoint_keeps_split_index_readable(store, job):
+    req, work = job
+
+    def git(*args):
+        return subprocess.check_output(["git", "--no-optional-locks", *args], cwd=work)
+
+    git("config", "core.splitIndex", "true")
+    git("config", "splitIndex.sharedIndexExpire", "now")
+    git("config", "splitIndex.maxPercentChange", "0")
+    git("update-index", "--split-index")
+    index = work / ".git/index"
+    original = index.read_bytes()
+    shared = work / os.fsdecode(git("rev-parse", "--shared-index-path")).strip()
+    (work / "code.txt").write_text("latest")
+    receipt, = prepare_one(store, req)["worktrees"]
+    assert (Path(receipt["root"]) / "code.txt").read_text() == "latest"
+    assert index.read_bytes() == original and shared.is_file()
+    assert git("show", ":code.txt") == b"before"
+
+
+@pytest.mark.parametrize("race", [True, False])
+def test_checkpoint_never_expands_untracked_selection(store, job, monkeypatch, race):
+    req, work = job
+    selected = work / "input\n"
+
+    def replace_with_directory():
+        selected.mkdir()
+        (selected / "private").write_text("excluded")
+
+    if race:
+        selected.touch()
+        git = d._git
+
+        def change_after_listing(*args, **kwargs):
+            output = git(*args, **kwargs)
+            if "--others" in args:
+                selected.unlink()
+                replace_with_directory()
+            return output
+
+        monkeypatch.setattr(d, "_git", change_after_listing)
+    else:
+        (work / "input\r").touch()
+        replace_with_directory()
+    with pytest.raises(d.DelegationError, match="untracked"):
+        prepare_one(store, req, untracked_paths=[selected.name])
+    assert not (work.parent / "work-worktrees").exists()
+
+
+@pytest.mark.parametrize("failure", [KeyboardInterrupt(), OSError("checkout failed")])
+def test_prepare_reports_all_retained_paths(store, job, monkeypatch, capsys, failure):
+    req, work = job
+    git = d._git
+    targets = []
+
+    def interrupt(*args, **kwargs):
+        if args[1:3] == ("worktree", "add"):
+            targets.append(args[-2])
+            if sum(map(len, targets)) > 1000:
+                raise failure
+        return git(*args, **kwargs)
+
+    monkeypatch.setattr(d, "_git", interrupt)
+    monkeypatch.chdir(work)
+    raw = dict(parent_sid=req.parent_sid, parent_provider=req.parent_provider, cwd=req.cwd,
+               workspace_owned=True, count=100, untracked_paths=[])
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(raw).encode())))
+    assert d.main(["prepare", "--root", str(store.root), "--request", "-"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["outcome"] == "blocked" and result["retained_paths"] == targets
+    assert all(Path(path).is_dir() for path in targets)
 
 
 def test_checkpoint_clean_base_and_mismatched_receipts(store, job, blocked_request):
@@ -909,6 +1003,10 @@ def test_simultaneous_admission_and_exit(store, job, monkeypatch, mode):
 
 def test_lost_owner_protects_only_its_worktree_and_survives_peer_recovery(store, job, monkeypatch):
     req, work = job
+    peer = req
+    work = work.with_name("work-worktrees")
+    subprocess.run(["git", "clone", "-q", peer.cwd, str(work)], check=True)
+    req = replace(req, cwd=str(work))
     worker(monkeypatch)
     with monkeypatch.context() as patch:
         def lost(*args):
@@ -918,6 +1016,9 @@ def test_lost_owner_protects_only_its_worktree_and_survives_peer_recovery(store,
     assert lost_job.cleanup == "needs_attention"
     with pytest.raises(d.DelegationError, match="unresolved worker"):
         prepare_one(store, req)
+    with pytest.raises(d.DelegationError, match="destination"):
+        prepare_one(store, peer)
+    assert not list(work.glob("delegate-*"))
     index = store.root / "delegation/active.json"
     before = json.loads(index.read_text())
     payload = store.session(req.parent_sid).paths.delegation_record(lost_job.job_id)
@@ -925,8 +1026,6 @@ def test_lost_owner_protects_only_its_worktree_and_survives_peer_recovery(store,
     for read_only in (True, False):
         conflict = d.run_job(replace(req, read_only=read_only), store)
         assert conflict.outcome == "needs_attention" and conflict.coordination["job_id"] == lost_job.job_id
-    peer = replace(req, cwd=str(work.parent / "other"))
-    subprocess.run(["git", "clone", "-q", str(work), peer.cwd], check=True)
     with monkeypatch.context() as patch:
         def interrupted(*args):
             raise OSError("interrupted removal")

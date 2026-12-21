@@ -41,6 +41,12 @@ class DelegationError(ValueError):
     """A request cannot be performed without guessing or widening authority."""
 
 
+class PreparationFailed(DelegationError):
+    def __init__(self, reason: str, retained_paths: list[str]):
+        super().__init__(f"no workers started; inspect retained paths: {reason}")
+        self.retained_paths = retained_paths
+
+
 class ParentUnavailable(DelegationError):
     def __init__(self, message: str, reason: str, capture_state: str):
         super().__init__(message)
@@ -271,18 +277,20 @@ class NativeObservation:
             self.invalid, self.response = True, ""
 
 
-def _git(cwd: str, *args: str, env: dict | None = None) -> str:
+def _git(cwd: str, *args: str, env: dict | None = None, stdin: bytes | None = None) -> str:
     try:
-        result = subprocess.run(["git", "--no-optional-locks", "-c", "core.fsmonitor=", *args], cwd=cwd,
-                                capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS, env=env)
+        result = subprocess.run(["git", "--no-optional-locks", "-c", "core.fsmonitor=",
+                                 "-c", "core.splitIndex=false", *args], cwd=cwd,
+                                capture_output=True, input=stdin, timeout=GIT_TIMEOUT_SECONDS, env=env)
     except subprocess.TimeoutExpired as exc:
         raise DelegationError(f"git {args[0]} timed out after {GIT_TIMEOUT_SECONDS} seconds") from exc
     if result.returncode:
         if args[0] == "rev-parse":
             raise DelegationError("workspace must be an existing Git checkout with a committed baseline")
-        detail = result.stderr.strip().partition("\n")[0] or f"exit code {result.returncode}"
+        detail = os.fsdecode(result.stderr).strip().partition("\n")[0] or f"exit code {result.returncode}"
         raise DelegationError(f"git {args[0]} failed: {redact_text(detail)}")
-    return result.stdout.removesuffix("\n")
+    # Git's -z paths can contain both CR and LF. Never translate line endings.
+    return os.fsdecode(result.stdout).removesuffix("\n")
 
 
 def _check_lifecycle_file(parent: SessionHandle) -> None:
@@ -495,26 +503,32 @@ def _check_git_environment() -> None:
 
 
 def _checkpoint(source: str, untracked_paths: list[str]) -> tuple[str, str]:
-    """Materialize the caller's working versions using a disposable copy of its index."""
+    """Materialize working versions without inheriting the caller's cached stat data."""
     head = _git(source, "rev-parse", "HEAD")
-    entries = _git(source, "ls-files", "-v", "-z").split("\0")
-    if any(entry and not entry.startswith("H ") for entry in entries):
+    index = Path(_git(source, "rev-parse", "--absolute-git-dir")) / "index"
+    original = index.read_bytes()
+    entries = _git(source, "ls-files", "-v", "--stage", "-z").split("\0")[:-1]
+    if any(not entry.startswith("H ") for entry in entries):
         raise DelegationError("checkpoint requires a resolved, non-sparse index without assume-unchanged entries")
+    tracked = {entry.partition("\t")[2] for entry in entries}
     if not isinstance(untracked_paths, list) or not all(isinstance(p, str) and p for p in untracked_paths):
         raise DelegationError("untracked_paths must list exact non-ignored files")
     if untracked_paths:
         untracked = set(_git(source, "ls-files", "--others", "--exclude-standard", "-z").split("\0"))
         if any(p not in untracked or p.endswith("/") for p in untracked_paths):
             raise DelegationError("select only exact, non-ignored untracked files at the caller root")
-    index = Path(_git(source, "rev-parse", "--absolute-git-dir")) / "index"
     with tempfile.TemporaryDirectory(prefix="delegate-index-") as tmp:
         private = Path(tmp) / "index"
-        original = index.read_bytes()
-        private.write_bytes(original)
         env = dict(os.environ, GIT_INDEX_FILE=str(private), GIT_LITERAL_PATHSPECS="1")
-        _git(source, "add", "-u", "--", ".", env=env)
+        # A newer index timestamp can make a same-size, same-mtime edit look clean.
+        records = "".join(entry[2:] + "\0" for entry in entries)
+        _git(source, "update-index", "-z", "--index-info", env=env, stdin=os.fsencode(records))
+        _git(source, "add", "-u", env=env)
         if untracked_paths:
             _git(source, "add", "--", *untracked_paths, env=env)
+        captured = set(_git(source, "ls-files", "-z", env=env).split("\0")[:-1])
+        if captured - tracked != set(untracked_paths):
+            raise DelegationError("untracked file selection changed during checkpoint")
         tree = _git(source, "write-tree", env=env)
         if (head != _git(source, "rev-parse", "HEAD") or original != index.read_bytes()
                 or _git(source, "diff", "--name-only", "--ignore-submodules=none", env=env)):
@@ -560,9 +574,14 @@ def prepare(store: SessionStore, *, parent_sid: str, parent_provider: str, cwd: 
             raise DelegationError(prior["reason"])
         if any(claim.conflicts(caller, True) for claim in claims):
             raise DelegationError("caller has an active editor or unresolved worker")
+        directory = _worktree_parent(source).resolve()
+        # Only ancestors matter here. Sibling checkouts below the container
+        # are independent and may already have running editors.
+        if (any(directory.is_relative_to(claim.state["workspace"]["root"]) for claim in claims)
+                or any((p / ".git").exists() for p in (directory, *directory.parents))):
+            raise DelegationError("worktree destination is inside another checkout or protected workspace")
         head, base = _checkpoint(source, untracked_paths)
 
-    directory = _worktree_parent(source)
     directory.mkdir(mode=0o700, exist_ok=True)
     worktrees = []
     created = []
@@ -572,8 +591,8 @@ def prepare(store: SessionStore, *, parent_sid: str, parent_provider: str, cwd: 
             created.append(target)
             _git(source, "worktree", "add", "--detach", target, base)
             worktrees.append({**_workspace(target), "base": base, "source": source, "parent_sid": parent_sid})
-    except (ValueError, OSError) as exc:
-        raise DelegationError(f"no workers started; inspect retained paths {created}: {exc}") from exc
+    except (ValueError, OSError, KeyboardInterrupt) as exc:
+        raise PreparationFailed(str(exc) or "interrupted", created) from exc
     return {"outcome": "prepared", "head": head, "base": base, "worktrees": worktrees}
 
 
@@ -1408,20 +1427,19 @@ def main(argv: list[str] | None = None) -> int:
             if args.parent is not None:
                 raise DelegationError("preflight uses the current native identity; omit --parent")
             output = preflight(store, args.host or "codex", args.provider)
-        elif args.verb == "prepare":
+        elif args.verb in ("prepare", "run"):
             if args.request != "-":
-                raise DelegationError("prepare requires --request -")
-            output = prepare(store, **payload)
-        elif args.verb == "run":
-            if args.request != "-":
-                raise DelegationError("run requires --request -")
+                raise DelegationError(f"{args.verb} requires --request -")
             handlers = {sig: signal.signal(sig, signal.default_int_handler) for sig in (signal.SIGTERM, signal.SIGHUP)}
             try:
-                output = asdict(run_job(Request(**payload), store))
-                if output["coordination"] is None:
-                    del output["coordination"]
-                if output["native_simplify"] is None:
-                    del output["native_simplify"]
+                if args.verb == "prepare":
+                    output = prepare(store, **payload)
+                else:
+                    output = asdict(run_job(Request(**payload), store))
+                    if output["coordination"] is None:
+                        del output["coordination"]
+                    if output["native_simplify"] is None:
+                        del output["native_simplify"]
             finally:
                 for sig, handler in handlers.items():
                     signal.signal(sig, handler)
@@ -1450,7 +1468,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if args.verb != "run" or (output["outcome"] == "completed" and output["cleanup"] == "complete") else 1
     except (OSError, ValueError, TypeError, KeyError, StoreError) as exc:
         output = {"outcome": "blocked", "error": redact_text(str(exc))[:1000]}
-        if args.verb == "preflight":
+        if isinstance(exc, PreparationFailed):
+            output["retained_paths"] = exc.retained_paths
+        elif args.verb == "preflight":
             output["reason"] = "preflight_error"
         elif args.verb == "settle" and isinstance(exc, PermissionError):
             # A projection refresh can fail after the decision has been fsynced.

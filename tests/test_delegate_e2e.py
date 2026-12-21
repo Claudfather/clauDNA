@@ -566,6 +566,22 @@ def running_worker(harness, payload, marker):
         assert json.loads(stdout)["cleanup"] == "complete"
 
 
+def test_prepare_does_not_write_inside_active_checkout(harness, tmp_path):
+    harness = claude_shell(harness, SID)
+    capture_parent(harness, "claude")
+    req = fixture_job(harness, tmp_path, "claude", "codex")
+    dest = tmp_path / "work-worktrees"
+    assert process(harness, ["git", "-C", req["cwd"], "add", "probe.txt"]).returncode == 0
+    assert process(harness, ["git", "clone", "-q", req["cwd"], str(dest)]).returncode == 0
+    payload = dict(parent_sid=SID, parent_provider="claude", workspace_owned=True, cwd=req["cwd"],
+                   count=1, untracked_paths=[])
+    with running_worker(harness, dict(req, cwd=str(dest), read_only=False), tmp_path / "holder"):
+        rc, result = cli(harness, "delegate.py", "prepare", "--request", "-", payload=payload, cwd=req["cwd"])
+        assert rc == 1 and "destination" in result["error"]
+        assert not list(dest.glob("delegate-*"))
+        assert not (Path(req["cwd"]) / ".git/worktrees").exists()
+
+
 def test_same_claude_parent_prepares_two_editors_from_dirty_linked_checkout(harness, tmp_path):
     harness = claude_shell(harness, SID)
     capture_parent(harness, "claude")
@@ -624,6 +640,8 @@ def test_same_claude_parent_prepares_two_editors_from_dirty_linked_checkout(harn
             rc, conflict = cli(harness, "delegate.py", "prepare", "--request", "-",
                                payload=dict(payload, cwd=one["root"]), cwd=one["root"])
             assert rc == 1 and "active editor" in conflict["error"]
+            rc, sibling = cli(harness, "delegate.py", "prepare", "--request", "-", payload=payload, cwd=caller)
+            assert rc == 0 and sibling["base"] != before[0]
             assert snapshot() == before
     assert snapshot() == before
     assert all(git(root, "diff", "--name-only") == "probe.txt" for root in roots)
