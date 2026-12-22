@@ -107,6 +107,17 @@ def test_review_modes_use_one_impact_scale_and_keep_questions_separate():
     assert "Questions" in rubric and "file:line" in rubric
 
 
+def test_plan_review_can_stop_without_unlocking_execution():
+    forge = skill("forge")
+    assert "Zero new forks is valid" in forge and "Fold each open finding" not in forge
+    review = skill("ironclad")
+    assert "Apply the Phase 10 stopping rules" in review.split("## Automatic eligibility")[0]
+    loop = review.split("### Phase 10:", 1)[1].split("## `--lens", 1)[0]
+    assert loop.index("optional improvement alone never triggers") < loop.index("forge --reforge")
+    assert "every mandatory lens" in loop
+    assert "Ready for implementation." not in review
+
+
 def test_deliver_forwards_review_settings_and_polish_owns_the_defaults():
     for route in ("deliver", "polish"):
         hint = skill(route).split("---", 2)[1]
@@ -114,9 +125,9 @@ def test_deliver_forwards_review_settings_and_polish_owns_the_defaults():
             assert flag in hint
     deliver = skill("deliver")
     assert "../polish/SKILL.md#review-settings" in deliver
-    assert "prior rounds" in deliver and "--review-target 2" not in deliver
+    assert "prior rounds" in deliver and not re.search(r"--review-target \d", deliver)
     polish = skill("polish")
-    assert "--review-target 2 --continue-above-target high" in polish
+    assert "--review-target 1 --continue-above-target high" in polish
     assert "--rounds N" in polish and "hard limit" in polish
 
 

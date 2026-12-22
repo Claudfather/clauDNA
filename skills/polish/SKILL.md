@@ -19,7 +19,7 @@ Accept a Build handoff or explicit PRs. Use the [result contract](../_shared/con
 
 ### Review settings
 
-Default to `--review-target 2 --continue-above-target high` per slice. Finish earlier when ready. Validate settings before dispatch. Both counts must be positive integers.
+Default new slices to `--review-target 1 --continue-above-target high`. Defer Low and Medium findings from the first review. An approved change with only advisory feedback needs no extra commit or review. Use `--review-target 2` to opt into one round of advisory fixes. Preserve explicit and resumed settings. Validate positive round counts before dispatch.
 
 - `--review-target N` sets the first round that defers Low and Medium.
 - `--continue-above-target` sets the minimum severity for further fixes from that round onward. With `high`, fix High and Critical. With `critical`, fix Critical and hold remaining High findings for the owner.
@@ -88,11 +88,11 @@ Carry deferred IDs into the handoff and draft sanitized PR follow-ups within dis
 Return an approved handoff only when no selected fixes remain, with explicit independent approval on the final tested inputs, every applicable joint approval, verified closure of previously required findings and no outstanding required changes or missing evidence. A final `REQUEST_CHANGES` always holds. Never turn an exhausted limit into approval.
 </HARD-GATE>
 
-### Example with the default target of two
+### Example with the default target of one
 
 | Round | Confirmed findings | Next action |
 | --- | --- | --- |
-| 1 | 1 Critical, 2 High, 3 Medium | Fix all six and review again. |
+| 1 | 1 Critical, 2 High, 3 Medium | Fix the Critical and High findings, defer the Medium findings and review again. |
 | 2 | 1 High, 2 Medium, 4 Low | Fix the High and defer the rest. |
 | 3 | 1 new High, 3 Low | The previous High closed. Fix the new High and defer the Low findings. |
 | 4 | 2 Medium, 1 Low | With final approval and all checks satisfied, hand off with follow-ups. |
