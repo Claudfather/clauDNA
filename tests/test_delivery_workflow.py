@@ -134,10 +134,10 @@ def test_deliver_forwards_review_settings_and_polish_owns_the_defaults():
 def test_polish_default_actions_cover_every_rating_in_the_reviewer_rubric():
     # Read the decision table the coordinator actually receives.
     table = skill("polish").split("| Severity | Before target | At or beyond target |", 1)[1]
-    assert re.findall(r"^\| (\w+) \| (\w+) \| (\w+) \|$", table.split("\n\n", 1)[0], re.M) == [
+    assert re.findall(r"^\| (\w+) \| (\w+) \| ([^|\n]+) \|$", table.split("\n\n", 1)[0], re.M) == [
         ("Critical", "Fix", "Fix"),
         ("High", "Fix", "Fix"),
-        ("Medium", "Fix", "Defer"),
+        ("Medium", "Fix", "Defer unless covered in round one"),
         ("Low", "Fix", "Defer"),
     ]
 

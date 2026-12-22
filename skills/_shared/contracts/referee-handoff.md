@@ -26,6 +26,16 @@ The referee never approves a round, edits files or opens new findings.
    a prior required finding. Reopened defects, repeated required failures,
    insufficient evidence and exhausted allowances keep their ordinary safeguards.
 
+For mixed work, use the [Polish selection rules](../../polish/SKILL.md#review-settings).
+Set `Slice.inherited_defaults` only for new slices with verified inherited target
+and threshold. Explicit and resumed settings never qualify. Derive
+`SlateFinding.scope` from the tested revision and authorized assignments.
+Use a repository-qualified PR, owner, code path, check IDs and reviewer IDs.
+Mark a Medium `straightforward` only after verifying the whole in-scope change
+adds no checks or reviewers to the required fix. Missing proof defers it.
+Supply `proof_ready` only for eligible advisory IDs with verified checks.
+Mixed work never starts a convergence call.
+
 ## One native assignment
 
 Use only a [qualified](../../documentation/guides/REFEREE_VERIFICATION.md)
@@ -68,9 +78,14 @@ No automatic filing or outcome tracking.
   whole selection. Unknown progress or a required regression stops extensions.
   Account for each advisory regression against an equal or greater closure
   and require a verified surplus. Recheck dependencies and all affected pins.
-- With no edits and a rejection, allow at most one independent verdict recheck
-  on identical facts within the allowance. Withhold prior opinions and the
-  ruling. A repeated rejection or missing approval holds the affected slice.
+- With no edits and a rejection, use the recorded `independent-recheck` decision
+  once, including a verified fallback that defers all eligible advisories.
+  Require an available slot and permission on every affected slice. Set
+  `Slice.verdict_recheck_allowed` false where prohibited. Without a qualifying
+  decision, hold. Give fresh independent reviewers identical facts for the
+  rejected assignments. Withhold prior opinions and the ruling. Preserve
+  unchanged approvals and charge one round per affected slice. A repeated
+  rejection or missing approval holds the slice. Never ask the referee again.
 
 ## Private inputs and offline checks
 
