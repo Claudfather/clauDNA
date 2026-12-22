@@ -8,6 +8,8 @@ The qa skill (skills/qa/deep-crawl.md) writes each job with the Write tool and r
 A route reaches the browser from the job file, never from a command line or from
 program text.
 
+Chromium starts with its own sandbox on; CLAUDNA_CHROMIUM_SANDBOX=0 turns it off.
+
 Verbs and the job fields each reads:
 
     shot     url, width, height, output
@@ -99,12 +101,20 @@ def playwright_session() -> _PlaywrightSession:
 
 
 async def launch_chromium(playwright, **options):
+    """Launch Chromium with its own sandbox on, unless CLAUDNA_CHROMIUM_SANDBOX=0."""
+    sandbox = os.environ.get("CLAUDNA_CHROMIUM_SANDBOX") != "0"
+    if not sandbox:
+        print("crawl_page: Chromium's sandbox is off (CLAUDNA_CHROMIUM_SANDBOX=0).", file=sys.stderr)
     try:
-        return await playwright.chromium.launch(**options)
+        return await playwright.chromium.launch(chromium_sandbox=sandbox, **options)
     except Exception as err:  # noqa: BLE001 — translate executable/startup errors only
-        raise BrowserRuntimeError(
-            _browser_setup_message("Playwright could not launch Chromium")
-        ) from err
+        message = _browser_setup_message("Playwright could not launch Chromium")
+        if sandbox:
+            message += (
+                " If Chromium is installed, its sandbox may be unable to start (common in containers and when"
+                " running as root); set CLAUDNA_CHROMIUM_SANDBOX=0 to run without it."
+            )
+        raise BrowserRuntimeError(message) from err
 
 
 def load_job(verb: str, job_path: Path) -> dict:
