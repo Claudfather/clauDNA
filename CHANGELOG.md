@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Changed
-- The QA crawl and the video recipe start Chromium with Chromium's own sandbox on. `CLAUDNA_CHROMIUM_SANDBOX=0` turns it off, and the run says so. If a launch fails with the sandbox on, the message names it as a possible cause.
+- The QA crawl and the video recipe start Chromium with Chromium's own sandbox on. `CLAUDNA_CHROMIUM_SANDBOX=0` turns it off, and the run says so. If the crawl's launch fails with the sandbox on, the message names it as a possible cause.
 
 ## [0.41.0] - 2026-12-21
 ### Added

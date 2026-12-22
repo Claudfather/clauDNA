@@ -259,7 +259,7 @@ def test_chromium_launches_with_its_sandbox_on(tmp_path, capsys, chromium, verb)
     assert "sandbox is off" not in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("value", ["1", ""])
+@pytest.mark.parametrize("value", ["1", "", "false", "off"])
 def test_only_zero_turns_the_sandbox_off(tmp_path, chromium, monkeypatch, value):
     monkeypatch.setenv("CLAUDNA_CHROMIUM_SANDBOX", value)
     job, _ = _browser_job(tmp_path, "shot")
@@ -292,6 +292,8 @@ def test_failed_launch_names_the_sandbox_and_the_switch(tmp_path, capsys, chromi
     assert "sandbox may be unable to start" in err
     assert "in containers" in err
     assert "as root" in err
+    assert "Ubuntu 23.10" in err
+    assert "the user's choice" in err
     assert "CLAUDNA_CHROMIUM_SANDBOX=0" in err
 
 

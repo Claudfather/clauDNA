@@ -111,8 +111,9 @@ async def launch_chromium(playwright, **options):
         message = _browser_setup_message("Playwright could not launch Chromium")
         if sandbox:
             message += (
-                " If Chromium is installed, its sandbox may be unable to start (common in containers and when"
-                " running as root); set CLAUDNA_CHROMIUM_SANDBOX=0 to run without it."
+                " If Chromium is installed, its sandbox may be unable to start (common in containers, when running"
+                " as root and on Ubuntu 23.10 or later). Running without it is the user's choice: they can set"
+                " CLAUDNA_CHROMIUM_SANDBOX=0."
             )
         raise BrowserRuntimeError(message) from err
 

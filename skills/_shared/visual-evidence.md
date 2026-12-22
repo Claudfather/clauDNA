@@ -114,8 +114,10 @@ try {
 }
 ```
 
-The recipe keeps Chromium's own sandbox on; set `CLAUDNA_CHROMIUM_SANDBOX=0` only
-where the sandbox cannot start, such as in some containers or when running as root.
+The recipe keeps Chromium's own sandbox on. Never set `CLAUDNA_CHROMIUM_SANDBOX`
+yourself: if the launch fails because the sandbox cannot start (some containers,
+running as root, or a downloaded Chromium on Ubuntu 23.10 or later), stop and tell
+the user. Turning it off with `CLAUDNA_CHROMIUM_SANDBOX=0` is their choice.
 
 Use the project's installed browser, or an explicitly supported installed channel
 such as `chrome`; do not guess browser-cache paths or install global dependencies
