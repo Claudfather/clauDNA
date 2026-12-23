@@ -25,6 +25,12 @@ crawl_page = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(crawl_page)
 
 
+@pytest.fixture(autouse=True)
+def _no_sandbox_switch(monkeypatch):
+    """The host's own setting must not steer what these tests see."""
+    monkeypatch.delenv("CLAUDNA_CHROMIUM_SANDBOX", raising=False)
+
+
 def _job(scratch: Path, name: str, body: object) -> Path:
     jobs = scratch / "jobs"
     jobs.mkdir(parents=True, exist_ok=True)
@@ -213,6 +219,82 @@ def test_browser_startup_failure_is_actionable_and_creates_no_outputs(tmp_path, 
     assert "Traceback" not in captured.err
     assert captured.out == ""
     assert not output.exists()
+
+
+class _RecordingChromium:
+    """Records how Chromium was launched, then fails so no browser is needed."""
+
+    def __init__(self):
+        self.launches = []
+
+    async def launch(self, **options):
+        self.launches.append(options)
+        raise RuntimeError("fake launch failure")
+
+
+@pytest.fixture
+def chromium(monkeypatch):
+    recorder = _RecordingChromium()
+
+    class Session:
+        chromium = recorder
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+    monkeypatch.setattr(crawl_page, "playwright_session", Session)
+    return recorder
+
+
+@pytest.mark.parametrize("verb", ["shot", "console", "deep", "chat"])
+def test_chromium_launches_with_its_sandbox_on(tmp_path, capsys, chromium, verb):
+    job, _ = _browser_job(tmp_path, verb)
+
+    crawl_page.main([verb, str(job)])
+
+    assert chromium.launches == [{"headless": True, "chromium_sandbox": True}]
+    assert "sandbox is off" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["1", "", "false", "off"])
+def test_only_zero_turns_the_sandbox_off(tmp_path, chromium, monkeypatch, value):
+    monkeypatch.setenv("CLAUDNA_CHROMIUM_SANDBOX", value)
+    job, _ = _browser_job(tmp_path, "shot")
+
+    crawl_page.main(["shot", str(job)])
+
+    assert chromium.launches == [{"headless": True, "chromium_sandbox": True}]
+
+
+@pytest.mark.parametrize("verb", ["shot", "console", "deep", "chat"])
+def test_switch_turns_the_sandbox_off_and_says_so(tmp_path, capsys, chromium, monkeypatch, verb):
+    monkeypatch.setenv("CLAUDNA_CHROMIUM_SANDBOX", "0")
+    job, _ = _browser_job(tmp_path, verb)
+
+    crawl_page.main([verb, str(job)])
+    err = capsys.readouterr().err
+
+    assert chromium.launches == [{"headless": True, "chromium_sandbox": False}]
+    assert "Chromium's sandbox is off (CLAUDNA_CHROMIUM_SANDBOX=0)" in err
+    assert "may be unable to start" not in err
+
+
+@pytest.mark.parametrize("verb", ["shot", "console", "deep", "chat"])
+def test_failed_launch_names_the_sandbox_and_the_switch(tmp_path, capsys, chromium, verb):
+    job, _ = _browser_job(tmp_path, verb)
+
+    assert crawl_page.main([verb, str(job)]) == 2
+    err = capsys.readouterr().err
+
+    assert "sandbox may be unable to start" in err
+    assert "in containers" in err
+    assert "as root" in err
+    assert "Ubuntu 23.10" in err
+    assert "the user's choice" in err
+    assert "CLAUDNA_CHROMIUM_SANDBOX=0" in err
 
 
 def test_navigation_failure_remains_a_crawl_finding_after_browser_startup(tmp_path, capsys, monkeypatch):

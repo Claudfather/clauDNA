@@ -33,6 +33,8 @@ For each discovered route, capture screenshots at three viewports:
 
 Every browser step runs one bundled script, `<claudna-root>/scripts/crawl_page.py` (resolve `<claudna-root>` per `../_shared/claudna-root.md`). A route found on the site goes into a JSON job file in `<scratch>`, written with the Write tool, and never into a command line or program text. Name job files by number (`<scratch>/jobs/job-001.json`), never after a route. Every raw output path in a job must stay inside `<scratch>`. After review, copy only deliberately selected and redacted evidence into `<artifacts>`; a chat-only run must not create job or evidence files. `<route-slug>`, the name of a route's files and the `deep` verb's `page_name`, must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`: replace every other character of the route with `-`, drop leading characters that are not letters or digits, cut it to 100 characters, and use `home` when nothing is left. The runner refuses a job that breaks either rule.
 
+The runner starts Chromium with its own sandbox on. Never set `CLAUDNA_CHROMIUM_SANDBOX` yourself. If a launch fails because the sandbox cannot start (some containers, running as root, or a downloaded Chromium on Ubuntu 23.10 or later), stop and tell the user; with `--auto`, end as `blocked` and name the cause. Turning it off with `CLAUDNA_CHROMIUM_SANDBOX=0` is the user's choice, and the runner then says that it is off. Where you start the browser yourself, as in the interaction pass or the token extraction, pass `chromium_sandbox=True` (Python) or `chromiumSandbox: true` (Node), unless the user has set that variable to `0`: Playwright's own default is off.
+
 ### Screenshot recipe
 
 For each route and viewport, write a job:

@@ -92,7 +92,9 @@ that function performs the real navigation, assertions and any selected screensh
 inside scratch:
 
 ```javascript
-const browser = await chromium.launch({ headless: true });
+const chromiumSandbox = process.env.CLAUDNA_CHROMIUM_SANDBOX !== '0';
+if (!chromiumSandbox) console.warn("Chromium's sandbox is off (CLAUDNA_CHROMIUM_SANDBOX=0).");
+const browser = await chromium.launch({ headless: true, chromiumSandbox });
 let context;
 try {
   context = await browser.newContext({
@@ -111,6 +113,11 @@ try {
   finally { await browser.close(); }
 }
 ```
+
+The recipe keeps Chromium's own sandbox on. Never set `CLAUDNA_CHROMIUM_SANDBOX`
+yourself: if the launch fails because the sandbox cannot start (some containers,
+running as root, or a downloaded Chromium on Ubuntu 23.10 or later), stop and tell
+the user. Turning it off with `CLAUDNA_CHROMIUM_SANDBOX=0` is their choice.
 
 Use the project's installed browser, or an explicitly supported installed channel
 such as `chrome`; do not guess browser-cache paths or install global dependencies
