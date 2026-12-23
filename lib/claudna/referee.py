@@ -804,6 +804,28 @@ def project_convergence(
 
 
 @dataclass(frozen=True)
+class FixScope:
+    """Coordinator-verified requirements for the combined change on a pinned PR."""
+
+    pr: str
+    owner: str
+    code_path: str
+    checks: tuple[str, ...]
+    reviewers: tuple[str, ...]
+
+    def complete(self) -> bool:
+        return (all(_present(value) for value in (self.pr, self.owner, self.code_path))
+                and all(isinstance(ids, tuple) and ids and all(map(_present, ids))
+                        for ids in (self.checks, self.reviewers)))
+
+    def covers(self, other: FixScope) -> bool:
+        return (self.complete() and other.complete()
+                and (self.pr, self.owner, self.code_path) == (other.pr, other.owner, other.code_path)
+                and set(other.checks).issubset(self.checks)
+                and set(other.reviewers).issubset(self.reviewers))
+
+
+@dataclass(frozen=True)
 class SlateFinding:
     """Caller-verified same-defect identity and proposed ratings for this snapshot."""
 
@@ -813,6 +835,8 @@ class SlateFinding:
     unchanged_failed_remedy: bool = False
     prior_unclosed: Literal["High", "Critical"] | None = None
     validity_disputed: bool = False
+    scope: FixScope | None = None
+    straightforward: bool = False
 
 
 @dataclass(frozen=True)
@@ -825,6 +849,7 @@ class SlateState:
     approvals_verified: bool
     explicit_minimum: Literal["High", "Critical"] | None
     discretionary_progress: Progress
+    first_round_defaults: bool = False
 
 
 @dataclass(frozen=True)
@@ -864,6 +889,20 @@ def _branches(state: SlateState, row: SlateFinding) -> set[str]:
         # A refuted new claim leaves any *previous* obligation intact.
         possibilities.add(branch(row.prior_unclosed) if row.prior_unclosed else "refuted")
     return possibilities
+
+
+def _covered_mediums(state, required, advisory):
+    """Keep only work covered by one mandatory fix. Never pool unrelated scopes."""
+    if state.first_round_defaults is not True or state.explicit_minimum is not None:
+        return ()
+    scopes = [row.scope for row in state.findings
+              if row.finding_id in required and isinstance(row.scope, FixScope)]
+    return tuple(sorted(
+        row.finding_id for row in state.findings
+        if row.finding_id in advisory and row.ratings == ("Medium",)
+        and row.straightforward is True and isinstance(row.scope, FixScope)
+        and any(scope.covers(row.scope) for scope in scopes)
+    ))
 
 
 def classify_slate(state: SlateState) -> SlatePlan:
@@ -940,8 +979,9 @@ def classify_slate(state: SlateState) -> SlatePlan:
         return SlatePlan("adjudicate", dispute_id=finding_id, independent_required=required)
 
     if blocked or (required and not state.before_target):
-        deferred += advisory
-        advisory = ()
+        covered = () if blocked else _covered_mediums(state, required, advisory)
+        deferred += tuple(key for key in advisory if key not in covered)
+        advisory = covered
     ranges = tuple(sorted(
         (row.finding_id, ("Low", "Medium")) for row in state.findings
         if row.finding_id in advisory and len(row.ratings) == 2
@@ -1522,8 +1562,15 @@ def _policy_request(request):
     projection = data.pop("projection", None)
     ready = _array(data.pop("proof_ready", []))
     contradictions = _array(data.pop("refutation_checks", []))
-    data["findings"] = tuple(SlateFinding(**dict(item, ratings=_array(item["ratings"])))
-                             for item in _array(data["findings"]))
+    findings = []
+    for item in _array(data["findings"]):
+        fields = dict(item, ratings=_array(item["ratings"]))
+        scope = fields.get("scope")
+        if scope is not None:
+            fields["scope"] = FixScope(**dict(scope, checks=_array(scope["checks"]),
+                                              reviewers=_array(scope["reviewers"])))
+        findings.append(SlateFinding(**fields))
+    data["findings"] = tuple(findings)
     data["preference"] = RefereePreference(**data["preference"])
     state = SlateState(**data, approvals_verified=all(v == "APPROVE" for v in verdicts))
     plan = classify_slate(state)

@@ -16,7 +16,7 @@ SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 # changes outside the excerpts, e.g. a new prerequisite or a change to session output.
 PLANNING_SOURCES = {
     "weigh-development-paths": "75cc4f2cb50bc2cc9d00ebac9c6dea55eff222c26fd4fd33148d9f23df8eba04",
-    "forge": "0a709031f76cee272c5d78295ca262c17ab77417041f179be8dff3ba9ad28479",
+    "forge": "76ec769966b0eada2e192ab8ae490ebeac3f8628ca70bdb9806bc91949cce0df",
     "adversarial-review": "3aa0b35950920df336a3c547b684f13ea9528d32033a4cd6d5896123c85e6dbc",
     "product-vision": "41c87bfc9089c61e4f86c66af49a9927229452029ba77f877172043bec5faf50",
     "product-enhance": "3119fe918bb7cad933eb18422668246e95d2dfe6da7e9839b3fae3d7fb78b916",
@@ -244,8 +244,8 @@ def forge(source: str) -> bytes:
     research = excerpt(source, "### Step 2: Identify Decision Forks", "### Plan Document Structure")
     template = excerpt(source, "A multi-phase plan is", "All §4.1 sections are mandatory")
     decisions = excerpt(source, "For the forge-specific sections,", "- A locked fork is ratified")
-    pitfalls = excerpt(source, "- Forks that are obvious", "## Phase 3: Pre-flight").replace(" (don't need /forge)", "")
-    checks = excerpt(source, "1. **Skeleton present**", "Then publish (Phase 4)")
+    pitfalls = excerpt(source, "### Anti-Patterns to Avoid", "## Phase 3: Pre-flight")
+    checks = excerpt(source, "1. **Skeleton present**", "Return the selected output (Phase 4)")
     summary = excerpt(source, "Present the plan in chat with a summary", "- Recommended next step")
     return entry("claudna-forge",
                  "Use to draft a phased engineering plan in chat when a workstream spans PRs or has open decisions.",
