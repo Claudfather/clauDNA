@@ -131,6 +131,8 @@ def test_run_records_child_cleans_bookkeeping_and_settles(store, job, monkeypatc
     assert json.loads(payload_path.read_text())["coordination_cleared"] is True
     payload = {"parent_sid": "parent", "job_id": result.job_id,
                "decision": "accepted", "evidence": "behavior check passed"}
+    with pytest.raises(d.DelegationError):
+        d.settle(store, "parent", result.job_id, "accepted", "")
     monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(payload).encode())))
     assert d.main(["settle", "--root", str(store.root), "--request", "-"]) == 0
     d.settle(store, "parent", result.job_id, "accepted", "behavior check passed")
@@ -1671,10 +1673,9 @@ def test_consult_requires_paths_even_when_named_in_task(job, blocked_request, sc
     assert "owned" in blocked_request({**payload, **scope})
 
 
-def test_documented_consult_keeps_mixed_findings_separate_from_acceptance(store, job, monkeypatch, run_request):
+def test_documented_consult_returns_mixed_advice_without_a_decision(store, job, monkeypatch, run_request):
     skill = (Path(__file__).parents[1] / "skills/delegate/SKILL.md").read_text()
     run = json.loads(skill.split("<<'CLAUDNA_DELEGATE_JSON'\n")[1].splitlines()[0])
-    settle = json.loads(skill.split("<<'CLAUDNA_DELEGATE_EVIDENCE'\n")[1].splitlines()[0])
     parent = _codex_parent(store, monkeypatch)
     monkeypatch.setenv("CODEX_THREAD_ID", parent.sid)
     run.update(parent_sid=parent.sid, cwd=str(job[1]))
@@ -1688,14 +1689,9 @@ def test_documented_consult_keeps_mixed_findings_separate_from_acceptance(store,
                                "session_id": "child", "result": mixed, "permission_denials": []}])
     code, result = run_request(run)
     assert code == 0 and result["summary"] == mixed and "native_simplify" not in result
-    settle.update(parent_sid=parent.sid, job_id=result["job_id"])
-    with pytest.raises(d.DelegationError):
-        d.settle(store, **{**settle, "evidence": ""})
-    assert "decision" not in readers.show(store, parent.sid)["delegations"][0]
-    d.settle(store, **settle)
-    decision = readers.show(store, parent.sid)["delegations"][0]
-    assert decision["decision"] == "accepted" and decision["cleanup"] == "complete"
-    assert "Verified A only" in decision["evidence"] and "Excluded B" in decision["evidence"]
+    saved, = readers.show(store, parent.sid)["delegations"]
+    assert saved["job_id"] == result["job_id"] and saved["cleanup"] == "complete"
+    assert "decision" not in saved
 
 
 def test_generic_cleanup_never_enables_native_procedure(job, monkeypatch):
