@@ -111,7 +111,7 @@ def worker_prompt(request: Request) -> str:
                 f"git {' '.join(_diff_args(refs))}\n"
                 "Run the four native foreground reviewers (reuse, simplification, efficiency, altitude) "
                 "on Sonnet. Use one lens name per task description. Have each reviewer run that same Git command "
-                "directly in this worktree and return findings. Wait for all four before editing. "
+                "once in this worktree and return findings. Wait for all four before editing. "
                 f"Edit only {json.dumps(request.owned_paths)}. No {limits}\n{request.task}")
     return f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, {limits}\n{request.task}"
 
@@ -163,7 +163,7 @@ class SimplifyEvidence:
                 if not isinstance(args, dict) or not isinstance(ident, str) or not ident:
                     raise ValueError("invalid tool call")
                 if call.get("name") == "Bash" and args.get("command") == "git " + " ".join(_diff_args(self.refs)):
-                    if ident in self.diff_calls.values():
+                    if ident in self.diff_calls.values() or (parent is not None and parent in self.diff_calls):
                         raise ValueError("duplicate pinned Git call")
                     self.diff_calls[parent] = ident
                 if call.get("name") == "Agent":
@@ -199,9 +199,10 @@ class SimplifyEvidence:
                     raise ValueError(f"{self.agents.get(parent, 'coordinator')} pinned diff not verified")
                 if parent is None:
                     self.saw_diff = True
+                elif parent in self.reviewed:
+                    raise ValueError(f"{self.agents[parent]} duplicate Git result")
                 else:
                     self.reviewed.add(parent)
-                break
         elif kind == "system" and subtype in ("task_started", "task_notification"):
             task, tool = event.get("task_id"), event.get("tool_use_id")
             if not all(isinstance(k, str) and 0 < len(k) <= 128 for k in (task, tool)):

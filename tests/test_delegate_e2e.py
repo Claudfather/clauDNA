@@ -760,7 +760,8 @@ def test_grok_direct_run_respects_identity_and_pins(grok, tmp_path, override):
                                   "duplicate_start", "wrong_start", "extra_start", "late_assignment",
                                   "large_diff", "large_preview", "multiline", "altered", "skipped", "wrong_task",
                                   "wrong_call", "wrong_child_model", "failed_read", "late_read", "failed_reviewer",
-                                  "duplicate_lens", "outside", "untracked", "changed_head"])
+                                  "duplicate_lens", "duplicate_read", "duplicate_result", "outside", "untracked",
+                                  "changed_head"])
 def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_path, mode, request):
     parent = "codex"
     if mode == "grok_success":
@@ -843,6 +844,11 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
         if case == "wrong_task":
             identity["agent_id"] = "task-reuse"
         results.append({"type": "user", **identity, "message": {"content": [result]}})
+        if case == "duplicate_read":
+            reads.append(dict(call("Bash", "git-extra", command=command), **identity))
+            results.append({"type": "user", **identity, "message": {"content": [dict(result, tool_use_id="git-extra")]}})
+        if case == "duplicate_result":
+            results.append(results[-1])
     if mode == "start_first":
         records[3], records[4] = records[4], records[3]
     if mode == "duplicate_start":
