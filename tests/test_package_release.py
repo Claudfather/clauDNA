@@ -371,6 +371,8 @@ def test_portable_planning_keeps_source_procedures_and_interactive_gates(repo, t
     matrix = procedure("weigh-development-paths", "## The Rule", "## Output Targets")
     assert matrix.index("all 7 dimensions") < matrix.index("Build the Comparison Matrix") < matrix.index("Step 5")
     plan = procedure("forge", "**Per-phase doc**", "All §4.1 sections are mandatory")
+    assert "stop before drafting plans for unselected candidates" in plan
+    assert "Zero new forks is valid" in plan
     assert "confirm with the user before continuing" in plan
     assert "All §4.1 sections are mandatory" in plan
     assert 'For the forge-specific sections, write "None identified"' in plan

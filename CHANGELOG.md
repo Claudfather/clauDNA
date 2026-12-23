@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The QA crawl and the video recipe start Chromium with Chromium's own sandbox on. `CLAUDNA_CHROMIUM_SANDBOX=0` turns it off, and the run says so. If the crawl's launch fails with the sandbox on, the message names it as a possible cause.
 
+## [0.41.1] - 2026-12-21
+### Changed
+- Forge keeps unselected ideas out of build plans and allows zero new decisions. It records optional feedback without adding it to the work.
+- Ironclad stops when only owner input, missing evidence or suggestions remain. Required fixes still get fresh review on the revised plan. A stopped review cannot authorize execution.
+- Polish and Deliver defer Low and Medium feedback from the first review. On inherited defaults, a straightforward Medium can accompany a required first-round fix on the same PR, owner and code path when existing checks and reviewers cover both. Use `--review-target 2` for the previous default. Existing settings survive resume.
+- Polish keeps a rejection on hold until independent approval. A recorded decision may request one permitted verdict recheck on unchanged evidence within the review limit.
+
 ## [0.41.0] - 2026-12-21
 ### Added
 - Delegate can run parallel editors in separate worktrees from one checkpoint of the calling checkout, including staged and unstaged changes and selected untracked files. The parent keeps its original branch, index and working files.

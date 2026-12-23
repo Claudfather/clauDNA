@@ -296,6 +296,137 @@ def test_uncheckable_low_does_not_block_independent_high(round_case):
     assert not case.attempts
 
 
+def mixed_defaults(case, severity="High"):
+    scope = policy.FixScope("api#8", "team", "save/retry", ("retry",), ("api", "joint"))
+    rows = (policy.SlateFinding("F1", (severity,), scope=scope),
+            policy.SlateFinding("F2", ("Medium",), scope=scope, straightforward=True))
+    member = replace(case.evidence.slices[0], review_target=1, inherited_defaults=True)
+    case.evidence = replace(case.evidence, slices=(member,), state=replace(case.state, findings=rows),
+                            facts=case.evidence.facts + (("F2", "3"*64),))
+    case.proof = ("F2",)
+    return rows, member
+
+
+@pytest.mark.parametrize("severity", ["High", "Critical"])
+def test_only_verified_mediums_share_a_required_review(round_case, severity):
+    case = round_case
+    (required, medium), _ = mixed_defaults(case, severity)
+    rows = (required, medium, replace(medium, finding_id="F3"),
+            replace(medium, finding_id="F4", ratings=("Low",)),
+            replace(medium, finding_id="F5", ratings=("Medium", "Low")))
+    case.evidence = replace(case.evidence, state=replace(case.state, findings=rows),
+                            facts=tuple((row.finding_id, sha256(row.finding_id.encode())) for row in rows))
+    case.proof = ("F2", "F3")
+    outcome = case.run()
+    assert outcome.plan.action == "mandatory" and outcome.plan.required == ("F1",)
+    assert outcome.plan.advisory == ("F2", "F3") and outcome.deferred == ("F4", "F5")
+    case.proof = ("F2",)
+    assert case.run().plan.deferred == ("F3", "F4", "F5")
+    case.coordinator.inseparable = lambda _: (("F1", "F3"),)
+    assert case.run().plan.action == "hold"
+    assert not case.attempts
+
+
+@pytest.mark.parametrize("change", [
+    {"pr": "web#8"}, {"owner": "others"}, {"code_path": "save/header"},
+    {"checks": ("retry", "browser")}, {"reviewers": ("api", "joint", "web")},
+    {"checks": ()}, {"reviewers": ("",)}, {"code_path": " "},
+])
+def test_extra_or_unknown_coverage_defers_medium(round_case, change):
+    case = round_case
+    (required, medium), _ = mixed_defaults(case)
+    rows = required, replace(medium, scope=replace(medium.scope, **change))
+    case.evidence = replace(case.evidence, state=replace(case.state, findings=rows))
+    case.proof = ()
+    plan = case.run().plan
+    assert plan.required == ("F1",) and plan.deferred == ("F2",)
+
+
+@pytest.mark.parametrize("change", [
+    {"scope": None}, {"straightforward": False}, {"straightforward": 1},
+    {"verification_possible": False}, {"unchanged_failed_remedy": True},
+])
+def test_unproven_medium_does_not_block_required_work(round_case, change):
+    case = round_case
+    (required, medium), _ = mixed_defaults(case)
+    rows = required, replace(medium, **change)
+    case.evidence = replace(case.evidence, state=replace(case.state, findings=rows))
+    case.proof = ()
+    plan = case.run().plan
+    assert plan.required == ("F1",) and plan.deferred == ("F2",)
+
+
+@pytest.mark.parametrize("change", [
+    {"inherited_defaults": False}, {"explicit_minimum": "High"}, {"used": 2, "limit": 3},
+])
+def test_every_slice_must_be_on_its_first_inherited_round(round_case, change):
+    case = round_case
+    _, member = mixed_defaults(case)
+    other = replace(member, identity="9"*64, **change)
+    # The caller's state cannot override verified per-slice provenance.
+    state = replace(case.evidence.state, first_round_defaults=True)
+    case.evidence = replace(case.evidence, slices=(member, other), state=state)
+    case.proof = ()
+    plan = case.run().plan
+    assert plan.required == ("F1",) and plan.deferred == ("F2",)
+
+
+def test_inherited_defaults_still_respect_cap_and_saved_target(round_case):
+    case = round_case
+    _, member = mixed_defaults(case)
+    case.evidence = replace(case.evidence, slices=(replace(member, limit=1),))
+    assert case.run().plan.action == "hold"
+    case.evidence = replace(case.evidence, slices=(replace(member, review_target=2, inherited_defaults=False),))
+    assert case.run().plan.advisory == ("F2",)
+
+
+def test_offline_mixed_selection_requires_provenance_and_one_complete_scope(round_case):
+    from dataclasses import asdict
+
+    case = round_case
+    (high, medium), _ = mixed_defaults(case)
+    other = replace(high, finding_id="F3", scope=replace(high.scope, checks=("extra",)))
+    medium = replace(medium, scope=replace(medium.scope, checks=("retry", "extra")))
+    state = asdict(replace(case.state, before_target=False, findings=(high, medium, other)))
+    del state["approvals_verified"]
+    state["verdicts"] = ["REQUEST_CHANGES"]
+
+    def classify():
+        request = json.loads(json.dumps({"op": "classify", "state": state}))
+        return policy._policy_request(request)["policy"]
+
+    state["first_round_defaults"] = True
+    assert classify()["deferred"] == ("F2",)  # Two different fixes cannot pool checks.
+    state["findings"][0]["scope"]["checks"] = ["retry", "extra"]
+    assert classify()["advisory"] == ("F2",)
+    del state["first_round_defaults"]
+    assert classify()["deferred"] == ("F2",)
+
+
+@pytest.mark.parametrize("allowed,expected", [(True, "independent-recheck"), (False, "hold")])
+def test_default_unsubmitted_rejection_can_only_recheck_once(round_case, allowed, expected):
+    case = round_case
+    case.selected = None
+    finding = policy.SlateFinding("F1", ("Low",))
+    member = replace(case.evidence.slices[0], review_target=1, verdict_recheck_allowed=allowed)
+    case.evidence = replace(case.evidence, state=replace(case.state, findings=(finding,)), slices=(member,))
+    outcome = case.run()
+    assert outcome.plan.action == expected and not case.attempts
+    decision, = case.directory.glob("*.decision.json")
+    assert json.loads(decision.read_bytes())["action"] == expected
+    assert outcome.deferred == ("F1",)
+    if allowed:
+        case.manifest["round"] = 2
+        case.evidence = replace(case.evidence, slices=(replace(member, used=2),),
+                                rechecked=True, recheck_of=sha256(decision.read_bytes()))
+        assert case.run().plan.action == "hold"
+        wait = workflow.ReviewWait.from_receipt(**receipt_options(
+            case.manifest["snapshot"], case.body, verdict="APPROVE", worker="new", wait=b"fresh wait",
+        ))
+        case.evidence = replace(case.evidence, waits=(wait,))
+        assert case.run().plan.action == "check_approval" and not case.attempts
+
+
 def test_joint_closure_needs_matching_results_for_both_consumers():
     a, b = ("F1", "consumer1"), ("F1", "consumer2")
     checks = {a: "a"*64, b: "b"*64}

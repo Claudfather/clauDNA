@@ -64,6 +64,9 @@ class Slice:
     # Routes already permitted for billing, disclosure, transport, pins and custody.
     routes: frozenset[str]
     allow_same_model: bool = False
+    # Only a new slice with verified inherited review settings can opt in.
+    inherited_defaults: bool = False
+    verdict_recheck_allowed: bool = True
 
 
 @dataclass(frozen=True)
@@ -85,6 +88,10 @@ class RoundEvidence:
     # Independently retained digest of the no-fold disposition that requested
     # a single unchanged-input Sol recheck, separate from the new verdict.
     recheck_of: str | None = None
+
+    @property
+    def recheck_allowed(self) -> bool:
+        return all(member.verdict_recheck_allowed is True for member in self.slices)
 
 
 @dataclass(frozen=True)
@@ -151,6 +158,7 @@ def joint_state(evidence, binding):
                 or type(member.review_target) is not int or member.review_target < 1
                 or (member.limit is not None and (type(member.limit) is not int or member.limit < 1))
                 or member.explicit_minimum not in (None, "High", "Critical")
+                or type(member.verdict_recheck_allowed) is not bool
                 or type(member.preference.enabled) is not bool or type(member.allow_same_model) is not bool):
             raise ValueError("incomplete settings provenance")
     if sorted(k for k, _ in evidence.facts) != sorted(row.finding_id for row in evidence.state.findings):
@@ -160,8 +168,8 @@ def joint_state(evidence, binding):
     # Replay the original question even if charging the verdict-only recheck
     # reached the target or cap. The reservation verifies the actual counts.
     if evidence.rechecked:
-        if any(m.used < 2 for m in members):
-            raise ValueError("uncharged recheck")
+        if not evidence.recheck_allowed or any(m.used < 2 for m in members):
+            raise ValueError("unpermitted or uncharged recheck")
         members = tuple(replace(m, used=m.used - 1) for m in members)
     thresholds = [m.explicit_minimum for m in members if m.used >= m.review_target]
     threshold = "Critical" if "Critical" in thresholds else "High" if "High" in thresholds else None
@@ -173,6 +181,10 @@ def joint_state(evidence, binding):
         approvals_verified=all(w.verdict == "APPROVE" for w in waits),
         review_slot=all(m.limit is None or m.used < m.limit for m in members),
         before_target=not thresholds, explicit_minimum=threshold,
+        first_round_defaults=not evidence.rechecked and all(
+            m.inherited_defaults is True and m.used == m.review_target == 1 and m.explicit_minimum is None
+            for m in members
+        ),
     )
 
 
@@ -429,6 +441,8 @@ def _attempt(operation, evidence, binding, state, plan, host, project, native_ho
         if screened.advisory != selected:
             retained = () if disposition == "accepted" else screened.advisory
             result = policy._advisory_outcome(plan, retained, not state.approvals_verified)
+    if result.plan.action == "independent-recheck" and not evidence.recheck_allowed:
+        result = replace(result, plan=replace(result.plan, action="hold", reason="verdict recheck prohibited"))
     final = dict(case=key, receipt=receipt, disposition=disposition, **_decision(result))
     if evidence.rechecked:
         if result.plan.action == "check_approval":
@@ -529,7 +543,7 @@ def run_polish_round(store, *, owner, host, scope, manifest, digest, coordinator
                 if result.plan.action in ("check_approval", "independent-recheck") and not state.approvals_verified:
                     if plan.action == "check_approval" and not workers:
                         return _hold("no referee decision to recheck")
-                    if not state.review_slot or evidence.rechecked:
+                    if not state.review_slot or evidence.rechecked or not evidence.recheck_allowed:
                         return _hold("original rejection needs owner resolution")
                     result = replace(result, plan=replace(result.plan, action="independent-recheck"))
                 return result
