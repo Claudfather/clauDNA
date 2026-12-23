@@ -332,7 +332,7 @@
       "requires_context": null
     },
     "delegate": {
-      "description": "Use for other-provider opinions, implementation, parallel edits or cleanup. For same-provider work use /claudna:worktree.",
+      "description": "Use when asking another agent for a second opinion, simplification advice, implementation or cleanup.",
       "hosts": [
         "claude-code",
         "codex"
@@ -341,7 +341,7 @@
       "requires": [
         {
           "cli": "python3",
-          "reason": "Stdlib launcher; the destination's native Claude or Codex CLI must also be installed and authenticated"
+          "reason": "Cross-provider launcher. The destination's native Claude or Codex CLI must also be installed and authenticated."
         }
       ],
       "requires_context": null
@@ -970,7 +970,7 @@
     "skills/claudron/status.md": "8a2d9112cead5802cb5464a21894e8430b9b889203e9e20bbb282d4be11493dc",
     "skills/cleanup-legacy-install/SKILL.md": "a65f292d370a895903dfb35526aa3e3cce6a03d55df605f86a1ab119744bf541",
     "skills/dbt/SKILL.md": "6849c0dd19677018fced69a54464b7af72950dd94976618e4f0e740ba821d1a8",
-    "skills/delegate/SKILL.md": "f81acaf29efabcfc85fba9c8b14593e6dc7ef3bdac7c27092e0d8a5021de6441",
+    "skills/delegate/SKILL.md": "610a7b863d66cf3032f47f206a859b972442f0aecaf37f7dde9406d2e1610866",
     "skills/delegate/native-clis.md": "99dfa014ee81660e22c9b48964e2cc1ef2dea416a3647caff3f43654ed05b519",
     "skills/deliver/SKILL.md": "617a8b171ba837f42da98ff504503f8baf54eae190a4b1cc2fd68098c4e32a8e",
     "skills/development-retro/SKILL.md": "2e22448e4f78ca0deae6af30ffb1c5e9601a7f11a92b92c3c107be83443b5481",
