@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -792,6 +793,192 @@ def test_private_legacy_import_stays_local_and_concurrent_import_has_one_winner(
         statuses = list(pool.map(attempt, ("race-one", "race-two")))
     assert sorted(statuses) == ["already_imported", "found"]
     assert sum(store.session(sid).paths.handoff.exists() for sid in ("race-one", "race-two")) == 1
+
+
+def index_file(store, workspace: Path) -> Path:
+    return store.root / "continuity" / scope_hash(canonical_scope(f"workspace:{workspace}")) / "index.json"
+
+
+def indexed(store, monkeypatch, sid: str, workspace: Path, *, kind: str = "handoff", workflow: str = "session",
+            expect: str | None = None):
+    """A captured session with one entry of its own in the workspace's index, as a publish leaves it."""
+    handle = opened(store, sid, workspace)
+    relative = "handoff.md" if kind == "handoff" else "artifacts/plan.md"
+    ensure_dir((handle.paths.dir / relative).parent)
+    (handle.paths.dir / relative).write_text(handoff(str(workspace)))
+    identity(monkeypatch, sid)
+    publish_reference(store, current_sid=sid, host="claude", scope=f"workspace:{workspace}", kind=kind,
+                      workflow=workflow, relative_path=relative, expect=expect)
+    return handle
+
+
+def initial_import(store, monkeypatch, sid: str, workspace: Path, source: Path) -> dict:
+    """What an automatic resume runs when nothing resolves: the project file, with no decision from the user."""
+    opened(store, sid, workspace)
+    identity(monkeypatch, sid)
+    return import_legacy(store, current_sid=sid, host="claude", scope=f"workspace:{workspace}", workflow="session",
+                         source=source, source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                         decision="initial", content=source.read_text())
+
+
+def resolved(store, monkeypatch, sid: str, workspace: Path, *, kind: str = "handoff", from_session: str | None = None):
+    identity(monkeypatch, sid)
+    return resolve_predecessor(store, current_sid=sid, host="claude", scope=f"workspace:{workspace}", kind=kind,
+                               from_session=from_session)
+
+
+@pytest.mark.parametrize("kind", ["handoff", "artifact"])
+def test_a_reference_is_left_out_while_its_session_is_marked_private(store, tmp_path, monkeypatch, kind):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    owner = indexed(store, monkeypatch, "quiet-owner", workspace, kind=kind)
+    before = index_file(store, workspace).read_bytes()
+    opened(store, "next", workspace)
+
+    owner.set_private(True)
+    left_out = resolved(store, monkeypatch, "next", workspace, kind=kind)
+    explicit = resolved(store, monkeypatch, "next", workspace, kind=kind, from_session="quiet-owner")
+
+    assert left_out.status == "none" and "marked private" in left_out.reason
+    assert "quiet-owner" not in repr(left_out)
+    assert explicit.status == "unavailable" and "quiet-owner" not in repr(explicit)
+
+    owner.set_private(False)
+    again = resolved(store, monkeypatch, "next", workspace, kind=kind)
+    assert (again.status, again.source_sid, again.reason) == ("found", "quiet-owner", None)
+    assert index_file(store, workspace).read_bytes() == before  # resolution only reads
+
+
+def test_a_public_reference_is_found_beside_a_private_sessions_own(store, tmp_path, monkeypatch):
+    """The answer says that something was left out, so what it found is not taken for the latest save."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    owner = indexed(store, monkeypatch, "quiet-owner", workspace)
+    indexed(store, monkeypatch, "colleague", workspace, workflow="release")
+    owner.set_private(True)
+    opened(store, "next", workspace)
+
+    selected = resolved(store, monkeypatch, "next", workspace)
+
+    assert (selected.status, selected.source_sid) == ("found", "colleague")
+    assert selected.candidate_sids == ("colleague",) and "marked private" in selected.reason
+
+
+def test_an_import_receipt_of_a_private_session_does_not_hide_a_newer_reference(store, tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    project_file, _ = source_file(tmp_path, handoff(str(workspace)))
+    first = initial_import(store, monkeypatch, "quiet-owner", workspace, project_file)
+    indexed(store, monkeypatch, "newer", workspace, expect=first["reference_hash"])
+    store.session("quiet-owner").set_private(True)
+    opened(store, "next", workspace)
+
+    selected = resolved(store, monkeypatch, "next", workspace)
+
+    assert (selected.status, selected.source_sid, selected.reason) == ("found", "newer", None)
+
+
+def test_the_next_save_clears_a_reference_and_a_receipt_of_two_private_sessions(store, tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    project_file, _ = source_file(tmp_path, handoff(str(workspace)))
+    first = initial_import(store, monkeypatch, "quiet-importer", workspace, project_file)
+    indexed(store, monkeypatch, "quiet-owner", workspace, expect=first["reference_hash"])
+    for sid in ("quiet-importer", "quiet-owner"):
+        store.session(sid).set_private(True)
+    opened(store, "current", workspace)
+    left_out = resolved(store, monkeypatch, "current", workspace)
+    assert left_out.status == "none" and "marked private" in left_out.reason and "quiet-" not in repr(left_out)
+    write_handoff(store, current_sid="current", host="claude", content=handoff(str(workspace)))
+
+    outcome = continuity.publish_handoff(store, current_sid="current", host="claude")
+
+    assert (outcome["status"], outcome["source_sid"]) == ("published", "current")
+    index = read_json(index_file(store, workspace))
+    assert [ref["native_sid"] for ref in index["refs"]] == ["current"] and index["legacy_import_refs"] == []
+
+
+def test_publish_takes_over_a_private_sessions_reference_without_its_hash(store, tmp_path, monkeypatch):
+    """No resolver gives that hash out. A wrong one is still refused."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    indexed(store, monkeypatch, "quiet-owner", workspace).set_private(True)
+
+    with pytest.raises(ContinuityError, match="exact current hash"):
+        indexed(store, monkeypatch, "wrong-hash", workspace, expect="0" * 64)
+    indexed(store, monkeypatch, "current", workspace)
+
+    assert [ref["native_sid"] for ref in read_json(index_file(store, workspace))["refs"]] == ["current"]
+
+
+@pytest.mark.parametrize("beside", ["its own receipt", "an older receipt", "a private older receipt",
+                                    "an artifact reference"])
+def test_an_initial_import_follows_a_session_marked_private(store, tmp_path, monkeypatch, beside):
+    """No other handoff reference stands, so the project file is the predecessor, whatever else the index holds."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    project_file, _ = source_file(tmp_path, handoff(str(workspace)))
+    if beside == "its own receipt":
+        initial_import(store, monkeypatch, "quiet-owner", workspace, project_file)
+    elif beside in ("an older receipt", "a private older receipt"):
+        older = initial_import(store, monkeypatch, "older", workspace, project_file)
+        indexed(store, monkeypatch, "quiet-owner", workspace, expect=older["reference_hash"])
+        store.session("older").set_private(beside == "a private older receipt")
+    else:
+        indexed(store, monkeypatch, "builder", workspace, kind="artifact", workflow="plan")
+        indexed(store, monkeypatch, "quiet-owner", workspace)
+    store.session("quiet-owner").set_private(True)
+    project_file.write_text(handoff(str(workspace), updated="2026-11-12T12:00:00Z"))  # its last save, copied there
+
+    imported = initial_import(store, monkeypatch, "next", workspace, project_file)
+
+    assert (imported["status"], imported["source_sid"]) == ("found", "next")
+    index = read_json(index_file(store, workspace))
+    kept = {("artifact", "builder")} if beside == "an artifact reference" else set()
+    assert {(ref["kind"], ref["native_sid"]) for ref in index["refs"]} == {("handoff", "next")} | kept
+    assert [ref["receipt_native_sid"] for ref in index["legacy_import_refs"]] == ["next"]
+
+
+def test_an_initial_import_stays_off_while_a_public_handoff_reference_stands(store, tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    project_file, _ = source_file(tmp_path, handoff(str(workspace)))
+    owner = indexed(store, monkeypatch, "quiet-owner", workspace)
+    indexed(store, monkeypatch, "colleague", workspace, workflow="release")
+    owner.set_private(True)
+    before = index_file(store, workspace).read_bytes()
+
+    with pytest.raises(ContinuityError, match="automatic legacy import is disabled"):
+        initial_import(store, monkeypatch, "next", workspace, project_file)
+
+    assert index_file(store, workspace).read_bytes() == before
+    assert not store.session("next").paths.handoff.exists()
+
+
+@pytest.mark.parametrize("damage", ["missing", "unreadable"])
+@pytest.mark.parametrize("entry", ["reference", "receipt"])
+def test_an_owner_that_cannot_be_read_still_stops_resolution_and_import(store, tmp_path, monkeypatch, entry, damage):
+    """The private mark counts only where the owner's own log can be read: nothing is left out on a guess."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    project_file, _ = source_file(tmp_path, handoff(str(workspace)))
+    first = initial_import(store, monkeypatch, "owner", workspace, project_file)
+    if entry == "receipt":
+        indexed(store, monkeypatch, "newer", workspace, expect=first["reference_hash"])
+    owner = store.session("owner")
+    owner.set_private(True)
+    if damage == "missing":
+        shutil.rmtree(owner.paths.dir)
+    else:
+        with owner.paths.lifecycle.open("a") as log:
+            log.write("not an event\n")
+    before = index_file(store, workspace).read_bytes()
+    opened(store, "next", workspace)
+
+    assert resolved(store, monkeypatch, "next", workspace).status == "unavailable"
+    with pytest.raises((ContinuityError, OSError)):
+        initial_import(store, monkeypatch, "importer", workspace, project_file)
+    assert index_file(store, workspace).read_bytes() == before
 
 
 def test_explicit_artifact_owner_can_read_unpublished_private_manual_plan(store, monkeypatch):

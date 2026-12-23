@@ -156,7 +156,10 @@ workspace or an explicit stable runtime key. Resolution matches kind and scope;
 ambiguous matches require a workflow selector or explicit source SID. There is
 no latest selection or session-directory scan. Publishing uses compare-and-swap
 when replacing an existing reference. A stale, ambiguous, or corrupt pointer
-stops resolution and does not trigger legacy fallback. Payloads remain in their
+stops resolution and does not trigger legacy fallback. An entry that a session
+left before it was marked private is skipped instead: with no other match the
+answer is `none`, and its `reason` says that something was left out without
+naming the session. Payloads remain in their
 owning session and are not copied into the index. `continuity context --privacy
 public|private --scope <scope>` writes artifact-only discovery metadata under
 the current native session; public permits local cross-session discovery, while
@@ -174,7 +177,9 @@ writes `artifacts/continuity-start.json` in the new session, holding that
 workspace's `session` handoff reference hash, or null when it had none. The
 write then replaces that reference, fills an empty slot, or keeps the session's
 own. A reference another session published after this one opened, or any other
-session's when there is no record, stays in place and is reported as `conflict`.
+session's when there is no record, stays in place and is reported as `conflict`,
+which names that session only while it is public. What a session now marked
+private left in the index is dropped by the next handoff write or legacy import.
 The result's `publish` reads `published`, `local`, `conflict`, `unavailable` or
 `kept` and never changes the write's own outcome. A checkpoint passes
 `--no-publish` to keep the pointer where it is. Resolution only reads.
@@ -185,7 +190,8 @@ mutating state. The source remains read-only. The importer converts a copy to
 v2, writes an immutable receipt under the destination session's
 `artifacts/imports/<source-key-hash>/<source-sha256>.json`, durably writes the
 handoff, then publishes the pointer. The same fingerprint is idempotent across
-targets; changed content needs an explicit `reimport`. A failed import does not
+targets; changed content needs an explicit `reimport`, unless the only handoff
+references there were left by sessions now marked private. A failed import does not
 publish a pointer. These are staged source contracts; native-host and external
 consumer acceptance remain pending.
 

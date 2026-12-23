@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -199,17 +200,64 @@ def test_the_start_record_is_the_pointer_as_a_new_session_first_opens(store, wor
 
 
 def test_a_pointer_to_a_session_now_private_is_replaced(store, workspace, monkeypatch, capsys):
-    """Resolvers answer unavailable for it, so the next save heals the workspace instead of leaving it blocked."""
+    """Resolvers leave it out without naming its session, and the next save takes its place."""
     published_predecessor(store, monkeypatch, workspace)
     store.session("previous").set_private(True)
     opened(store, "current", workspace)
     opened(store, "next", workspace)
-    assert resolve(store, monkeypatch, "next", workspace).status == "unavailable"
+    left_out = resolve(store, monkeypatch, "next", workspace)
+    assert left_out.status == "none" and "marked private" in left_out.reason and "previous" not in repr(left_out)
 
     code, result = write(store, monkeypatch, capsys, "current", workspace, "after the private one")
 
     assert code == 0 and result["publish"]["status"] == "published"
+    assert index_refs(store, workspace) == [own_ref("current")]
     assert resolve(store, monkeypatch, "next", workspace).source_sid == "current"
+
+
+@pytest.mark.parametrize("kept", ["private", "unreadable"])
+def test_a_conflict_names_the_other_session_only_while_it_is_public(store, workspace, monkeypatch, capsys, kept):
+    """A capture-off session has no private mark to drop its pointer by. Its artifact context says who may see it."""
+    opened(store, "right", workspace)
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "manual")
+    owner = {"current_sid": "manual", "host": "claude"}
+    scope = f"workspace:{workspace}"
+    continuity.write_handoff(store, **owner, content=handoff(workspace, "manual work"))
+    context = continuity.write_context(store, **owner, scope=scope, privacy="public")
+    publish_reference(store, **owner, scope=scope, kind="handoff", workflow="session", relative_path="handoff.md")
+    if kept == "private":
+        continuity.write_context(store, **owner, scope=scope, privacy="private")
+    else:
+        context.write_text("not json\n")
+
+    code, result = write(store, monkeypatch, capsys, "right", workspace, "right's work")
+
+    assert code == 0 and result["publish"]["status"] == "conflict"
+    assert result["publish"]["source_sid"] is None
+    assert index_refs(store, workspace) == [own_ref("manual")]
+
+
+@pytest.mark.parametrize("damage", ["missing", "unreadable", "symlink loop"])
+def test_a_save_is_published_beside_an_entry_whose_owner_cannot_be_read(store, workspace, monkeypatch, capsys,
+                                                                        damage):
+    """The write looks for the private mark at every entry's owner, and none of them can stop it."""
+    other = opened(store, "other", workspace)
+    other.paths.handoff.write_text(handoff(workspace, "another workflow's save"))
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "other")
+    publish_reference(store, current_sid="other", host="claude", scope=f"workspace:{workspace}", kind="handoff",
+                      workflow="release", relative_path="handoff.md")
+    opened(store, "current", workspace)
+    if damage == "unreadable":
+        other.paths.lifecycle.write_text("not an event\n")
+    else:
+        shutil.rmtree(other.paths.dir)
+        if damage == "symlink loop":
+            other.paths.dir.symlink_to(other.paths.dir)
+
+    code, result = write(store, monkeypatch, capsys, "current", workspace, "the current save")
+
+    assert code == 0 and result["publish"]["status"] == "published"
+    assert [ref["native_sid"] for ref in index_refs(store, workspace)] == ["other", "current"]
 
 
 def test_an_unreadable_index_records_nothing_and_never_fails_the_session_start(store, workspace, monkeypatch,
