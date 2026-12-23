@@ -761,7 +761,8 @@ def test_grok_direct_run_respects_identity_and_pins(grok, tmp_path, override):
                                   "large_diff", "large_preview", "multiline", "altered", "skipped", "wrong_task",
                                   "wrong_call", "wrong_child_model", "failed_read", "late_read", "failed_reviewer",
                                   "duplicate_lens", "duplicate_read", "duplicate_result", "outside", "untracked",
-                                  "changed_head"])
+                                  "changed_head", "ignored", "assume-unchanged", "skip-worktree",
+                                  "early_edit", "reviewer_edit"])
 def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_path, mode, request):
     parent = "codex"
     if mode == "grok_success":
@@ -776,6 +777,7 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
         return subprocess.check_output(["git", *args], cwd=work, env=harness).decode().removesuffix("\n")
 
     git("init", "-q")
+    (work / ".git/info/exclude").write_text(".env.local\n")
     (work / "outside.txt").write_text("unchanged")
     git("add", "outside.txt")
     refs = []
@@ -864,6 +866,12 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
     if mode == "late_read":
         completions.append(results.pop(2))
     records.extend(reads + list(reversed(results)) + completions)
+    if mode in ("early_edit", "reviewer_edit", "multiline"):
+        edit = call("Edit", "change", file_path=str(work / "owned.txt"), old_string="second", new_string="worker edit")
+        if mode == "reviewer_edit":
+            edit.update(parent_tool_use_id="tool-altitude", agent_id="task-altitude")
+        # Only the coordinator may edit, and only after the fourth completion.
+        records.insert(len(records) if mode == "multiline" else -1, edit)
     if mode == "late_assignment":
         records.append(records.pop(3))
     if mode == "no_calls":
@@ -907,12 +915,18 @@ else:
 assert sys.argv[sys.argv.index('--permission-prompts') + 1] == 'none'
 from pathlib import Path
 import subprocess
-if {mode!r} in ('multiline', 'outside', 'untracked'):
-    path = {{'outside': 'outside.txt', 'untracked': 'new.txt'}}.get({mode!r}, 'owned.txt')
-    Path(path).write_text('worker edit')
-    if {mode!r} == 'outside':
-        subprocess.run(['git', 'add', path], check=True)
-if {mode!r} == 'changed_head':
+mode = {mode!r}
+if mode in ('multiline', 'early_edit', 'reviewer_edit'):
+    Path('owned.txt').write_text('worker edit')
+if mode in ('outside', 'assume-unchanged', 'skip-worktree'):
+    if mode != 'outside':
+        subprocess.run(['git', 'update-index', '--' + mode, 'outside.txt'], check=True)
+    Path('outside.txt').write_text('worker edit')
+    if mode == 'outside':
+        subprocess.run(['git', 'add', 'outside.txt'], check=True)
+if mode in ('ignored', 'untracked'):
+    Path('.env.local' if mode == 'ignored' else 'new.txt').write_text('worker edit')
+if mode == 'changed_head':
     subprocess.run(['git', 'checkout', '-q', '{base}'], check=True)
 print({chr(10).join(map(json.dumps, records))!r})
 sys.exit({int(mode == 'exit')})
@@ -947,5 +961,8 @@ sys.exit({int(mode == 'exit')})
             assert "efficiency" in report["summary"]
         if mode == "denied":
             assert report["permission_denials"] == [{"tool_name": "Agent"}]
-        if mode in ("outside", "untracked", "changed_head"):
+        if mode in ("early_edit", "reviewer_edit"):
+            assert report["exit_code"] == 0 and "edit" in report["summary"]
+            assert (work / "owned.txt").read_text() == "worker edit"
+        if mode in ("outside", "untracked", "changed_head", "ignored", "assume-unchanged", "skip-worktree"):
             assert report["exit_code"] == 0 and "workspace" in report["summary"]

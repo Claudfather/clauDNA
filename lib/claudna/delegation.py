@@ -162,6 +162,9 @@ class SimplifyEvidence:
                 ident, args = call.get("id"), call.get("input")
                 if not isinstance(args, dict) or not isinstance(ident, str) or not ident:
                     raise ValueError("invalid tool call")
+                if call.get("name") in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+                    if parent is not None or len(self.finished) != len(self.lenses):
+                        raise ValueError("only the coordinator may edit after all four reviews complete")
                 if call.get("name") == "Bash" and args.get("command") == "git " + " ".join(_diff_args(self.refs)):
                     if ident in self.diff_calls.values() or (parent is not None and parent in self.diff_calls):
                         raise ValueError("duplicate pinned Git call")
@@ -490,13 +493,25 @@ def _review_worktree(cwd: str) -> bool:
             != _git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"))
 
 
-def _review_scope(request: Request) -> bool:
+def _checked_index(cwd: str, operation: str) -> list[str]:
+    entries = _git(cwd, "ls-files", "-v", "--stage", "-z").split("\0")[:-1]
+    if any(not entry.startswith("H ") for entry in entries):
+        raise DelegationError(f"{operation} requires a resolved, non-sparse index without assume-unchanged entries")
+    return entries
+
+
+def _review_changes(cwd: str) -> set[str]:
+    _checked_index(cwd, "native simplification")
     # Without rename folding, both the source and destination must be owned.
+    status = _git(cwd, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignored")
+    return {entry[3:] for entry in status.split("\0") if entry}
+
+
+def _review_scope(request: Request) -> bool:
     try:
-        status = _git(request.cwd, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
         return (_review_worktree(request.cwd)
                 and _git(request.cwd, "rev-parse", "HEAD") == request.native_simplify["head"]
-                and all(entry[3:] in request.owned_paths for entry in status.split("\0") if entry))
+                and _review_changes(request.cwd).issubset(request.owned_paths))
     except (DelegationError, OSError):
         return False
 
@@ -517,7 +532,9 @@ def _baseline(request: Request) -> str:
         paths = _git(request.cwd, "diff", "--name-only", "-z", "--no-renames", refs["base"] + "..." + base)
         if not paths or set(paths.rstrip("\0").split("\0")) != set(request.owned_paths):
             raise DelegationError("native simplification requires ownership of the exact nonempty diff")
-    if not request.read_only and _git(request.cwd, "status", "--porcelain", "--untracked-files=all"):
+        if _review_changes(request.cwd):
+            raise DelegationError("native simplification requires a clean worktree including ignored files")
+    elif not request.read_only and _git(request.cwd, "status", "--porcelain", "--untracked-files=all"):
         raise DelegationError("editing requires a clean owned workspace")
     return base
 
@@ -549,9 +566,7 @@ def _checkpoint(source: str, untracked_paths: list[str]) -> tuple[str, str]:
     head = _git(source, "rev-parse", "HEAD")
     index = Path(_git(source, "rev-parse", "--absolute-git-dir")) / "index"
     original = index.read_bytes()
-    entries = _git(source, "ls-files", "-v", "--stage", "-z").split("\0")[:-1]
-    if any(not entry.startswith("H ") for entry in entries):
-        raise DelegationError("checkpoint requires a resolved, non-sparse index without assume-unchanged entries")
+    entries = _checked_index(source, "checkpoint")
     if not isinstance(untracked_paths, list) or not all(isinstance(p, str) and p for p in untracked_paths):
         raise DelegationError("untracked_paths must list exact non-ignored files")
     if untracked_paths:
