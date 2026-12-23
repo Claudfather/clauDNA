@@ -155,7 +155,8 @@ Scoped continuity pointers are indexed under
 workspace or an explicit stable runtime key. Resolution matches kind and scope;
 ambiguous matches require a workflow selector or explicit source SID. There is
 no latest selection or session-directory scan. Publishing uses compare-and-swap
-when replacing an existing reference. A stale, ambiguous, or corrupt pointer
+when replacing an existing reference; one left by a session now marked private
+needs no hash. A stale, ambiguous, or corrupt pointer
 stops resolution and does not trigger legacy fallback. An entry that a session
 left before it was marked private is skipped instead: with no other match the
 answer is `none`, and its `reason` says that something was left out without
@@ -179,7 +180,8 @@ write then replaces that reference, fills an empty slot, or keeps the session's
 own. A reference another session published after this one opened, or any other
 session's when there is no record, stays in place and is reported as `conflict`,
 which names that session only while it is public. What a session now marked
-private left in the index is dropped by the next handoff write or legacy import.
+private left in the index is dropped by the next handoff write or legacy import
+that reaches the index.
 The result's `publish` reads `published`, `local`, `conflict`, `unavailable` or
 `kept` and never changes the write's own outcome. A checkpoint passes
 `--no-publish` to keep the pointer where it is. Resolution only reads.
