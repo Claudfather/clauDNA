@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import ACTOR, ORIGIN
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOK = REPO_ROOT / "plugin-hooks" / "session-start.sh"
@@ -556,6 +557,30 @@ def test_startup_never_uses_legacy_to_bypass_unavailable_canonical_context(tmp_p
     code, output, _ = run_hook(tmp_path, session_id="" if problem == "missing_identity" else "start-session")
     assert code == 0 and "forbidden fallback" not in output
     assert "canonical next action" not in output
+
+
+def test_startup_reads_the_project_file_after_a_session_marked_private(tmp_path):
+    """Its handoff was copied there for the next session, and the pointer it left behind does not stand in the way."""
+    from claudna.session_store import continuity
+    from claudna.session_store.store import SessionStore
+
+    store = SessionStore(tmp_path / "claudna-state")
+    handle = store.session("quiet-owner")
+    handle.open_session("startup", actor=ACTOR, origin={**ORIGIN, "cwd": str(tmp_path)}, transcript_path=None,
+                        agent_cli="claude")
+    content = (f"---\ncwd: {tmp_path}\nlast_updated: 2026-11-11T12:00:00Z\nschema_version: 2\n---\n"
+               "## Next Steps\n- canonical next action\n")
+    continuity.write_handoff(store, current_sid="quiet-owner", host="claude", content=content)
+    assert continuity.publish_handoff(store, current_sid="quiet-owner", host="claude")["status"] == "published"
+    handle.set_private(True)
+    legacy = tmp_path / ".claude" / "session.md"
+    legacy.parent.mkdir()
+    legacy.write_text("## Next Steps\n- next action from the project file\n")
+
+    code, output, _ = run_hook(tmp_path)
+
+    assert code == 0 and "next action from the project file" in output
+    assert "canonical next action" not in output and "quiet-owner" not in output
 
 
 def _broken_hook(tmp_path, body="raise ImportError('injected')\n"):

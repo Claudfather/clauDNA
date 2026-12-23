@@ -26,6 +26,8 @@ CONTEXT_PATH = "artifacts/artifact-context.json"
 START_PATH = "artifacts/continuity-start.json"
 # The workflow a handoff publishes under (publish_handoff; skills/session/handoff.md, step 7).
 HANDOFF_WORKFLOW = "session"
+# The reason beside an answer that leaves an indexed reference out (resolve_predecessor). It names no session.
+LEFT_OUT = "a reference was left out: its session is now marked private"
 # Set to 0 to stop the compatibility copy at <cwd>/.claude/session.md (write_legacy_copy).
 LEGACY_COPY_ENV = "CLAUDNA_HANDOFF_LEGACY_COPY"
 _HOST_MARKER = re.compile(
@@ -384,6 +386,49 @@ def _reference_path(store: SessionStore, ref: dict) -> Path:
     return _session_path(handle, ref["relative_path"], must_exist=True)
 
 
+def _private_owners(store: SessionStore, index: dict) -> set[str]:
+    """The sessions now marked private among the owners of the index's entries.
+
+    A session can publish or import first and be marked private later, and its
+    entries stay. The mark is read from the owner's own log, so an owner that is
+    missing or cannot be read is never among them, and its entry still stops
+    whoever needs it.
+    """
+    owners = {ref["native_sid"] for ref in index["refs"]}
+    owners |= {ref["receipt_native_sid"] for ref in index["legacy_import_refs"]}
+    private = set()
+    for sid in owners:
+        owner = store.session(sid)
+        try:
+            _validate_session_location(owner)
+            state, facts, _ = _lifecycle(owner)
+        except (OSError, ValueError, RuntimeError):  # RuntimeError: a symlink loop, before Python 3.13
+            continue
+        if state == "captured" and facts.private:
+            private.add(sid)
+    return private
+
+
+def _drop_private(store: SessionStore, index: dict) -> bool:
+    """Drop what sessions now marked private left in the index. True if that took all its handoff references."""
+    private = _private_owners(store, index)
+    handoffs = [ref["native_sid"] in private for ref in index["refs"] if ref["kind"] == "handoff"]
+    index["refs"] = [ref for ref in index["refs"] if ref["native_sid"] not in private]
+    index["legacy_import_refs"] = [ref for ref in index["legacy_import_refs"]
+                                   if ref["receipt_native_sid"] not in private]
+    return bool(handoffs) and all(handoffs)
+
+
+def _is_public(store: SessionStore, sid: str, scope: dict) -> bool:
+    """Whether an answer about ``scope`` may name this session to another one."""
+    owner = store.session(sid)
+    try:
+        _validate_session_location(owner)
+        return _session_scope_privacy(owner, scope) == "public"
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
 def _selection(status: str, *, ref: dict | None = None, path: Path | None = None,
                candidates: tuple[str, ...] = (), reason: str | None = None) -> ContinuitySelection:
     return ContinuitySelection(
@@ -400,7 +445,13 @@ def _selection(status: str, *, ref: dict | None = None, path: Path | None = None
 def resolve_predecessor(store: SessionStore, *, current_sid: str, host: str, scope: str | dict,
                         kind: str = "handoff", workflow: str | None = None,
                         from_session: str | None = None) -> ContinuitySelection:
-    """Resolve one explicit scoped pointer without scanning session history."""
+    """Resolve one explicit scoped pointer without scanning session history.
+
+    What a session left in the index before it was marked private is skipped. The
+    reason beside ``none`` or ``found`` then says that a reference was left out,
+    and never names its session. An explicit source that is now private stays
+    ``unavailable``.
+    """
     if kind not in ("handoff", "artifact"):
         raise ContinuityError("kind must be handoff or artifact")
     if workflow is not None:
@@ -421,12 +472,15 @@ def resolve_predecessor(store: SessionStore, *, current_sid: str, host: str, sco
                                    candidate_sids=(current_sid,))
     try:
         index = _read_index(store, canonical)
+        private = _private_owners(store, index)
         for receipt_ref in index["legacy_import_refs"]:
-            _indexed_receipt(store, canonical, receipt_ref)
+            if receipt_ref["receipt_native_sid"] not in private:
+                _indexed_receipt(store, canonical, receipt_ref)
     except (OSError, ValueError) as exc:
         return _selection("unavailable", reason=str(exc))
     refs = [ref for ref in index["refs"] if ref["kind"] == kind
             and (workflow is None or ref["workflow_selector"] == workflow)]
+    left_out = None
     if from_session is not None:
         try:
             validate_sid(from_session)
@@ -447,8 +501,11 @@ def resolve_predecessor(store: SessionStore, *, current_sid: str, host: str, sco
                 except (OSError, ValueError, ContinuityError):
                     return _selection("unavailable", reason="explicit source is private, stale, or unverifiable")
             return _selection("unavailable", reason="explicit source has no matching published reference")
+    elif any(ref["native_sid"] in private for ref in refs):
+        refs = [ref for ref in refs if ref["native_sid"] not in private]
+        left_out = LEFT_OUT
     if not refs:
-        return _selection("none")
+        return _selection("none", reason=left_out)
 
     valid: list[tuple[dict, Path]] = []
     had_unavailable = False
@@ -482,12 +539,12 @@ def resolve_predecessor(store: SessionStore, *, current_sid: str, host: str, sco
     if not from_session:
         valid = [(ref, path) for ref, path in valid if ref["native_sid"] != current_sid]
     if not valid:
-        return _selection("none")
+        return _selection("none", reason=left_out)
     candidates = tuple(dict.fromkeys(ref["native_sid"] for ref, _ in valid))
     if len(valid) > 1:
         return _selection("ambiguous", candidates=candidates, reason="select a workflow or source session")
     ref, path = valid[0]
-    return _selection("found", ref=ref, path=path, candidates=candidates)
+    return _selection("found", ref=ref, path=path, candidates=candidates, reason=left_out)
 
 
 def _owner_locked(store: SessionStore, sid: str, host: str) -> tuple[SessionHandle, str, object | None, object | None]:
@@ -726,7 +783,9 @@ def publish_reference(store: SessionStore, *, current_sid: str, host: str, scope
             if existing is None and expect is not None:
                 raise ContinuityError("continuity reference changed; retry with a fresh reference")
             if existing is not None and (expect is None or reference_hash(existing) != expect):
-                raise ContinuityError("replacing a continuity reference requires its exact current hash")
+                # A resolver leaves a private session's reference out, so its hash cannot be asked for.
+                if expect is not None or existing["native_sid"] not in _private_owners(store, index):
+                    raise ContinuityError("replacing a continuity reference requires its exact current hash")
             if existing is None:
                 index["refs"].append(ref)
             else:
@@ -822,10 +881,11 @@ def publish_handoff(store: SessionStore, *, current_sid: str, host: str) -> dict
     (``local``). The swap is :func:`publish_reference`'s compare-and-swap, with
     the expected reference read from the session's start record
     (:func:`record_start`): it replaces that reference, fills an empty slot, or
-    keeps the session's own. A reference another session published after this one
+    keeps the session's own. What sessions now marked private left in the index
+    is dropped first. A reference another session published after this one
     opened, or any other session's when there is no record, is left in place and
-    returned as ``conflict`` with that session's ID. Never raises: the outcome
-    goes beside the write, which it never undoes.
+    returned as ``conflict``, with that session's ID only while it is public.
+    Never raises: the outcome goes beside the write, which it never undoes.
     """
     try:
         return _publish_handoff(store, current_sid=current_sid, host=host)
@@ -855,6 +915,7 @@ def _publish_handoff(store: SessionStore, *, current_sid: str, host: str) -> dic
                "workflow_selector": HANDOFF_WORKFLOW}
 
         def mutate(index):
+            _drop_private(store, index)
             existing = _handoff_slot(index)
             if existing is not None and existing != ref and not (recorded and reference_hash(existing) == start):
                 return existing  # another session's save since this one opened: never replaced here
@@ -869,7 +930,8 @@ def _publish_handoff(store: SessionStore, *, current_sid: str, host: str) -> dic
         return _handoff_outcome("published", scope=scope, source_sid=current_sid, ref_hash=reference_hash(ref))
     reason = ("another session published its save here after this session opened" if recorded
               else "this session has no record of the pointer as it opened")
-    return _handoff_outcome("conflict", scope=scope, source_sid=kept["native_sid"], reason=reason)
+    named = kept["native_sid"] if _is_public(store, kept["native_sid"], scope) else None
+    return _handoff_outcome("conflict", scope=scope, source_sid=named, reason=reason)
 
 
 def _legacy_source(source: Path, store: SessionStore, fingerprint: str) -> Path:
@@ -1027,6 +1089,9 @@ def import_legacy(store: SessionStore, *, current_sid: str, host: str, scope: st
         def mutate(index):
             if _legacy_source(source, store, source_sha256) != selected:
                 raise ContinuityError("legacy source identity changed after selection")
+            # Where every handoff reference was a private session's, the selected source is all that is left to go
+            # on, so an automatic import of it needs no further decision.
+            vacated = _drop_private(store, index)
             old_receipt = next((item for item in index["legacy_import_refs"]
                                 if item["source_key_hash"] == source_key), None)
             existing = next((item for item in index["refs"]
@@ -1044,9 +1109,9 @@ def import_legacy(store: SessionStore, *, current_sid: str, host: str, scope: st
                     raise ContinuityError("indexed legacy source identity changed")
                 if previous["source_sha256"] == source_sha256:
                     return result("already_imported", owner, old_receipt["receipt_relative_path"])
-                if decision != "reimport":
+                if decision != "reimport" and not vacated:
                     raise ContinuityError("changed legacy input requires an explicit reimport decision")
-            elif index["refs"] and decision != "reimport":
+            elif index["refs"] and decision != "reimport" and not vacated:
                 raise ContinuityError("canonical references already exist; automatic legacy import is disabled")
             if existing is None and expect is not None:
                 raise ContinuityError("continuity reference changed; select it again")

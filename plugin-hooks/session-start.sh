@@ -106,7 +106,7 @@ if [ -n "$SESSION_DIR" ] && [ -n "$HOST" ] && command -v python3 >/dev/null 2>&1
                 UPDATE_CHECK=0 # the release lookup needs the same runtime
             fi
             ;;
-        *) HANDOFF="" ;; # ambiguous, stale, private or invalid evidence blocks fallback
+        *) HANDOFF="" ;; # ambiguous, stale or invalid evidence, or a private artifact context, blocks fallback
     esac
 fi
 HANDOFF_AGE=""
