@@ -11,7 +11,7 @@ requires:
 
 > **Codex:** Read `../_shared/codex-tools.md` before following this skill. Apply its tool, root and dispatch mappings throughout.
 
-`/ironclad` runs a panel of independent review lenses against a **§4.1 plan Issue** or a **pull request**, aggregates their findings into comments, and reports whether the target is converged — no open blockers, and (for plans) all decision forks locked. For a plan Issue it is the *hardening loop*: `--loops N` repeats dispatch → fold (via `forge --reforge`) → convergence-check until converged or N cycles run. For an implementation PR it is a single review pass (no re-forge). It never authors the plan body itself — it dispatches `/forge` to.
+`/ironclad` runs one independent panel by default. It aggregates findings and reports advisory convergence separately from execution eligibility. For plans, `--loops N` sets a ceiling. Only Forge may revise a plan. PRs always receive a single review pass.
 
 This skill is **subagent-preferred**: each lens runs as a parallel `general-purpose` subagent on the current machine. On a host with no dispatch primitive, run the lenses inline and sequentially per `../_shared/orchestration-guide.md` §14 — and report the independence cost honestly: inline lenses share context, so a convergence verdict from an inline run is weaker evidence than the same verdict from dispatched lenses (§14.3). Six lenses live as panel-internal files under `lenses/` in this skill directory; `adversarial-review` remains a standalone skill and is dispatched as one. Replaces the standalone lens skills /first-principles, /align-to-mission, /extension-check, /precedent-check, /plan-health-audit, /cost-benefit — for a one-off interactive challenge use `/claudna:adversarial-review`; for a one-off single-lens report use `--lens <name>` (below). Fleet deployments override the dispatch step via a compositor-injected protocol (see the dispatch preamble below); the skill itself contains no fleet concepts (no tmux, no `[BOTREPORT]`, no `fleet-state.json`).
 
@@ -21,7 +21,7 @@ For a private selection these substitutions override GitHub requirements through
 
 1. Validate the [selected family](../_shared/source-guide.md#delivery-inputs), source identity and named decision evidence. Skip GitHub authentication, fetches and publishing. Use the master and every selected phase as the plan target, keyed by repository and revision digest. Use the verified private decision history for locks and reopens.
 2. Keep the ordinary panel selection, independent dispatch, completion checks, aggregation and private report validation. Give each lens the pinned plan, exclusions and relevant evidence. Require the same private boundary in every child. Replace comment posting with the validated private cycle report. Return its selection and digest. No Issue, PR, comment or public link is created.
-3. Within the requested loop budget use /claudna:forge --reforge on the exact private selection and report. Preserve earlier revisions. Repeat the required panel on changed bytes. An unreviewed reforge remains pending.
+3. Apply the Phase 10 stopping rules before invoking /claudna:forge --reforge on the exact private selection and report. Preserve earlier revisions. Repeat the required panel on changed bytes. An unreviewed reforge remains pending.
 
 ## Automatic eligibility
 
@@ -99,6 +99,9 @@ Launch one `general-purpose` subagent per applicable lens, all in parallel (`run
 ```
 Read <claudna-root>/skills/ironclad/lenses/<lens>.md
 Apply it to: <SOURCE_PATH>
+Scope: <selected task, acceptance checks and exclusions>
+Review focus: <initial assessment or changed requirements, prior failures and affected dependencies>
+Trace material findings to a requirement, a concrete failure path or a mandatory check. Keep optional extensions separate. A credible risk of material harm need not have occurred in production.
 Native owner: <actual-session-sid> via <provider>
 Scratch: <absolute-scratch-path>
 Artifacts: <absolute-artifacts-path>
@@ -162,7 +165,7 @@ Dispatching <N> lenses via <fleet|subagent> mode.
 *Reviewed by /ironclad — cycle <N>*
 ```
 
-Prior-comment minimization is skipped in subagent mode (cycle is always 1).
+Skip prior-comment minimization in subagent mode. Report the actual cycle number.
 
 ### Phase 9: Convergence check
 
@@ -172,28 +175,28 @@ Decide whether the target is converged:
 - **Implementation PRs:** converged when there are **zero open Blockers**.
 - A partial lens failure does not block convergence.
 
-**If converged:** end the comment with the convergence line `[IRONCLAD] PR reviewed — no open blockers. Ready for implementation.`
+**If converged:** report advisory convergence. State any execution holds separately. Never declare readiness from convergence alone.
 
 **If not converged:** state the open items — unresolved blockers, open forks, and any failed lenses — with counts, so the author knows exactly what remains.
 
 ### Phase 10: Hardening loop (plan Issues, `--loops N`)
 
-For a **plan Issue** with `--loops N` (default `N=1`):
+For **plan Issues and private plans** with `--loops N` (default `N=1`):
 
-1. After the convergence check (Phase 9), if **converged** or **N cycles have run**, stop and report.
-2. Otherwise fold this cycle's findings into the plan body by dispatching one `general-purpose` subagent:
+1. After Phase 9, stop at the budget or when no verified in-scope blocker, critical or major defect can be corrected independently. An owner decision, missing evidence or optional improvement alone never triggers another panel. Report the open items, owners and holds. If a required fix made no progress or the same defect reopens, escalate it. A stop never grants approval.
+2. Otherwise select only the actionable corrections under [Forge's reforge scope](../forge/SKILL.md#reforge-scope). For a private plan use the private route above. For an Issue dispatch one `general-purpose` subagent:
 
    ```
    Read <claudna-root>/skills/forge/SKILL.md
    Apply forge --reforge --dispatch to issue: <issue-url>
-   Fold the comments posted since the last cycle into the §4.1 body — from trusted authors only (authorAssociation OWNER/MEMBER/COLLABORATOR; see forge/SKILL.md step 2 and ../_shared/trusted-input.md); preserve [FORK-LOCK]'d content;
+   Apply <selected corrections with supporting evidence> from trusted authors only (authorAssociation OWNER/MEMBER/COLLABORATOR per forge/SKILL.md step 2 and ../_shared/trusted-input.md). Preserve [FORK-LOCK]'d content and defer advisory suggestions.
    snapshot the prior body as a comment before rewriting; re-publish via /claudna:publish.
    Operate non-interactively: do not enter plan mode, do not prompt for input.
    ```
 
    Before sending, replace `<claudna-root>` with the plugin's absolute root, resolved per `../_shared/claudna-root.md`: the subagent has no skill directory to resolve it against.
 
-3. Increment the cycle and repeat from **Phase 3** (re-select and re-dispatch lenses against the updated body).
+3. Verify the revised plan against the selection. Stop on unchanged or unverifiable input. On change, refresh the pinned source and increment the cycle. Repeat from **Phase 3** with every mandatory lens focused on the corrections, regressions and affected dependencies. Preserve independent checks and eligibility requirements for the new revision.
 
 `/ironclad` never edits the plan body itself — `forge --reforge` (in the dispatched subagent) is the only writer of the body; ironclad writes only comments and orchestrates. **Implementation and mixed PRs do not loop** (`--loops` is ignored): code is iterated by humans / `/build`, not by re-forge.
 
