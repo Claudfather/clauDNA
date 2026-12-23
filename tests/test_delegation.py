@@ -50,7 +50,7 @@ def worker(monkeypatch, code="", *, final=None, exit_code=0):
 @pytest.fixture
 def run_request(store, monkeypatch, capsys):
     def run(req):
-        raw = json.dumps(asdict(req)).encode()
+        raw = json.dumps(req if isinstance(req, dict) else asdict(req)).encode()
         monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(raw)))
         code = d.main(["run", "--root", str(store.root), "--request", "-"])
         output = capsys.readouterr()
@@ -1662,6 +1662,40 @@ def test_known_terminal_legacy_provider_mismatch_is_preserved(store, job):
 
     assert d.reconcile(store)["outcome"] == "needs_attention"
     assert active.read_bytes() == before
+
+
+@pytest.mark.parametrize("scope", [{}, {"owned_paths": []}])
+def test_consult_requires_paths_even_when_named_in_task(job, blocked_request, scope):
+    payload = asdict(replace(job[0], read_only=True, task="Suggest simplifications in code.txt"))
+    del payload["owned_paths"]
+    assert "owned" in blocked_request({**payload, **scope})
+
+
+def test_documented_consult_keeps_mixed_findings_separate_from_acceptance(store, job, monkeypatch, run_request):
+    skill = (Path(__file__).parents[1] / "skills/delegate/SKILL.md").read_text()
+    run = json.loads(skill.split("<<'CLAUDNA_DELEGATE_JSON'\n")[1].splitlines()[0])
+    settle = json.loads(skill.split("<<'CLAUDNA_DELEGATE_EVIDENCE'\n")[1].splitlines()[0])
+    parent = _codex_parent(store, monkeypatch)
+    monkeypatch.setenv("CODEX_THREAD_ID", parent.sid)
+    run.update(parent_sid=parent.sid, cwd=str(job[1]))
+    req = d.Request(**run)
+    assert req.read_only and req.model == "sonnet" and req.native_simplify is None
+    assert set(req.owned_paths) == {"src/csv.py", "tests/test_csv.py"}
+    assert "Read,Glob,Grep" in d.native_command(req)
+
+    mixed = "A. Combine the empty-field guards. B. Drop quote escaping. Cleanup complete."
+    worker(monkeypatch, final=[{"type": "result", "subtype": "success", "is_error": False,
+                               "session_id": "child", "result": mixed, "permission_denials": []}])
+    code, result = run_request(run)
+    assert code == 0 and result["summary"] == mixed and "native_simplify" not in result
+    settle.update(parent_sid=parent.sid, job_id=result["job_id"])
+    with pytest.raises(d.DelegationError):
+        d.settle(store, **{**settle, "evidence": ""})
+    assert "decision" not in readers.show(store, parent.sid)["delegations"][0]
+    d.settle(store, **settle)
+    decision = readers.show(store, parent.sid)["delegations"][0]
+    assert decision["decision"] == "accepted" and decision["cleanup"] == "complete"
+    assert "Verified A only" in decision["evidence"] and "Excluded B" in decision["evidence"]
 
 
 def test_generic_cleanup_never_enables_native_procedure(job, monkeypatch):

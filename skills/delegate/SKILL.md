@@ -21,9 +21,15 @@ Infer the lens from ordinary intent and announce it; the user need not write a d
 
 | Lens | Assignment and returned result |
 |---|---|
-| **Consult** | Read-only independent answer or critique. Return answer/verdict first, then source-backed reasons and actionable findings, alternatives/tradeoffs, and uncertainties or missing evidence. Check the opinion against the supplied sources and question. |
+| **Consult** | Read-only independent answer or critique, including requests for simplification findings. Return answer/verdict first, then source-backed reasons and actionable findings, alternatives/tradeoffs, and uncertainties or missing evidence. Check the opinion against the supplied sources and question. |
 | **Execute** | Bounded implementation in exact owned paths. Return changed paths, behavior, actual check results and remaining limitations. |
-| **Simplify** | Clean up an owned diff without changing behavior. For native Claude `/simplify` from Codex or Grok Build use the pinned Sonnet request below. For generic cleanup omit that field. Keep the procedure and its evidence explicit. |
+| **Simplify** | Apply authorized cleanup to an owned diff without changing behavior. For native Claude `/simplify` from Codex or Grok Build use the pinned Sonnet request below. For generic cleanup omit that field. Keep the procedure and its evidence explicit. |
+
+**For findings only**, send one read-only Consult on the requested model. Set `read_only: true`, omit `native_simplify` and list the files to inspect in `owned_paths` (nonempty even for Consult). Name the change and behavior to preserve and ask for `file:line` suggestions. Verify them against the source, report findings and limitations, and leave edits to the owner.
+
+Settlement in Step 6 covers one job. For mixed advice, honor any explicit acceptance policy. Otherwise, scope acceptance to the verified findings in `evidence`. Name the checks and explain each exclusion. Reject the reply if none of its recommendations check out.
+
+A Consult never satisfies a required native `/simplify` or Polish cleanup. If that procedure conflicts with read-only access, report the blocker before launch.
 
 Derive a compact five-part brief from the conversation and inspected source: **objective; source/base and owned scope; preservation constraints; expected output and evidence/check; time bound**. Fill known details yourself; clarify only a material ambiguity that blocks authorized work.
 
@@ -72,17 +78,21 @@ Require the matching `native_simplify` receipt with `reviewer_input: full_patch`
 
 Use the host's exposed stdin or write-to-process control and retain the returned handle. For a shell without direct stdin, including Claude Code's Bash tool, use a **single-quoted here-document** containing the serialized request on **one physical JSON line**. Encode embedded newlines and control characters inside JSON strings. Quoting the delimiter disables shell expansion.
 
+For example, a Codex parent requesting Sonnet findings on CSV quoting can send this request.
+
 ```bash
 python3 -B -S "<claudna-root>/scripts/delegate.py" run --request - <<'CLAUDNA_DELEGATE_JSON'
-{"parent_sid":"<actual-parent>","parent_provider":"claude","provider":"codex","cwd":"/absolute/task-workspace","owned_paths":["file.py"],"task":"Bounded objective; encode embedded newlines as \n.","model":null,"deadline_seconds":300,"workspace_owned":true,"read_only":false}
+{"parent_sid":"<actual-parent>","parent_provider":"codex","provider":"claude","cwd":"/absolute/task-workspace","owned_paths":["src/csv.py","tests/test_csv.py"],"task":"Suggest simpler CSV quoting. Preserve empty fields and embedded quotes. Return file:line findings only.","model":"sonnet","deadline_seconds":300,"workspace_owned":true,"read_only":true}
 CLAUDNA_DELEGATE_JSON
 ```
 
 Settlement writes the parent's session store even for a read-only consult. Use the same single-line JSON transport. If Claude Code's sandbox cannot write the store, follow [one-command settlement review](native-clis.md#recording-the-parent-decision). A worker launch approval does not grant settlement access.
 
+Here the parent checked two suggestions and accepted one. Replace the example evidence with your own checks and results.
+
 ```bash
 python3 -B -S "<claudna-root>/scripts/delegate.py" settle --request - <<'CLAUDNA_DELEGATE_EVIDENCE'
-{"parent_sid":"<actual-parent>","job_id":"<actual-job>","decision":"accepted","evidence":"<commands, actual results, changed scope and denial disposition>"}
+{"parent_sid":"<actual-parent>","job_id":"<actual-job>","decision":"accepted","evidence":"Verified A only. Combining the guards preserves identical returns at src/csv.py:2-5. Excluded B. Removing quote escaping breaks the assertion at tests/test_csv.py:6. Git status clean. No denials."}
 CLAUDNA_DELEGATE_EVIDENCE
 ```
 
