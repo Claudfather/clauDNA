@@ -8,10 +8,12 @@ import math
 import os
 import re
 import selectors
+import shlex
 import shutil
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -35,6 +37,7 @@ REGISTRY_VERSION = 2
 GIT_TIMEOUT_SECONDS = 10
 OPERATOR_PREFIX = "Operator-verified termination: "
 LAUNCHABLE = ("idle", "cleaned", "recovered")
+PATCH_SLOT = "[PINNED_DIFF]"
 
 
 class DelegationError(ValueError):
@@ -102,6 +105,30 @@ def _diff_args(refs: dict) -> list[str]:
     return ["diff", "--no-ext-diff", "--no-textconv", "--no-color", f"{refs['base']}...{refs['head']}"]
 
 
+def _patch_slot(prompt: str) -> bool:
+    return (isinstance(prompt, str) and prompt.count(PATCH_SLOT) == 1
+            and PATCH_SLOT in prompt.split("\n") and "diff --git " not in prompt)
+
+
+def simplify_input(cwd: str, base: str, head: str, digest: str) -> int:
+    """Session-only PreToolUse hook. Supply Git's bytes without making a permission decision."""
+    try:
+        event = json.loads(sys.stdin.buffer.read(RECORD_LIMIT + 1))
+        args = event["tool_input"]
+        if event["tool_name"] != "Agent" or not _patch_slot(args["prompt"]):
+            return 0
+        if not all(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", ref) for ref in (base, head)):
+            return 2
+        patch = _git(cwd, *_diff_args({"base": base, "head": head}))
+        if hashlib.sha256(patch.encode()).hexdigest() != digest:
+            return 2
+        updated = {**args, "prompt": args["prompt"].replace(PATCH_SLOT, patch)}
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": updated}}))
+        return 0
+    except (KeyError, TypeError, ValueError, OSError):
+        return 2
+
+
 def worker_prompt(request: Request) -> str:
     limits = ("commits, pushes, deployments, external messages, detached processes or dependency installs. "
               "Preserve project policy and others' work. Report actual results; do not self-certify acceptance.")
@@ -110,8 +137,10 @@ def worker_prompt(request: Request) -> str:
         return ("/simplify Review the committed changes in this clean checkout. Run this exact command alone first: "
                 f"git {' '.join(_diff_args(refs))}\n"
                 "Run the four native foreground reviewers (reuse, simplification, efficiency, altitude) "
-                "and wait for each. Use exactly one lens name as each task description. In EACH Agent prompt paste the "
-                "complete verbatim git diff output on its own lines, preserving every space. "
+                "once each and wait for all four. Use just the lens name as the task description. Set "
+                "run_in_background to false. In EACH Agent prompt include this literal line exactly once:\n"
+                f"{PATCH_SLOT}\nDelegate replaces that line with the full pinned diff before dispatch. "
+                "Do not copy the diff yourself or launch replacements. "
                 f"Edit only {json.dumps(request.owned_paths)}. No {limits}\n{request.task}")
     return f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, {limits}\n{request.task}"
 
@@ -131,14 +160,65 @@ class SimplifyEvidence:
         self.model = None
         self.diff_call = None
         self.agents = {}
+        self.expected_inputs = {}
+        self.pending = set()
         self.served = self.saw_diff = False
         self.started = {}
         self.finished = {}
 
-    def observe(self, event: dict) -> None:
-        if event.get("parent_tool_use_id"):
+    def _assign(self, ident: str, args: dict) -> None:
+        if not self.saw_diff:
+            raise ValueError("pinned diff not verified before reviewer assignment")
+        words = re.findall(r"[a-z]+", str(args.get("description", "")).lower())
+        matches = [name for name in self.lenses if name in words]
+        if len(matches) != 1:
+            raise ValueError("missing or ambiguous reviewer lens")
+        lens = matches[0]
+        if lens in self.agents.values():
+            raise ValueError(f"duplicate reviewer lens {lens}")
+        if ident in self.agents:
+            raise ValueError(f"{lens} duplicate reviewer call")
+        prompt = args.get("prompt")
+        if not isinstance(prompt, str):
+            raise ValueError(f"{lens} reviewer prompt missing")
+        if _patch_slot(prompt):
+            prompt = prompt.replace(PATCH_SLOT, self.patch)
+            self.pending.add(ident)
+        elif prompt.count(self.patch) > 1:
+            raise ValueError(f"{lens} duplicate pinned diff")
+        elif f"\n{self.patch}\n" not in f"\n{prompt}\n":
+            start = prompt.find("diff --git ")
+            if start == -1:
+                raise ValueError(f"{lens} pinned diff missing")
+            line = os.path.commonprefix([self.patch, prompt[start:]]).count("\n") + 1
+            raise ValueError(f"{lens} pinned diff mismatch at line {line}")
+        self.agents[ident] = lens
+        self.expected_inputs[ident] = hashlib.sha256(prompt.encode()).digest()
+
+    def _delivery(self, parent: str, event: dict) -> None:
+        # Agent calls precede PreToolUse. Only a matching reviewer input can
+        # prove expansion. Nested tool results are not prompt evidence.
+        message = event.get("message")
+        blocks = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(blocks, list) or not any(isinstance(b, dict) and b.get("type") == "text" for b in blocks):
             return
+        lens = self.agents[parent]
+        if self.started.get(event.get("agent_id")) != parent:
+            raise ValueError(f"{lens} reviewer input has mismatched task")
+        if parent not in self.expected_inputs:
+            raise ValueError(f"{lens} duplicate reviewer input")
+        text = blocks[0].get("text") if len(blocks) == 1 else None
+        if not isinstance(text, str) or hashlib.sha256(text.encode()).digest() != self.expected_inputs.pop(parent):
+            raise ValueError(f"{lens} delivered prompt differs from pinned assignment")
+        self.pending.discard(parent)
+
+    def observe(self, event: dict) -> None:
         kind, subtype = event.get("type"), event.get("subtype")
+        parent = event.get("parent_tool_use_id")
+        if parent:
+            if kind == "user" and parent in self.agents:
+                self._delivery(parent, event)
+            return
         if kind == "system" and subtype == "init":
             model = event.get("model")
             if (not isinstance(model, str) or not model.startswith("claude-sonnet-")
@@ -159,18 +239,7 @@ class SimplifyEvidence:
                 if call.get("name") == "Bash" and args.get("command") == "git " + " ".join(_diff_args(self.refs)):
                     self.diff_call = ident
                 if call.get("name") == "Agent":
-                    if not self.saw_diff:
-                        raise ValueError("pinned diff not verified before reviewer assignment")
-                    if ident in self.agents or len(self.agents) >= len(self.lenses):
-                        raise ValueError("duplicate or excess reviewer")
-                    prompt = args.get("prompt")
-                    if not isinstance(prompt, str) or f"\n{self.patch}\n" not in f"\n{prompt}\n":
-                        raise ValueError("reviewer assignment missing the complete pinned diff")
-                    words = re.findall(r"[a-z]+", str(args.get("description", "")).lower())
-                    matches = [name for name in self.lenses if name in words]
-                    if len(matches) != 1 or matches[0] in self.agents.values():
-                        raise ValueError("missing, ambiguous or duplicate reviewer lens")
-                    self.agents[ident] = matches[0]
+                    self._assign(ident, args)
         elif kind == "user":
             result = event.get("tool_use_result")
             stdout = result.get("stdout") if isinstance(result, dict) else None
@@ -201,6 +270,8 @@ class SimplifyEvidence:
                 lens = self.agents.get(tool)
                 if not lens or self.started.get(task) != tool:
                     raise ValueError("reviewer completion without matching start and assignment")
+                if tool in self.pending:
+                    raise ValueError(f"{lens} missing delivered reviewer input")
                 if event.get("status") != "completed" or lens in self.finished:
                     raise ValueError("unexpected reviewer completion")
                 self.finished[lens] = task
@@ -246,6 +317,9 @@ class NativeObservation:
                 if (not isinstance(denials, list) or any(not isinstance(d, dict) for d in denials)
                         or len(json.dumps(denials).encode()) > RESPONSE_LIMIT):
                     raise ValueError("invalid or oversized permission-denial metadata")
+                if self.simplify:
+                    # A denied Agent input can contain the entire reviewer prompt.
+                    denials = [{"tool_name": d.get("tool_name", d.get("tool"))} for d in denials]
                 self.permission_denials = redact_strings(denials)
             if self.provider == "codex":
                 if kind == "turn.completed":
@@ -1172,11 +1246,18 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
     try:
         if request.native_simplify is not None:
             observation.simplify = SimplifyEvidence(request)
+            refs = request.native_simplify
+            script = Path(__file__).resolve().parents[2] / "scripts/delegate.py"
+            hook = shlex.join([sys.executable, "-I", "-B", "-S", str(script), "simplify-input",
+                               request.cwd, refs["base"], refs["head"], observation.simplify.digest])
+            settings = {"hooks": {"PreToolUse": [{"matcher": "^Agent$", "hooks": [
+                {"type": "command", "command": hook, "onFailure": "block"}]}]}}
             # Claude Code can return only a preview above its default Bash window.
             # Allow for the terminal newline removed by _git. Still require the exact diff.
             size = len(observation.simplify.patch.encode()) + 1
             if size > 30_000:
-                command = [*command, "--settings", json.dumps({"bashOutputMaxChars": min(size, 128_000)})]
+                settings["bashOutputMaxChars"] = min(size, 128_000)
+            command = [*command, "--settings", json.dumps(settings)]
         prompt = worker_prompt(request).encode()
         process = subprocess.Popen(command, cwd=request.cwd, env={**os.environ, CHILD_ENV: "1"},
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -1411,8 +1492,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--provider", choices=AGENT_CLIS, help="Restrict Grok Build preflight to one worker")
     parser.add_argument("--dry-run", action="store_true", help="Inspect reconciliation without changing state")
     args = parser.parse_args(argv)
-    import sys
-
     try:
         if args.provider and (args.verb != "preflight" or args.host != "grok-build"):
             raise DelegationError("--provider requires preflight --host grok-build")

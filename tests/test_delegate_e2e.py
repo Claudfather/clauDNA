@@ -1,6 +1,7 @@
 """Exercise the packaged hooks and public Delegate commands with fixture native executables."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import runpy
@@ -757,7 +758,11 @@ def test_grok_direct_run_respects_identity_and_pins(grok, tmp_path, override):
                                   "unrelated_result", "other_agent", "whitespace", "no_result_sid", "missing_event_sid",
                                   "no_assignment", "wrong_assignment", "partial_patch", "start_first",
                                   "duplicate_start", "wrong_start", "extra_start", "late_assignment",
-                                  "large_diff", "large_preview"])
+                                  "large_diff", "large_preview", "multiline", "multiline_space",
+                                  "multiline_edit", "multiline_omission", "multiline_duplicate_lens",
+                                  "multiline_duplicate_patch", "delivery", "delivery_missing", "delivery_edit",
+                                  "delivery_wrong_task", "delivery_wrong_call", "delivery_late", "delivery_duplicate",
+                                  "delivery_inline", "delivery_unexpanded", "delivery_denied"])
 def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_path, mode, request):
     parent = "codex"
     if mode == "grok_success":
@@ -769,18 +774,30 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
     work.mkdir()
 
     def git(*args):
-        return subprocess.check_output(["git", *args], cwd=work, env=harness, text=True).strip()
+        return subprocess.check_output(["git", *args], cwd=work, env=harness).decode().removesuffix("\n")
 
     git("init", "-q")
     refs = []
     large = mode in ("large_diff", "large_preview")
+    delivery = mode.startswith("delivery")
+    multiline = delivery or mode.startswith("multiline")
+    paths = ["owned.txt", "other.txt", "third.txt"] if multiline else ["owned.txt"]
     for value in ["first", "second"]:
-        (work / "owned.txt").write_text((value + "\n") * (3400 if large else 1))
-        git("add", "owned.txt")
+        body = (value + "\n") * (3400 if large else 1)
+        if multiline:
+            rows = [fr'item[{i:02}] = "{value} path C:\\db\\source with \"quotes\""' for i in range(39)]
+            # Both variants yield a 258-line, 13,605-byte diff. Also exercise a final context space.
+            body = "\ndata\n" + "\n".join(rows) + "\nend\n" if delivery else "\nentries\n" + "\n".join(rows) + "\n\n"
+        for path in paths:
+            (work / path).write_text(body)
+        git("add", *paths)
         git("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", value)
         refs.append(git("rev-parse", "HEAD"))
     base, head = refs
     patch = git("diff", f"{base}...{head}")
+    if multiline:
+        assert len(patch.splitlines()) == 258 and len(patch.encode()) + 1 == 13_605
+
     def call(name, ident, **fields):
         tool = {"type": "tool_use", "name": name, "id": ident, "input": fields}
         return {"type": "assistant", "message": {"model": "claude-sonnet-5-5", "content": [tool]}}
@@ -803,10 +820,39 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
                 assignment["prompt"] = "Review git diff HEAD^"
             if mode == "partial_patch":
                 assignment["prompt"] = patch[:-3]
+        fault = mode if lens == "efficiency" else None
+        if multiline:
+            supplied = "[PINNED_DIFF]" if delivery and mode != "delivery_inline" else patch
+            if fault == "multiline_space":
+                supplied = patch.replace("\n \n", "\n\n", 1)
+            if fault == "multiline_edit":
+                supplied = patch.replace("item[15]", "item[16]", 1)
+            if fault == "multiline_omission":
+                supplied = patch[:patch.index("diff --git a/third.txt")]
+            if fault == "multiline_duplicate_lens":
+                task["description"] = "Reuse"
+            if fault == "multiline_duplicate_patch":
+                supplied = patch + "\n" + patch
+            assignment["prompt"] = f"Review this complete change.\n{supplied}\nReport findings."
         records.append(call("Agent", "other" if mode == "other_agent" else task["tool_use_id"],
                             description=task["description"], **assignment))
         records.append(dict(task, subtype="task_started"))
+        if delivery and fault != "delivery_missing":
+            received = f"Review this complete change.\n{patch}\nReport findings."
+            if fault == "delivery_unexpanded":
+                received = assignment["prompt"]
+            if fault == "delivery_edit":
+                received = received.replace("\n \n", "\n\n", 1)
+            child = {"type": "user",
+                     "parent_tool_use_id": "tool-reuse" if fault == "delivery_wrong_call" else task["tool_use_id"],
+                     "agent_id": "task-reuse" if fault == "delivery_wrong_task" else task["task_id"],
+                     "message": {"content": [{"type": "text", "text": received}]}}
+            records.append(child)
+            if fault == "delivery_duplicate":
+                records.append(child)
         records.append(dict(task, subtype="task_notification", status="completed"))
+        if fault == "delivery_late":
+            records[-1], records[-2] = records[-2], records[-1]
     if mode == "start_first":
         records[3], records[4] = records[4], records[3]
     if mode == "duplicate_start":
@@ -835,6 +881,8 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
         records.clear()
     records.append({"type": "result", "subtype": "success", "is_error": False, "result": "All done",
                     "permission_denials": [{"tool": "Edit"}] if mode == "denied" else []})
+    if mode == "delivery_denied":
+        records[-1]["permission_denials"] = [{"tool_name": "Agent", "tool_input": {"prompt": received}}]
     for item in records:
         item["session_id"] = "native-test"
     if mode == "no_result_sid":
@@ -845,6 +893,8 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
         records[-2]["session_id"] = "different"
     binary = Path(harness["PATH"].split(os.pathsep)[0]) / "claude"
     binary.write_text(f"""#!{sys.executable}
+import json
+import subprocess
 import sys
 if sys.argv[1:] == ["auth", "status"]:
     sys.exit(0)
@@ -852,28 +902,63 @@ prompt = sys.stdin.read()
 assert prompt.startswith('/simplify ') and 'No subagents' not in prompt
 assert '{base}...{head}' in prompt and 'owned.txt' in prompt
 assert 'stream-json' in sys.argv and '--verbose' in sys.argv and 'sonnet' in sys.argv
+settings = json.loads(sys.argv[sys.argv.index('--settings') + 1])
+assert '[PINNED_DIFF]' in prompt and 'diff --git' not in str(settings)
 if {large}:
-    import json
-    window = json.loads(sys.argv[sys.argv.index('--settings') + 1])['bashOutputMaxChars']
+    window = settings['bashOutputMaxChars']
     assert 30000 < {len(patch.encode()) + 1} <= window <= 128000
 else:
-    assert '--settings' not in sys.argv
+    assert 'bashOutputMaxChars' not in settings
 assert sys.argv[sys.argv.index('--permission-prompts') + 1] == 'none'
-print({chr(10).join(map(json.dumps, records))!r})
+events = {records!r}
+if {mode == "delivery"}:
+    group, = settings["hooks"]["PreToolUse"]
+    hook, = group["hooks"]
+    for i in range(3, len(events)-1, 4):
+        agent, = events[i]["message"]["content"]
+        event = dict(tool_name=agent["name"], tool_input=agent["input"])
+        result = subprocess.check_output(hook["command"], input=json.dumps(event), shell=True, text=True)
+        expected = events[i+2]["message"]["content"][0]["text"]
+        assert json.loads(result)["hookSpecificOutput"] == dict(hookEventName="PreToolUse",
+            updatedInput=dict(agent["input"], prompt=expected))
+for event in events:
+    print(json.dumps(event))
 sys.exit({int(mode == 'exit')})
 """)
     payload = dict(parent_sid=SID, parent_provider=parent, provider="claude", cwd=str(work),
-                   owned_paths=["owned.txt"], task="Preserve output", workspace_owned=True, model="sonnet",
+                   owned_paths=paths, task="Preserve output", workspace_owned=True, model="sonnet",
                    native_simplify={"base": base, "head": head})
     rc, report = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
     assert report["cleanup"] == "complete"
-    if mode in ("success", "start_first", "large_diff"):
+    if mode in ("success", "start_first", "large_diff", "multiline", "delivery", "delivery_inline"):
         assert rc == 0 and report["outcome"] == "completed"
         assert report["native_simplify"]["head"] == head
+        assert report["native_simplify"]["diff_sha256"] == hashlib.sha256(patch.encode()).hexdigest()
         assert len(report["native_simplify"]["reviewers"]) == 4
         assert report["native_simplify"]["reviewer_input"] == "full_patch"
         assert "diff --git" not in json.dumps(report)
+        if delivery:
+            _, status = cli(harness, "delegate.py", "status", "--parent", SID)
+            assert "decision" not in status["delegations"][0]
+            assert cli(harness, "delegate.py", "settle", "--request", "-", payload={
+                "parent_sid": SID, "job_id": report["job_id"], "decision": "accepted", "evidence": "Checked fixture",
+            })[0] == 0
     else:
         assert rc == 1 and report["outcome"] != "completed" and "native_simplify" not in report
         if mode in ("large_preview", "other_diff", "other_command", "unrelated_result"):
             assert "pinned diff not verified" in report["summary"]
+        if multiline:
+            assert "diff --git" not in json.dumps(report) and "Review this complete change" not in json.dumps(report)
+            assert report["exit_code"] == 0
+            if mode == "delivery_denied":
+                assert report["outcome"] == "failed" and report["permission_denials"]
+                return
+            assert report["outcome"] == "protocol_error"
+            if mode == "multiline_duplicate_lens":
+                assert "duplicate reviewer lens" in report["summary"] and "reuse" in report["summary"]
+            elif mode in ("delivery_wrong_call", "delivery_wrong_task"):
+                assert "mismatched task" in report["summary"]
+            elif mode in ("multiline_edit", "multiline_space", "multiline_omission"):
+                assert "efficiency pinned diff mismatch at line" in report["summary"]
+            else:
+                assert "efficiency" in report["summary"], report["summary"]
