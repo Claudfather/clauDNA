@@ -762,7 +762,7 @@ def test_grok_direct_run_respects_identity_and_pins(grok, tmp_path, override):
                                   "wrong_call", "wrong_child_model", "failed_read", "late_read", "failed_reviewer",
                                   "duplicate_lens", "duplicate_read", "duplicate_result", "outside", "untracked",
                                   "changed_head", "ignored", "assume-unchanged", "skip-worktree",
-                                  "early_edit", "reviewer_edit"])
+                                  "early_edit", "reviewer_edit", "early_bash", "reviewer_bash"])
 def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_path, mode, request):
     parent = "codex"
     if mode == "grok_success":
@@ -866,9 +866,14 @@ def test_native_simplify_observes_real_range_and_four_completions(harness, tmp_p
     if mode == "late_read":
         completions.append(results.pop(2))
     records.extend(reads + list(reversed(results)) + completions)
-    if mode in ("early_edit", "reviewer_edit", "multiline"):
-        edit = call("Edit", "change", file_path=str(work / "owned.txt"), old_string="second", new_string="worker edit")
-        if mode == "reviewer_edit":
+    shell_edit = "printf 'worker edit' > owned.txt" if mode in ("early_bash", "reviewer_bash") else None
+    early_edit = mode in ("early_edit", "reviewer_edit") or shell_edit is not None
+    if early_edit or mode == "multiline":
+        if shell_edit:
+            edit = call("Bash", "change", command=shell_edit)
+        else:
+            edit = call("Edit", "change", file_path=str(work / "owned.txt"), old_string="second", new_string="worker edit")
+        if mode in ("reviewer_edit", "reviewer_bash"):
             edit.update(parent_tool_use_id="tool-altitude", agent_id="task-altitude")
         # Only the coordinator may edit, and only after the fourth completion.
         records.insert(len(records) if mode == "multiline" else -1, edit)
@@ -916,7 +921,10 @@ assert sys.argv[sys.argv.index('--permission-prompts') + 1] == 'none'
 from pathlib import Path
 import subprocess
 mode = {mode!r}
-if mode in ('multiline', 'early_edit', 'reviewer_edit'):
+shell_edit = {shell_edit!r}
+if shell_edit:
+    subprocess.run(['bash', '-c', shell_edit], check=True)
+elif mode in ('multiline', 'early_edit', 'reviewer_edit'):
     Path('owned.txt').write_text('worker edit')
 if mode in ('outside', 'assume-unchanged', 'skip-worktree'):
     if mode != 'outside':
@@ -955,14 +963,15 @@ sys.exit({int(mode == 'exit')})
             })[0] == 0
     else:
         assert rc == 1 and report["outcome"] != "completed" and "native_simplify" not in report
-        if mode in ("large_preview", "other_diff", "other_command", "unrelated_result"):
+        if mode in ("large_preview", "other_diff", "unrelated_result"):
             assert "pinned diff not verified" in report["summary"]
         if mode in ("altered", "partial_patch", "skipped", "late_read", "failed_read"):
             assert "efficiency" in report["summary"]
         if mode == "denied":
             assert report["permission_denials"] == [{"tool_name": "Agent"}]
-        if mode in ("early_edit", "reviewer_edit"):
-            assert report["exit_code"] == 0 and "edit" in report["summary"]
+        if early_edit or mode == "other_command":
+            assert report["exit_code"] == 0 and "only the pinned Git diff" in report["summary"]
+        if early_edit:
             assert (work / "owned.txt").read_text() == "worker edit"
         if mode in ("outside", "untracked", "changed_head", "ignored", "assume-unchanged", "skip-worktree"):
             assert report["exit_code"] == 0 and "workspace" in report["summary"]

@@ -111,8 +111,9 @@ def worker_prompt(request: Request) -> str:
                 f"git {' '.join(_diff_args(refs))}\n"
                 "Run the four native foreground reviewers (reuse, simplification, efficiency, altitude) "
                 "on Sonnet. Use one lens name per task description. Have each reviewer run that same Git command "
-                "once in this worktree and return findings. Wait for all four before editing. "
-                f"Edit only {json.dumps(request.owned_paths)}. No {limits}\n{request.task}")
+                "once in this worktree and return findings. Until all four finish, limit tool use to your four "
+                "Agent calls, that Git command, Read, Glob and Grep. "
+                f"Then edit only {json.dumps(request.owned_paths)}. No {limits}\n{request.task}")
     return f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, {limits}\n{request.task}"
 
 
@@ -162,14 +163,12 @@ class SimplifyEvidence:
                 ident, args = call.get("id"), call.get("input")
                 if not isinstance(args, dict) or not isinstance(ident, str) or not ident:
                     raise ValueError("invalid tool call")
-                if call.get("name") in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
-                    if parent is not None or len(self.finished) != len(self.lenses):
-                        raise ValueError("only the coordinator may edit after all four reviews complete")
-                if call.get("name") == "Bash" and args.get("command") == "git " + " ".join(_diff_args(self.refs)):
+                name = call.get("name")
+                if name == "Bash" and args.get("command") == "git " + " ".join(_diff_args(self.refs)):
                     if ident in self.diff_calls.values() or (parent is not None and parent in self.diff_calls):
                         raise ValueError("duplicate pinned Git call")
                     self.diff_calls[parent] = ident
-                if call.get("name") == "Agent":
+                elif name == "Agent":
                     if parent is not None:
                         raise ValueError("unexpected nested reviewer")
                     if not self.saw_diff:
@@ -184,6 +183,8 @@ class SimplifyEvidence:
                     if len(matches) != 1 or matches[0] in self.agents.values():
                         raise ValueError("missing, ambiguous or duplicate reviewer lens")
                     self.agents[ident] = matches[0]
+                elif len(self.finished) < len(self.lenses) and name not in ("Read", "Glob", "Grep"):
+                    raise ValueError("only the pinned Git diff, Agent, Read, Glob and Grep are allowed during review")
         elif kind == "user" and parent in self.diff_calls:
             message = event.get("message")
             result = event.get("tool_use_result") or {}
