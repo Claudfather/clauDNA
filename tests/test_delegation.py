@@ -1672,7 +1672,8 @@ def test_generic_cleanup_never_enables_native_procedure(job, monkeypatch):
     assert "No subagents" in d.worker_prompt(req)
 
 
-@pytest.mark.parametrize("bad", ["empty", "stale", "mismatch", "provider", "model", "read_only", "paths", "space"])
+@pytest.mark.parametrize("bad", ["empty", "stale", "mismatch", "provider", "model", "read_only", "paths", "space",
+                                 "primary", "attached", "divergent", "ignored", "hidden"])
 def test_native_simplification_rejects_before_launch(job, store, blocked_request, bad, monkeypatch):
     request, work = job
     store.session("owner").open_session("startup", actor=ACTOR, origin=ORIGIN, transcript_path=None,
@@ -1688,7 +1689,25 @@ def test_native_simplification_rejects_before_launch(job, store, blocked_request
         (work / "code.txt").write_text("after")
     git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-am", "change")
     head = git("rev-parse", "HEAD")
-    req = replace(request, parent_sid="owner", parent_provider="codex", provider="claude",
+    if bad == "divergent":
+        base = git("-c", "user.name=T", "-c", "user.email=t@example.invalid",
+                   "commit-tree", "HEAD^{tree}", "-p", base, "-m", "unrelated")
+    if bad == "ignored":
+        (work / ".git/info/exclude").write_text(".env.local\n")
+    if bad != "primary":
+        target = work.parent / "review"
+        git("worktree", "add", "-q", "--detach", str(target), head)
+        work = target
+        if bad == "attached":
+            git("checkout", "-qb", "attached")
+        if bad == "ignored":
+            (work / ".env.local").write_text("fixture")
+        if bad == "hidden":
+            git("update-index", "--assume-unchanged", "code.txt")
+            (work / "code.txt").write_text("invisible change")
+    else:
+        git("checkout", "-q", "--detach")
+    req = replace(request, parent_sid="owner", parent_provider="codex", provider="claude", cwd=str(work),
                   model="sonnet", native_simplify={"base": base, "head": head})
     changes = {
         "empty": {"native_simplify": {"base": head, "head": head}},
@@ -1698,7 +1717,7 @@ def test_native_simplification_rejects_before_launch(job, store, blocked_request
         "model": {"model": "other"},
         "read_only": {"read_only": True},
         "paths": {"owned_paths": ["missing.txt"]},
-        "space": {},
+        "space": {}, "primary": {}, "attached": {}, "divergent": {}, "ignored": {}, "hidden": {},
     }
     if bad != "provider":
         monkeypatch.setenv("CODEX_THREAD_ID", "owner")

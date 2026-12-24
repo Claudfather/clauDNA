@@ -110,9 +110,10 @@ def worker_prompt(request: Request) -> str:
         return ("/simplify Review the committed changes in this clean checkout. Run this exact command alone first: "
                 f"git {' '.join(_diff_args(refs))}\n"
                 "Run the four native foreground reviewers (reuse, simplification, efficiency, altitude) "
-                "and wait for each. Use exactly one lens name as each task description. In EACH Agent prompt paste the "
-                "complete verbatim git diff output on its own lines, preserving every space. "
-                f"Edit only {json.dumps(request.owned_paths)}. No {limits}\n{request.task}")
+                "on Sonnet. Use one lens name per task description. Have each reviewer run that same Git command "
+                "once in this worktree and return findings. Until all four finish, limit tool use to your four "
+                "Agent calls, that Git command, Read, Glob and Grep. "
+                f"Then edit only {json.dumps(request.owned_paths)}. No {limits}\n{request.task}")
     return f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, {limits}\n{request.task}"
 
 
@@ -129,16 +130,22 @@ class SimplifyEvidence:
         self.patch = diff
         self.digest = hashlib.sha256(diff.encode()).hexdigest()
         self.model = None
-        self.diff_call = None
+        self.diff_calls = {}
+        self.reviewed = set()
         self.agents = {}
         self.served = self.saw_diff = False
         self.started = {}
         self.finished = {}
 
     def observe(self, event: dict) -> None:
-        if event.get("parent_tool_use_id"):
-            return
         kind, subtype = event.get("type"), event.get("subtype")
+        parent = event.get("parent_tool_use_id")
+        if parent is not None:
+            if kind not in ("assistant", "user"):
+                return
+            lens = self.agents.get(parent)
+            if not lens or self.started.get(event.get("agent_id")) != parent or lens in self.finished:
+                raise ValueError("unmatched or late reviewer event")
         if kind == "system" and subtype == "init":
             model = event.get("model")
             if (not isinstance(model, str) or not model.startswith("claude-sonnet-")
@@ -156,33 +163,50 @@ class SimplifyEvidence:
                 ident, args = call.get("id"), call.get("input")
                 if not isinstance(args, dict) or not isinstance(ident, str) or not ident:
                     raise ValueError("invalid tool call")
-                if call.get("name") == "Bash" and args.get("command") == "git " + " ".join(_diff_args(self.refs)):
-                    self.diff_call = ident
-                if call.get("name") == "Agent":
+                name = call.get("name")
+                if name == "Bash" and args.get("command") == "git " + " ".join(_diff_args(self.refs)):
+                    if ident in self.diff_calls.values() or (parent is not None and parent in self.diff_calls):
+                        raise ValueError("duplicate pinned Git call")
+                    self.diff_calls[parent] = ident
+                elif name == "Agent":
+                    if parent is not None:
+                        raise ValueError("unexpected nested reviewer")
                     if not self.saw_diff:
                         raise ValueError("pinned diff not verified before reviewer assignment")
                     if ident in self.agents or len(self.agents) >= len(self.lenses):
                         raise ValueError("duplicate or excess reviewer")
                     prompt = args.get("prompt")
-                    if not isinstance(prompt, str) or f"\n{self.patch}\n" not in f"\n{prompt}\n":
-                        raise ValueError("reviewer assignment missing the complete pinned diff")
+                    if not isinstance(prompt, str) or not prompt.strip():
+                        raise ValueError("missing reviewer assignment")
                     words = re.findall(r"[a-z]+", str(args.get("description", "")).lower())
                     matches = [name for name in self.lenses if name in words]
                     if len(matches) != 1 or matches[0] in self.agents.values():
                         raise ValueError("missing, ambiguous or duplicate reviewer lens")
                     self.agents[ident] = matches[0]
-        elif kind == "user":
-            result = event.get("tool_use_result")
-            stdout = result.get("stdout") if isinstance(result, dict) else None
+                elif len(self.finished) < len(self.lenses) and name not in ("Read", "Glob", "Grep"):
+                    raise ValueError("only the pinned Git diff, Agent, Read, Glob and Grep are allowed during review")
+        elif kind == "user" and parent in self.diff_calls:
             message = event.get("message")
-            if (self.diff_call and isinstance(stdout, str) and isinstance(message, dict)
-                    and not result.get("interrupted")):
-                for item in message.get("content", []):
-                    if (isinstance(item, dict) and item.get("type") == "tool_result" and not item.get("is_error")
-                            and item.get("tool_use_id") == self.diff_call):
-                        self.saw_diff = hashlib.sha256(stdout.removesuffix("\n").encode()).hexdigest() == self.digest
-                        self.diff_call = None
-                        break
+            result = event.get("tool_use_result") or {}
+            if not isinstance(message, dict):
+                return
+            for item in message.get("content", []):
+                if (not isinstance(item, dict) or item.get("type") != "tool_result"
+                        or item.get("tool_use_id") != self.diff_calls[parent]):
+                    continue
+                # Foreground reviewers receive Git output in the tool result, without top-level stdout.
+                if not isinstance(result, dict):
+                    raise ValueError("invalid native Git result")
+                text = item.get("content") if parent is not None else result.get("stdout")
+                if (item.get("is_error") or result.get("interrupted") or not isinstance(text, str)
+                        or text.removesuffix("\n") != self.patch):
+                    raise ValueError(f"{self.agents.get(parent, 'coordinator')} pinned diff not verified")
+                if parent is None:
+                    self.saw_diff = True
+                elif parent in self.reviewed:
+                    raise ValueError(f"{self.agents[parent]} duplicate Git result")
+                else:
+                    self.reviewed.add(parent)
         elif kind == "system" and subtype in ("task_started", "task_notification"):
             task, tool = event.get("task_id"), event.get("tool_use_id")
             if not all(isinstance(k, str) and 0 < len(k) <= 128 for k in (task, tool)):
@@ -203,6 +227,8 @@ class SimplifyEvidence:
                     raise ValueError("reviewer completion without matching start and assignment")
                 if event.get("status") != "completed" or lens in self.finished:
                     raise ValueError("unexpected reviewer completion")
+                if tool not in self.reviewed:
+                    raise ValueError(f"{lens} completed without a verified Git result")
                 self.finished[lens] = task
 
     def receipt(self) -> dict | None:
@@ -246,6 +272,9 @@ class NativeObservation:
                 if (not isinstance(denials, list) or any(not isinstance(d, dict) for d in denials)
                         or len(json.dumps(denials).encode()) > RESPONSE_LIMIT):
                     raise ValueError("invalid or oversized permission-denial metadata")
+                if self.simplify:
+                    # A denied Agent input can contain the entire reviewer prompt.
+                    denials = [{"tool_name": d.get("tool_name", d.get("tool"))} for d in denials]
                 self.permission_denials = redact_strings(denials)
             if self.provider == "codex":
                 if kind == "turn.completed":
@@ -459,6 +488,35 @@ def _validate(request: Request, store: SessionStore) -> SessionHandle:
     return parent
 
 
+def _review_worktree(cwd: str) -> bool:
+    return (_git(cwd, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD"
+            and _git(cwd, "rev-parse", "--absolute-git-dir")
+            != _git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+
+
+def _checked_index(cwd: str, operation: str) -> list[str]:
+    entries = _git(cwd, "ls-files", "-v", "--stage", "-z").split("\0")[:-1]
+    if any(not entry.startswith("H ") for entry in entries):
+        raise DelegationError(f"{operation} requires a resolved, non-sparse index without assume-unchanged entries")
+    return entries
+
+
+def _review_changes(cwd: str) -> set[str]:
+    _checked_index(cwd, "native simplification")
+    # Without rename folding, both the source and destination must be owned.
+    status = _git(cwd, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignored")
+    return {entry[3:] for entry in status.split("\0") if entry}
+
+
+def _review_scope(request: Request) -> bool:
+    try:
+        return (_review_worktree(request.cwd)
+                and _git(request.cwd, "rev-parse", "HEAD") == request.native_simplify["head"]
+                and _review_changes(request.cwd).issubset(request.owned_paths))
+    except (DelegationError, OSError):
+        return False
+
+
 def _baseline(request: Request) -> str:
     base = _git(request.cwd, "rev-parse", "HEAD")
     if request.native_simplify is not None:
@@ -468,10 +526,16 @@ def _baseline(request: Request) -> str:
                 or not isinstance(refs["base"], str) or len(refs["base"]) != len(base)
                 or not re.fullmatch("[0-9a-f]+", refs["base"])):
             raise DelegationError("native simplification requires Sonnet and pinned base and current head")
+        _check_git_environment()
+        if (not _review_worktree(request.cwd) or _git(request.cwd, "rev-parse", "--show-prefix")
+                or _git(request.cwd, "merge-base", refs["base"], base) != refs["base"]):
+            raise DelegationError("native simplification requires a detached linked worktree and pinned merge base")
         paths = _git(request.cwd, "diff", "--name-only", "-z", "--no-renames", refs["base"] + "..." + base)
         if not paths or set(paths.rstrip("\0").split("\0")) != set(request.owned_paths):
             raise DelegationError("native simplification requires ownership of the exact nonempty diff")
-    if not request.read_only and _git(request.cwd, "status", "--porcelain", "--untracked-files=all"):
+        if _review_changes(request.cwd):
+            raise DelegationError("native simplification requires a clean worktree including ignored files")
+    elif not request.read_only and _git(request.cwd, "status", "--porcelain", "--untracked-files=all"):
         raise DelegationError("editing requires a clean owned workspace")
     return base
 
@@ -503,9 +567,7 @@ def _checkpoint(source: str, untracked_paths: list[str]) -> tuple[str, str]:
     head = _git(source, "rev-parse", "HEAD")
     index = Path(_git(source, "rev-parse", "--absolute-git-dir")) / "index"
     original = index.read_bytes()
-    entries = _git(source, "ls-files", "-v", "--stage", "-z").split("\0")[:-1]
-    if any(not entry.startswith("H ") for entry in entries):
-        raise DelegationError("checkpoint requires a resolved, non-sparse index without assume-unchanged entries")
+    entries = _checked_index(source, "checkpoint")
     if not isinstance(untracked_paths, list) or not all(isinstance(p, str) and p for p in untracked_paths):
         raise DelegationError("untracked_paths must list exact non-ignored files")
     if untracked_paths:
@@ -1335,6 +1397,9 @@ def run_job(request: Request, store: SessionStore) -> Result:
         if request.native_simplify is not None:
             if observed.simplify and not observed.permission_denials:
                 receipt = observed.simplify.receipt()
+                if receipt and not _review_scope(request):
+                    receipt = None
+                    observed.protocol_problem = "workspace changed revision or exceeded owned paths"
             if not receipt or observed.invalid:
                 observed.failed = True
                 reason = observed.protocol_problem or "missing evidence or denied action"
