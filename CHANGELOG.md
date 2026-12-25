@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- **A pull request review looks at neighbouring work.** `/claudna:review-work pr` now says which open issue or pull request a change closes, repeats, has to wait for or conflicts with. It searches the repository's open issues and pull requests by file and by topic, opens at most 10 hits and says what it did not read. A "closes" that is not linked and a merge order that nobody wrote down are findings. `multi-pr` runs the step for each pull request; `--private` reviews skip it. (#142)
+- **A pull request review looks at neighbouring work.** `/claudna:review-work pr` now says which open issue or pull request a change closes, repeats, has to wait for or conflicts with. It searches the repository's open issues and pull requests by file and by topic, takes the numbers the pull request's own title and body name, opens at most 10 hits and says what it did not read. A "closes" that is not linked and a merge order that nobody wrote down are findings. `multi-pr` runs the step for each pull request; `--private` reviews skip it. (#142)
 
 ### Fixed
 - Native Sonnet Simplify verifies each reviewer’s Git result in a clean, detached worktree. Reviewers can inspect the pinned range directly without copying the patch into prompts. Edits outside the assigned paths block completion. (#604)

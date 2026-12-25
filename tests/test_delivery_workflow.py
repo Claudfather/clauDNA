@@ -221,6 +221,19 @@ def test_pr_review_looks_for_adjacent_work():
         "searches run, hits found, hits opened",
         'never "nothing found"',
         "does not change the verdict or hold a private review",
+        # a search that looked for nothing, or under the wrong name, is not a search
+        "A search whose file is empty, or for which `cat` reports an error, is not run",
+        "If none of the four searches ran, the one-sentence assessment says so",
+        "(.previous_filename // empty)",
+        "as `[path] #`",
+        "that this PR's own title and body name are hits too",
+        "drop one that is not open",
+        "rather than by what a text says about them",
+        "no one with write access has stated",
+        "given this listing's path",
     ):
         assert rule in step
     assert "| **Coordination** |" in text("review-work/review-dimensions.md")
+    dispatch = text("review-work/multi-pr.md").split("## Step 3", 1)[1].split("## Step 4", 1)[0]
+    assert "give every subagent its path" in dispatch
+    assert "the items it must wait for or conflicts with" in dispatch
