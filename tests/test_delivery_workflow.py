@@ -254,6 +254,9 @@ def test_pr_review_accounts_for_earlier_rounds():
         assert field in listing
     assert full.startswith("gh api repos/<owner>/<repo>/pulls/comments/<id> ")
     assert compare.startswith("gh api repos/<owner>/<repo>/compare/<reviewed>...<head> ")
+    # a forced push gives exit 0 and an empty file list: the status and old names have to be read
+    assert ".status, " in compare and ".previous_filename // empty" in compare
+    assert "gh pr view <number> --json commits --jq '[.commits[].authors[].login] | unique'" in step
     # "first outcome that fits": settled is tried before the three that need a check.
     assert re.findall(r"^- \*\*([^*]+)\*\*:", step, re.M) == ["settled", "fixed", "still open", "rebutted"]
     for rule in (
@@ -285,14 +288,20 @@ def test_pr_review_accounts_for_earlier_rounds():
         "should not be actioned",
         "Putting it off to later work does not make it moot",
         # who can settle
-        "an account with write access, other than the pull request's author",
+        "an account with write access that wrote neither the pull request nor one of its commits",
         "prints `admin` or `write`",
-        "The author association does not show it",
+        "whatever the author association says",
+        "an app's account can read `none`",
+        "A status other than `ahead` or `identical`",
+        "or a list of 300 files, shows nothing",
         "a refused or failed read counts as no access",
         "names the finding: an approval alone confirms nothing",
-        "a later review that judges the finding again counts too; a reply still does not",
-        "the author's replies and description above all, settles nothing: it is a claim to check",
-        "Do not argue or raise a settled finding again",
+        "Where the review that raised a finding was posted from the author's account",
+        "counts only if its text shows that somebody other than the change's author wrote it",
+        "a reply never counts",
+        "the author's replies and description above all, is a claim to check",
+        "Do not argue or raise a settled finding again, unless you have evidence at this head",
+        "then it is still open, with that evidence",
         # what the review says
         "**Earlier findings**, before the new findings: one line each with its evidence",
         "the settled ones named together in one line",
@@ -301,10 +310,15 @@ def test_pr_review_accounts_for_earlier_rounds():
         "With no earlier finding, leave the list out",
         "`not run: <command>: <error>`",
         'never "no earlier rounds"',
-        "verification gap to list",
-        "does not change the verdict",
+        # one closing line always, and no approval over an unread round
+        "End with one line, also with no earlier finding",
+        "what was not read or not checked",
+        "the one-sentence assessment says so and the review does not approve",
+        "it is Comment Only",
     ):
         assert rule in step
+    multi = text("review-work/multi-pr.md").split("## Step 3", 1)[1].split("## Step 4", 1)[0]
+    assert "any earlier round it could not read" in multi
     rubric = text("review-work/severity-categories.md")
     outcomes, verdict = rubric.split("## Earlier findings", 1)[1].split("## Verdict", 1)
     assert verdict
