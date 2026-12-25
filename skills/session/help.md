@@ -29,13 +29,15 @@ With no verb: a fresh session with one handoff resumes it, a wrap-up phrase such
 | Option | Default | Values | What it does |
 |---|---|---|---|
 | `--auto` | off | flag | No questions. The verb is required; `name` refuses it. |
-| `--since` | not set | `30m`, `12h`, `7d`, `2w`, ISO date | `list`, `failures`: only from then on. |
+| `--since` | not set | `30m`, `12h`, `7d`, `2w`, ISO date | `list`: sessions opened or written to since then. `failures`: only failures from then on. |
 | `--repo` | not set | repo name | `list`: one repository. |
 | `--bot` | not set | bot name | `list`: one bot. |
 | `--limit` | 50 | number | `list`: at most this many sessions. |
-| `--group` | off | flag | `failures`: folds repeats together across sessions. |
+| `--group` | off | flag | `failures`: folds repeats together, the most frequent first. With a session ID, only that session's. |
 | `--json` | off | flag | `list`, `show`, `timeline`, `failures`: data instead of text. |
 | `--wait-closed` | not set | seconds | `show`: waits for the session's recorded close. |
+
+`list`, and `failures` without a session ID, leave private sessions out.
 
 ## Examples
 

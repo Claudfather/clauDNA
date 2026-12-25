@@ -27,8 +27,8 @@ Saves knowledge to the vault: your note, outside content or what this session le
 | `--fleet` | inferred scope | registered fleet name | Files it under a fleet. Not with `--project`. |
 | `--tags` | inferred | comma-separated | Adds discovery tags. |
 | `--full` | off | flag | URL or file: keeps the text verbatim, not a summary. |
-| `--review` | off | flag | Walks you through drafts and facts waiting for your decision. |
-| `--auto` | off | flag | No prompts. Not with `--review`. |
+| `--review` | off | flag | Walks you through drafts and facts waiting for your decision. Ignores the rest of the line. |
+| `--auto` | off | flag | No prompts; may add to an existing note without asking. Not with `--review`. |
 
 ## Examples
 

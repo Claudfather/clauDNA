@@ -18,7 +18,7 @@ Tests a running app in a headless browser.
 | `benchmark` | Compares performance with a baseline. |
 | `browse` | Drives the browser: navigate, click, screenshot, verify. |
 | `cookies` | Imports cookies from your browser for signed-in testing. |
-| `crawl` | Finds routes, screenshots every page and checks each one. |
+| `crawl` | Finds routes, screenshots every page, checks its links and clicks its visible buttons. |
 
 With no mode it is inferred from your wording. Headless runs must name it.
 
@@ -27,7 +27,7 @@ With no mode it is inferred from your wording. Headless runs must name it.
 | Option | Default | Values | What it does |
 |---|---|---|---|
 | `--auto` | off | flag | `crawl` only: no questions. Needs `--url` or `--local`. |
-| `--deep` | off | flag | `crawl`: clicks controls, submits forms and tries chats. |
+| `--deep` | off | flag | `crawl`: also fills and submits forms, tries chats and screenshots each step. |
 | `--output` | `artifacts` | `artifacts`, `docs`, `github`, `vault`, `notion`, `session` | Where results go. `github` files issues. `crawl` cannot use `session`. |
 | `--url` | not set | base URL | `crawl`: the deployed site to visit. |
 | `--local` | off | flag | `crawl`: starts the project's dev server and visits it. |
