@@ -17,6 +17,10 @@ Give each finding a stable ID, `file:line`, affected requirement, evidence, rati
 
 Questions, speculative hardening and pending checks stay separate. Zero findings is valid. Ignore author identity, effort spent and pressure to finish. The same evidence and requirements warrant the same rating across rounds.
 
+## Earlier findings
+
+The outcome of an earlier finding is not a severity and adds no table row. A still-open finding takes its level from the table on the evidence at the current head, and counts toward the verdict. Fixed, rebutted and settled findings do not count, and a rebuttal needs a concrete citation, not an assertion.
+
 ## Verdict
 
 For PRs and joint reviews, request changes (`REQUEST_CHANGES`) for any confirmed High or Critical finding. Otherwise approve (`APPROVE`) only after all gates pass. Report missing required evidence or unresolved decisions as Comment Only or a private hold. Polish selects advisory fixes separately.
