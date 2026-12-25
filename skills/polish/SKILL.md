@@ -5,6 +5,8 @@ argument-hint: "<PR... | build handoff> [--review-target N] [--continue-above-ta
 requires:
   - cli: gh
     reason: "Compare pinned PR revisions, evidence and live checks"
+allowed-tools:
+  - 'Read(//**/skills/polish/help.md)'
 ---
 
 # Polish

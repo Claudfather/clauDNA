@@ -16,7 +16,9 @@ HELP_LINE = (
     "read [help.md](./help.md), reply with it as written, stop. Start nothing."
 )
 CODEX = "> **Codex:** Read the tool mapping.\n"
-SKILL = f'---\nname: demo\nargument-hint: "[--auto]"\n---\n\n# Demo\n\n{HELP_LINE}\n\n{CODEX}'
+READ = "Read(//**/skills/demo/help.md)"
+SKILL = (f'---\nname: demo\nargument-hint: "[--auto]"\nallowed-tools:\n  - \'{READ}\'\n---\n\n'
+         f"# Demo\n\n{HELP_LINE}\n\n{CODEX}")
 HELP = """\
 # /claudna:demo
 
@@ -115,6 +117,17 @@ def test_help_file_needs_the_line_once(repo, replacement):
     assert change(repo, "SKILL.md", HELP_LINE, replacement) == [
         "skills/demo/SKILL.md: demo needs the help line exactly once"
     ]
+
+
+def test_reading_the_help_is_pre_approved(repo):
+    assert change(repo, "SKILL.md", f"allowed-tools:\n  - '{READ}'\n", "") == [
+        f"skills/demo/SKILL.md: add '{READ}' to the demo allowed-tools"
+    ]
+
+
+@pytest.mark.parametrize("allowed", ["Read", "Bash(git status *), Read", '"Read(*)"'])
+def test_a_skill_that_may_already_read_needs_nothing_more(repo, allowed):
+    assert change(repo, "SKILL.md", f"allowed-tools:\n  - '{READ}'\n", f"allowed-tools: {allowed}\n") == []
 
 
 def test_help_line_needs_the_file(repo):

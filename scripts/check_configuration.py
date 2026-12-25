@@ -32,6 +32,9 @@ HELP_LINE = (
     "**Help:** `--help` anywhere in the arguments, even with other words: "
     "read [help.md](./help.md), reply with it as written, stop. Start nothing."
 )
+# A skill reads its help file without a permission prompt under any of these, or under HELP_READ.
+ANY_READ = {"Read", "Read(*)"}
+HELP_READ = "Read(//**/skills/{name}/help.md)"
 MARKUP = re.compile(
     r"<!--.*?(?:-->|\Z)"
     r"|^ *(?P<backticks>`{3,}).*?(?:^ *(?P=backticks)`*[ \t]*$|\Z)"
@@ -105,7 +108,7 @@ def section(text: str, heading: str) -> list[str]:
     return text.partition(f"\n## {heading}\n")[2].split("\n## ", 1)[0].splitlines()
 
 
-def check_help(root: Path, directory: Path, options: set[str]) -> list[str]:
+def check_help(root: Path, directory: Path, options: set[str], allowed: list | str) -> list[str]:
     """A skill with a help.md or the help line needs both, and help that matches its options."""
     name = directory.name
     path, page = directory / "SKILL.md", directory / "help.md"
@@ -120,6 +123,11 @@ def check_help(root: Path, directory: Path, options: set[str]) -> list[str]:
         errors.append(f"{source}: move the {name} help line above the Codex line")
     if not page.is_file():
         return [*errors, f"{source}: {name} has the help line but no help.md"]
+    if isinstance(allowed, str):
+        allowed = [item.strip() for item in allowed.split(",")]
+    own = HELP_READ.format(name=name)
+    if not ({*ANY_READ, own} & set(allowed)):
+        errors.append(f"{source}: add '{own}' to the {name} allowed-tools")
 
     text, target = page.read_text(), page.relative_to(root)
     command = f"/claudna:{name}"
@@ -172,7 +180,8 @@ def check(root: Path) -> list[str]:
         declared = set(FLAG.findall(metadata.get("argument-hint", "")))
         for flag in sorted(declared - flags.get(directory.name, set())):
             errors.append(f"{path.relative_to(root)}: add {flag} to the {directory.name} row in CONFIGURATION.md")
-        errors.extend(check_help(root, directory, declared | flags.get(directory.name, set())))
+        errors.extend(check_help(root, directory, declared | flags.get(directory.name, set()),
+                                 metadata.get("allowed-tools") or []))
 
     template = root / "project-template/.claude/settings.json"
     for key in settings_keys(json.loads(template.read_text())):

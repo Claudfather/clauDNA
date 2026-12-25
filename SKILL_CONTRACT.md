@@ -167,7 +167,7 @@ A skill that answers `--help` has a `help.md` beside `SKILL.md`, read only when 
 **Help:** `--help` anywhere in the arguments, even with other words: read [help.md](./help.md), reply with it as written, stop. Start nothing.
 ```
 
-`help.md` holds usage, an `## Options` table with a row for every option (option, default, values, effect) and an `## Examples` section with two or three lines that each start with `/claudna:<name>`. Option names are checked both ways: every option in `argument-hint` or the skill's [CONFIGURATION.md](CONFIGURATION.md#skill-flags) row has a row in `help.md`, and `help.md` names no other (`--help` aside). Do not add `--help` to `argument-hint`. `scripts/check_configuration.py` enforces this through `make check`.
+`help.md` holds usage, an `## Options` table with a row for every option (option, default, values, effect) and an `## Examples` section with two or three lines that each start with `/claudna:<name>`. Option names are checked both ways: every option in `argument-hint` or the skill's [CONFIGURATION.md](CONFIGURATION.md#skill-flags) row has a row in `help.md`, and `help.md` names no other (`--help` aside). Do not add `--help` to `argument-hint`. A skill must also be able to read the file without a permission prompt: list `Read(//**/skills/<name>/help.md)` in `allowed-tools`, unless it already pre-approves `Read`. `scripts/check_configuration.py` enforces this through `make check`.
 
 ---
 

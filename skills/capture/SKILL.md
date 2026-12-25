@@ -6,6 +6,8 @@ argument-hint: "[<text | url | file>] [--type t] [--title s] [--project p | --fl
 requires:
   - cli: claudron>=0.2
     reason: "Claudron CLI — `capture` writes the note to the vault with index-backed dedup; without it, capture falls back to the frozen raw-tree write + /claudna:index"
+allowed-tools:
+  - 'Read(//**/skills/capture/help.md)'
 ---
 
 # Capture
