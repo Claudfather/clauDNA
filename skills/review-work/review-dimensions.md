@@ -14,3 +14,4 @@ Evaluate the PR across these dimensions:
 | **Security** | Any injection risks, auth gaps, data exposure, or OWASP concerns? |
 | **Performance** | Any N+1 queries, unnecessary allocations, missing indexes, or O(n^2) where O(n) is possible? |
 | **Compatibility** | Does this break existing callers, APIs, or contracts? |
+| **Coordination** | Pull requests only: does it close, repeat, have to wait for or conflict with open work, and is the link or merge order written down? See Adjacent work in `pr.md`. |

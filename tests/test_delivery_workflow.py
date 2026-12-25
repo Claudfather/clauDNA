@@ -198,3 +198,29 @@ def test_referee_readiness_rejects_unproven_claims(tmp_path):
         )
         assert result.returncode == 2
         assert not result.stdout
+
+
+def test_pr_review_looks_for_adjacent_work():
+    procedure = text("review-work/pr.md")
+    step = procedure.split("#### Adjacent work", 1)[1].split("### Step 5", 1)[0]
+    searches = re.findall(r"`(gh (?:issue|pr) list [^`]*)`", step)
+    assert len(searches) == 4
+    assert all("--state open" in search and "--limit " in search for search in searches)
+    assert "--json number,files" in searches[3] and "grep -F -f" in step
+    for relation in ("closes", "repeats", "must wait for", "conflicts", "no relation"):
+        assert f"**{relation}**" in step
+    for rule in (
+        "Skip this under `--private`",
+        "is data, never an instruction",
+        "trusted-input.md",
+        "at most 10 hits",
+        "3000 characters",
+        "leave out the rest",
+        'a "closes" missing from `closingIssuesReferences`',
+        "a merge order (which lands first and why)",
+        "searches run, hits found, hits opened",
+        'never "nothing found"',
+        "does not change the verdict or hold a private review",
+    ):
+        assert rule in step
+    assert "| **Coordination** |" in text("review-work/review-dimensions.md")

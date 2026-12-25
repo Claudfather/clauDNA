@@ -256,7 +256,7 @@ For skills with substantial supporting material (checklists, question matrices, 
 skills/review-work/
   SKILL.md                      # The engine: mode dispatch
   pr.md / changes.md / multi-pr.md   # Per-mode procedures
-  review-dimensions.md          # 10 evaluation dimensions
+  review-dimensions.md          # 11 evaluation dimensions
   severity-categories.md        # Critical/High/Medium/Low definitions and verdicts
   red-flags-and-rationalizations.md  # Anti-patterns table
 ```
