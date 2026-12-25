@@ -115,6 +115,9 @@ Configure integrations only for a chosen workflow on [hosts that ship it](docume
 
 These switches apply to one invocation. Leave them out to keep the linked skill's normal flow. Check its modes and allowed values before use. Where supported, `--auto` requests non-interactive execution. It grants no extra authority. Generated reports normally stay in private artifacts. Choose external destinations explicitly.
 
+A skill that has a `help.md` answers `--help` with its options and examples and starts nothing. If a goal or note names `--help` as a
+word, the help may be shown instead; send it again in other words.
+
 | Skill | Switches | What to decide |
 |---|---|---|
 | [adversarial-review](skills/adversarial-review/SKILL.md) | `--dispatch` `--output` | Request multiple reviewers and choose the destination. |
@@ -133,10 +136,10 @@ These switches apply to one invocation. Leave them out to keep the linked skill'
 | [product-enhance](skills/product-enhance/SKILL.md), [product-vision](skills/product-vision/SKILL.md), [weigh-development-paths](skills/weigh-development-paths/SKILL.md) | `--auto` `--output` | Choose interaction and report destination. |
 | [promotion-intake](skills/promotion-intake/SKILL.md) | `--dry-run` `--auto` | Preview or run unattended from a source checkout. |
 | [publish](skills/publish/SKILL.md) | `--to` `--dir` `--update` `--repo` `--dry-run` | Select destination and create or update target, or preview without publishing. |
-| [qa](skills/qa/SKILL.md) | `--auto` `--deep` `--output` `--url` `--local` | Only crawl supports unattended runs. Choose a URL or local server and output destination. Deep mode clicks controls, submits forms and simulates chats. |
+| [qa](skills/qa/SKILL.md) | `--auto` `--deep` `--output` `--url` `--local` | Only crawl supports unattended runs. Choose a URL or local server and output destination. Every crawl clicks visible buttons; deep mode also fills and submits forms and simulates chats. |
 | [recall](skills/recall/SKILL.md) | `--project` `--limit` `--full` `--include-stale` | Select scope, results per tier, full text and stale notes. |
 | [review-work](skills/review-work/SKILL.md) | `--private` | Review pinned PRs without prompting or posting. |
-| [session](skills/session/SKILL.md) | `--auto` `--group` `--since` `--repo` `--bot` `--limit` `--json` | Choose interaction, filter [history](skills/session/history.md), group recurring failures or request structured output. |
+| [session](skills/session/SKILL.md) | `--auto` `--group` `--since` `--repo` `--bot` `--limit` `--json` `--wait-closed` | Choose interaction, filter [history](skills/session/history.md), group recurring failures or request structured output. |
 | [ship](skills/ship/SKILL.md) | `--auto` `--admin` | In merge mode, choose interaction and request scoped admin use. Checks still apply. |
 | [worktree](skills/worktree/SKILL.md) | `--apply` `--strip-node-modules` | Prune previews by default. Check the removal list before applying or stripping dependencies. |
 

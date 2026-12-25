@@ -5,9 +5,13 @@ argument-hint: "<PR... | build handoff> [--review-target N] [--continue-above-ta
 requires:
   - cli: gh
     reason: "Compare pinned PR revisions, evidence and live checks"
+allowed-tools:
+  - 'Read(//**/skills/polish/help.md)'
 ---
 
 # Polish
+
+**Help:** If `--help` is given as an option, not as a word inside a goal, note or other text, read [help.md](./help.md), reply with it as written and stop. Start nothing.
 
 > **Codex:** Apply `../_shared/codex-tools.md` before starting, including native identity, plugin root and actual dispatch controls.
 

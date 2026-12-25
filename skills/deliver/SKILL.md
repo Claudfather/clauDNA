@@ -3,9 +3,13 @@ name: deliver
 user-invocable: true
 description: "Use when delivering or resuming a whole goal, spec or epic across slices, even from one document. For one assigned slice use /claudna:build. Replaces /build-all."
 argument-hint: "<goal | plan | --resume selected-run> [--review-target N] [--continue-above-target high|critical] [--rounds N] [--no-referee] [--auto] [--merge | --admin]"
+allowed-tools:
+  - 'Read(//**/skills/deliver/help.md)'
 ---
 
 # Deliver
+
+**Help:** If `--help` is given as an option, not as a word inside a goal, note or other text, read [help.md](./help.md), reply with it as written and stop. Start nothing.
 
 > **Codex:** Read `../_shared/codex-tools.md` before following this skill. Apply its tool, root and dispatch mappings throughout.
 

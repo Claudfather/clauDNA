@@ -6,9 +6,13 @@ argument-hint: "[<text | url | file>] [--type t] [--title s] [--project p | --fl
 requires:
   - cli: claudron>=0.2
     reason: "Claudron CLI — `capture` writes the note to the vault with index-backed dedup; without it, capture falls back to the frozen raw-tree write + /claudna:index"
+allowed-tools:
+  - 'Read(//**/skills/capture/help.md)'
 ---
 
 # Capture
+
+**Help:** If `--help` is given as an option, not as a word inside a goal, note or other text, read [help.md](./help.md), reply with it as written and stop. Start nothing.
 
 > **Codex:** Read `../_shared/codex-tools.md` before following this skill. Apply its tool, root and dispatch mappings throughout.
 

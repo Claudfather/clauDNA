@@ -30,6 +30,8 @@ allowed-tools:
 
 # Session
 
+**Help:** If `--help` is given as an option, not as a word inside a goal, note or other text, read [help.md](./help.md), reply with it as written and stop. Start nothing.
+
 > **Codex:** Read `../_shared/codex-tools.md` before following this skill. Apply its tool, root and dispatch mappings throughout.
 
 One engine for session continuity — `handoff`, `resume`, `name`, and `checkpoint` as verb modes. Continuity is owned by the native session at `R/sessions/<native-sid>/handoff.md`; scoped pointers in `R/continuity/` discover prior handoffs and separately published artifacts. Session continuity only — durable knowledge capture is `/claudna:capture` territory.
