@@ -28,6 +28,10 @@ INTERNAL = {
 }
 NAME = re.compile(r"\bCLAUDNA_[A-Z0-9_]+\b")
 FLAG = re.compile(r"--[A-Za-z][\w-]*")
+HELP_LINE = (
+    "**Help:** `--help` anywhere in the arguments, even with other words: "
+    "read [help.md](./help.md), reply with it as written, stop. Start nothing."
+)
 MARKUP = re.compile(
     r"<!--.*?(?:-->|\Z)"
     r"|^ *(?P<backticks>`{3,}).*?(?:^ *(?P=backticks)`*[ \t]*$|\Z)"
@@ -96,6 +100,41 @@ def settings_keys(obj: dict, prefix: str = ""):
             yield key
 
 
+def section(text: str, heading: str) -> list[str]:
+    """Lines under a `## heading`, up to the next one."""
+    return text.partition(f"\n## {heading}\n")[2].split("\n## ", 1)[0].splitlines()
+
+
+def check_help(root: Path, directory: Path, options: set[str]) -> list[str]:
+    """A skill with a help.md or the help line needs both, and help that matches its options."""
+    name = directory.name
+    path, page = directory / "SKILL.md", directory / "help.md"
+    lines = prose(path.read_text(), keep_inline=True).splitlines()
+    if not page.is_file() and HELP_LINE not in lines:
+        return []
+    errors = []
+    source = path.relative_to(root)
+    if lines.count(HELP_LINE) != 1:
+        errors.append(f"{source}: {name} needs the help line exactly once")
+    elif any(line.startswith("> **Codex:**") for line in lines[:lines.index(HELP_LINE)]):
+        errors.append(f"{source}: move the {name} help line above the Codex line")
+    if not page.is_file():
+        return [*errors, f"{source}: {name} has the help line but no help.md"]
+
+    text, target = page.read_text(), page.relative_to(root)
+    command = f"/claudna:{name}"
+    examples = [line for line in section(text, "Examples") if line and not line.startswith("```")]
+    if not 2 <= len(examples) <= 3 or any(line.split()[:1] != [command] for line in examples):
+        errors.append(f"{target}: {name} needs two or three examples, each starting with {command}")
+    listed = {flag for line in section(text, "Options") if line.startswith("|")
+              for flag in FLAG.findall(line.split("|")[1])}
+    options = options - {"--help"}
+    errors += [f"{target}: add an Options row for {flag} to the {name} help" for flag in sorted(options - listed)]
+    errors += [f"{target}: the {name} help names unknown option {flag}"
+               for flag in sorted(set(FLAG.findall(text)) - options - {"--help"})]
+    return errors
+
+
 def check(root: Path) -> list[str]:
     reference = root / "CONFIGURATION.md"
     if not reference.is_file():
@@ -133,6 +172,7 @@ def check(root: Path) -> list[str]:
         declared = set(FLAG.findall(metadata.get("argument-hint", "")))
         for flag in sorted(declared - flags.get(directory.name, set())):
             errors.append(f"{path.relative_to(root)}: add {flag} to the {directory.name} row in CONFIGURATION.md")
+        errors.extend(check_help(root, directory, declared | flags.get(directory.name, set())))
 
     template = root / "project-template/.claude/settings.json"
     for key in settings_keys(json.loads(template.read_text())):

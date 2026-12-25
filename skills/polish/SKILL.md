@@ -9,6 +9,8 @@ requires:
 
 # Polish
 
+**Help:** `--help` anywhere in the arguments, even with other words: read [help.md](./help.md), reply with it as written, stop. Start nothing.
+
 > **Codex:** Apply `../_shared/codex-tools.md` before starting, including native identity, plugin root and actual dispatch controls.
 
 **Clean up once per original slice. Review every affected revision.** An ordinary fix changes the head and keeps the slice. Only /claudna:ship can merge.

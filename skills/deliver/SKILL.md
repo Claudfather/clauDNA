@@ -7,6 +7,8 @@ argument-hint: "<goal | plan | --resume selected-run> [--review-target N] [--con
 
 # Deliver
 
+**Help:** `--help` anywhere in the arguments, even with other words: read [help.md](./help.md), reply with it as written, stop. Start nothing.
+
 > **Codex:** Read `../_shared/codex-tools.md` before following this skill. Apply its tool, root and dispatch mappings throughout.
 
 **Start independent work as soon as its prerequisites hold.** One coordinator owns the shared record and the decision to start each slice. Builders own branches. Only /claudna:ship merges.

@@ -10,6 +10,8 @@ requires:
 
 # Capture
 
+**Help:** `--help` anywhere in the arguments, even with other words: read [help.md](./help.md), reply with it as written, stop. Start nothing.
+
 > **Codex:** Read `../_shared/codex-tools.md` before following this skill. Apply its tool, root and dispatch mappings throughout.
 
 The write door to the vault. One domain, four input shapes — you save **what you wrote**, ingest **something external** (a URL, a file), or, on a **bare invocation**, distill **the current session's learnings**. Everything terminates in `claudron capture`; the engine dedups, ranks, and stamps maturity. Mutating.

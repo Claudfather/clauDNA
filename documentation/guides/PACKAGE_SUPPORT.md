@@ -97,12 +97,12 @@ Source package version: **0.41.1**. Generated declarations; native certification
 | [adversarial-review](../../skills/adversarial-review/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [audit](../../skills/audit/SKILL.md) | Selected | Selected | Selected | 37 | None declared |
 | [build](../../skills/build/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
-| [capture](../../skills/capture/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [capture](../../skills/capture/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [claudron](../../skills/claudron/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 | [cleanup-legacy-install](../../skills/cleanup-legacy-install/SKILL.md) | Selected | Excluded | Excluded | 0 | None declared |
 | [dbt](../../skills/dbt/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [delegate](../../skills/delegate/SKILL.md) | Selected | Excluded | Selected | 1 | None declared |
-| [deliver](../../skills/deliver/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [deliver](../../skills/deliver/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [development-retro](../../skills/development-retro/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [extract-system-spec](../../skills/extract-system-spec/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [file-github-issue](../../skills/file-github-issue/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
@@ -117,16 +117,16 @@ Source package version: **0.41.1**. Generated declarations; native certification
 | [kindle](../../skills/kindle/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [modal](../../skills/modal/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 | [neon](../../skills/neon/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
-| [polish](../../skills/polish/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [polish](../../skills/polish/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [product-enhance](../../skills/product-enhance/SKILL.md) | Selected | Selected | Selected | 2 | None declared |
 | [product-vision](../../skills/product-vision/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [promotion-intake](../../skills/promotion-intake/SKILL.md) | Selected | Excluded | Excluded | 0 | repo-clone |
 | [publish](../../skills/publish/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
-| [qa](../../skills/qa/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
+| [qa](../../skills/qa/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
 | [railway](../../skills/railway/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 | [recall](../../skills/recall/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [review-work](../../skills/review-work/SKILL.md) | Selected | Selected | Selected | 7 | None declared |
-| [session](../../skills/session/SKILL.md) | Selected | Selected | Selected | 6 | None declared |
+| [session](../../skills/session/SKILL.md) | Selected | Selected | Selected | 7 | None declared |
 | [ship](../../skills/ship/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [skill-scaffold](../../skills/skill-scaffold/SKILL.md) | Selected | Excluded | Excluded | 0 | repo-clone |
 | [sync-branches](../../skills/sync-branches/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
