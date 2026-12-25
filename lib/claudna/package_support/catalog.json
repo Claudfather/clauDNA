@@ -886,7 +886,7 @@
     "plugin-hooks/notify.sh": "1436435cc4ac1d6ada5eca53f4e87584fffdcf637e6429db056d0b49a0cdb4a2",
     "plugin-hooks/precompact-reflect.sh": "1663f6c91f74aee9703ddfda53eaf6caf3836481f8dc059a2bca8d0856770c9f",
     "plugin-hooks/pretooluse-permissions.sh": "0c4a04d3e9e26566d020ef412cd11cdce5e13cc543f96dddfaf07826e4bb22ae",
-    "plugin-hooks/session-start.sh": "8d1699f8330003de6f09ddd6ae6d505f18f8d0d4ce1b91d15b07b265979a9149",
+    "plugin-hooks/session-start.sh": "4ac4e328295dddd6115451ae8294badb576d01e164e379c40b70364c0ce21b8a",
     "plugin-hooks/session-store.sh": "55cba4de8aebea9ac440976d4a889f933f84fb7811b300fa0edfb1f842a0b16a",
     "plugin-hooks/statusline.sh": "ac6202f5bfd8d9034b8eb9c7217068665ca7f104c781f1ce5c06ebc6d8d9f58e",
     "plugin-hooks/telemetry-emit.sh": "bb7b2e57afbf98619a54e0a715889b328c15ef096aa6b7a8aa47de286bfb53fc",
