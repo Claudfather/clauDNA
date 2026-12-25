@@ -164,7 +164,7 @@ Minimum body length: 200 characters of non-frontmatter content. Skills shorter t
 A skill that answers `--help` has a `help.md` beside `SKILL.md`, read only when help is asked for, and this line in `SKILL.md`, once and above the `> **Codex:**` line where there is one:
 
 ```markdown
-**Help:** If the arguments are `--help`, alone or with only this skill's own verbs and options, read [help.md](./help.md), reply with it as written and stop. Start nothing.
+**Help:** If `--help` is given as an option, not as a word inside a goal, note or other text, read [help.md](./help.md), reply with it as written and stop. Start nothing.
 ```
 
 `help.md` holds usage, an `## Options` table with a row for every option (option, default, values, effect) and an `## Examples` section with two or three lines that each start with `/claudna:<name>`. Option names are checked both ways: every option in `argument-hint` or the skill's [CONFIGURATION.md](CONFIGURATION.md#skill-flags) row has a row in `help.md`, and `help.md` names no other (`--help` aside). Do not add `--help` to `argument-hint`. A skill must also be able to read the file without a permission prompt: list `Read(//**/skills/<name>/help.md)` in `allowed-tools`, unless it already pre-approves `Read`. `scripts/check_configuration.py` enforces this through `make check`.

@@ -29,7 +29,7 @@ INTERNAL = {
 NAME = re.compile(r"\bCLAUDNA_[A-Z0-9_]+\b")
 FLAG = re.compile(r"--[A-Za-z][\w-]*")
 HELP_LINE = (
-    "**Help:** If the arguments are `--help`, alone or with only this skill's own verbs and options, "
+    "**Help:** If `--help` is given as an option, not as a word inside a goal, note or other text, "
     "read [help.md](./help.md), reply with it as written and stop. Start nothing."
 )
 # A skill reads its help file without a permission prompt under any of these, or under HELP_READ.

@@ -12,7 +12,7 @@ from check_configuration import check
 
 # Written out rather than imported: a change to the wording should be deliberate.
 HELP_LINE = (
-    "**Help:** If the arguments are `--help`, alone or with only this skill's own verbs and options, "
+    "**Help:** If `--help` is given as an option, not as a word inside a goal, note or other text, "
     "read [help.md](./help.md), reply with it as written and stop. Start nothing."
 )
 CODEX = "> **Codex:** Read the tool mapping.\n"
