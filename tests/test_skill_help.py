@@ -12,8 +12,8 @@ from check_configuration import check
 
 # Written out rather than imported: a change to the wording should be deliberate.
 HELP_LINE = (
-    "**Help:** `--help` anywhere in the arguments, even with other words: "
-    "read [help.md](./help.md), reply with it as written, stop. Start nothing."
+    "**Help:** If the arguments are `--help`, alone or with only this skill's own verbs and options, "
+    "read [help.md](./help.md), reply with it as written and stop. Start nothing."
 )
 CODEX = "> **Codex:** Read the tool mapping.\n"
 READ = "Read(//**/skills/demo/help.md)"

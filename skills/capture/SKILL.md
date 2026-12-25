@@ -12,7 +12,7 @@ allowed-tools:
 
 # Capture
 
-**Help:** `--help` anywhere in the arguments, even with other words: read [help.md](./help.md), reply with it as written, stop. Start nothing.
+**Help:** If the arguments are `--help`, alone or with only this skill's own verbs and options, read [help.md](./help.md), reply with it as written and stop. Start nothing.
 
 > **Codex:** Read `../_shared/codex-tools.md` before following this skill. Apply its tool, root and dispatch mappings throughout.
 
