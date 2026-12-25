@@ -5,7 +5,7 @@ Saves knowledge to the vault: your note, outside content or what this session le
 ## Usage
 
 ```
-/claudna:capture [<text | url | file>] [options]
+/claudna:capture [<text | url | file> ...] [options]
 ```
 
 ## Modes
@@ -16,6 +16,7 @@ Saves knowledge to the vault: your note, outside content or what this session le
 | an `http://` or `https://` URL | A summary of the page. |
 | a `/` or `./` path to a file | A summary of the file. |
 | any other text | The text as a note. |
+| several of these | One note for each, shown in one list first. |
 
 ## Options
 
@@ -35,5 +36,6 @@ Saves knowledge to the vault: your note, outside content or what this session le
 ```
 /claudna:capture
 /claudna:capture https://example.com/article --tags ci,caching
+/claudna:capture ./docs/retro.md https://example.com/article
 /claudna:capture Start the service before the tests --type knowledge --project myapp
 ```

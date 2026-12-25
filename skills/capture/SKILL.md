@@ -2,7 +2,7 @@
 name: capture
 user-invocable: true
 description: "Use to save knowledge to the vault — a note you write, external content (an article URL, a file, a transcript), or the current session's learnings (bare `/claudna:capture` distills what happened after corrections, surprises, or fixes, before compaction). One write door. To read the vault use /claudna:recall; to search by term use /claudna:claudron lookup; to route a finished doc use /claudna:publish. Replaces /learn and /reflect."
-argument-hint: "[<text | url | file>] [--type t] [--title s] [--project p | --fleet f] [--tags a,b] [--full] [--review] [--auto]"
+argument-hint: "[<text | url | file> ...] [--type t] [--title s] [--project p | --fleet f] [--tags a,b] [--full] [--review] [--auto]"
 requires:
   - cli: claudron>=0.2
     reason: "Claudron CLI — `capture` writes the note to the vault with index-backed dedup; without it, capture falls back to the frozen raw-tree write + /claudna:index"
@@ -23,7 +23,7 @@ Second verb in the knowledge lifecycle: recall → work → **capture** (next se
 ## Arguments
 
 Parse `$ARGUMENTS`:
-- **First positional** — the thing to capture. Routed by shape (Step 1): a `http(s)://` URL, a `/`- or `./`-path, or inline text. **Omitted, with no content in the same turn → session mode** (Step 1a): distill the current session. Omitted but content supplied *in that turn* ("capture this finding: …") → route that content by shape. Material from earlier in the session is session context, not the thing to capture.
+- **Positional input** — the thing to capture. Routed by shape (Step 1): a `http(s)://` URL, a `/`- or `./`-path, or inline text. **Omitted, with no content in the same turn → session mode** (Step 1a): distill the current session. Omitted but content supplied *in that turn* ("capture this finding: …") → route that content by shape. Material from earlier in the session is session context, not the thing to capture.
 - `--type <t>` — vault note type: `knowledge`, `decision`, `runbook`, `plan`, `audit`, `review` (no `skill` — see Step 2).
 - `--title <s>` — short, unique title.
 - `--project <p>` / `--fleet <f>` — **manual overrides** on the scope Step 3 infers (mutually exclusive).
@@ -44,7 +44,7 @@ In `--auto`, a non-usable verdict still takes the fallback; only a fallback that
 
 ## Step 1: Route the input
 
-Classify the first positional argument (or the supplied content):
+Classify each input (a positional argument, or the supplied content):
 
 | Shape | Mode | Action |
 |---|---|---|
@@ -54,6 +54,8 @@ Classify the first positional argument (or the supplied content):
 | anything else | **text** | Use it as-is — including a `/`-leading string that isn't a file (`/api/v2/users returns 500`), a bare domain, a `file://` URL, or a Windows path. Only an explicit `http(s)://` scheme triggers a fetch. |
 
 If a URL fetch or a real file `Read` fails (network, 404, auth wall, missing file), report the error verbatim and stop — never fabricate content.
+
+Several inputs are several notes: shape each, show them in one list, and capture them one call at a time.
 
 **Provenance (capability-probed).** For URL/file input the origin matters; how it is recorded depends on the engine Step 0 detected, read from `data.engine_version`:
 
@@ -114,11 +116,13 @@ Validate the envelope (claudron-engine.md §2), then branch on `data.action`:
 - **`created`** → done. Report `data.path` (absolute).
 - **`suggest_update`** (a *current* note already covers this) → present `data.reason` and the existing note (`data.path`, vault-relative). Ask: **"A current note already covers this — append to it, create a new note anyway, or cancel? (append/create/cancel)"**
   - *append* → write the addendum to a file in `<scratch>` with the Write tool, then `claudron capture --update <path> --body "$(cat <addendum-file>)" --json` (→ `updated`). When the pre-flight's `data.capabilities` includes `memory-homes`, add `--asserted-by user` (the person chose it; that engine requires it to edit a person note, and an older engine doesn't have the flag).
-  - *create* → re-run Step 4 with `--force` (→ `created`, `-N` slug suffix).
+  - *create* → re-run Step 4 with `--force` (→ `created`, `-N` slug suffix). After creating anyway, report the note it duplicates beside the new path, and say the two may need merging.
   - *cancel* → stop, nothing written.
 - **`suggest_supersede`** (the near-dup is **stale**) → present `data.reason` (the CLI emits this action when the matched note's status is `stale`). Automatic supersession — marking the old note superseded for you — is Claudron curation, not this skill's job; offer the same three routes: **"A stale note is near this — append, create fresh, or cancel? (append/create/cancel)"**
 - **`rejected`** (exit 1) → surface `data.reason` + the `errors[]` Findings verbatim. Validation failure, not transient — fix the inputs; do not loop.
 - **Anything else — terminal, whatever the exit code.** An `action` value this step doesn't list, an absent `action`, or a partial/unrecognized envelope (§2) → **STOP.** Surface the raw envelope and stderr **verbatim** and report engine failure (claudron-engine.md §3). Never improvise success, report a path you didn't get from a recognized envelope, or retry. Do **not** take the raw-tree fallback from this gate — the call reached the engine, so the vault state is unknown and a second write risks a silent duplicate. The loud-fail rule applies **at this decision point**, not just in the engine contract: an envelope the skill doesn't recognize has no success branch.
+
+A held note does not stop the others; ask about all held notes together at the end.
 
 **`--auto` (no prompts, never `--force`):**
 - `created` → done.
@@ -137,6 +141,7 @@ Vault capture
   From:    <text | url | file | session>
   Scope:   <_shared | project:<name> | fleet:<name>>  (<why>)
   Path:    <path>
+  Duplicates: <existing path, only after "create anyway"> (may need merging)
   Type:    <type>    Title: <title>
 ```
 
