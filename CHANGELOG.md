@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Modal log requests and the Modal and Vercel SRE agents now investigate existing evidence. They leave deployments, code execution and cache changes to separate, explicitly approved actions. (#522)
 - Native Sonnet Simplify verifies each reviewer’s Git result in a clean, detached worktree. Reviewers can inspect the pinned range directly without copying the patch into prompts. Edits outside the assigned paths block completion. (#604)
+- Long error tokens and repeated `curl` or `wget` words no longer stall failure reporting. Redaction masks user passwords throughout each command and leaves a later `date -u` intact. (#520, #385)
 - **A session marked private no longer stops the next one from resuming.** A handoff reference or an old import receipt that a session had left in the workspace's index before it was marked private made every later `continuity resolve` answer `unavailable`, so resume and the startup briefing stopped there. Such entries are now left out. Another session's public reference is found, and with nothing else left the answer is `none`, so the next session reads the project's `.claude/session.md`. The `reason` says that something was left out and never names the session. The next handoff write or legacy import drops these entries. A publish `conflict` names the other session only while that session is public. A private session named with `--from-session`, and an entry that is missing, corrupt or stale, still stop.
 
 ## [0.41.1] - 2026-12-21
