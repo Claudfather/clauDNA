@@ -48,9 +48,13 @@ def test_missing_logs_fall_back_to_existing_evidence(provider):
     assert "time window" in fallback and "redacted log" in fallback
 
 
-def test_vercel_evidence_is_scrubbed_before_reporting():
-    content = (ROOT / "agents/vercel-ops.md").read_text(encoding="utf-8")
-    assert "scripts/redact.py" in content
+@pytest.mark.parametrize("provider", ["modal", "vercel"])
+def test_evidence_is_scrubbed_before_reporting(provider):
+    content = (ROOT / f"agents/{provider}-ops.md").read_text(encoding="utf-8")
+    guidance = content.split("## Prerequisites")[0]
+    assert "infra-cli-contract.md#6-output-conventions" in guidance
+    assert "scripts/redact.py" in guidance
+    assert "stderr" in guidance or "including errors" in guidance
     assert "redacted" in content.split("**Present evidence.**")[1].splitlines()[0]
 
 

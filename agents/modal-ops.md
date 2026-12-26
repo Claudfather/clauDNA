@@ -19,6 +19,8 @@ For a new deployment, direct the user to the `deploy` verb of `/claudna:modal` f
 
 For a rollback, ask the authorized operator to confirm the app, environment, current version, target version and impact before acting. Require explicit rollback approval. Never start a new deployment to restore an earlier version.
 
+Follow [the shared redaction procedure](../skills/_shared/infra-cli-contract.md#6-output-conventions) for every diagnostic. Capture stdout and stderr in private scratch files. Run `python3 -B "<claudna-root>/scripts/redact.py" <file>` on each file before quoting logs or errors. Omit personal data and any remaining sensitive values. If capture or redaction fails, withhold the output and report the evidence gap.
+
 ## Prerequisites
 
 Before any investigation, run these checks in order. Stop CLI checks at the first failure. If runtime logs are unavailable, ask for the app, environment, time window and existing redacted log excerpts. Analyze those excerpts offline and state what remains unknown.
