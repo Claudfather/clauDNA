@@ -232,7 +232,7 @@ Specialized role prompts for the selected workflow. Claude Code and Cursor decla
 "Use checkout-editor to rename load_config to read_config in lib/ and report each edit"
 ```
 
-`spec-reviewer` starts without your `CLAUDE.md` files and memory index (Claude Code 2.1.271 or later), so a project rule for it to check belongs in the brief. It runs no commands, so give it the requirements and a file with the diff.
+`spec-reviewer` starts without your `CLAUDE.md` files and memory index (Claude Code 2.1.271 or later), so a project rule for it to check belongs in the brief. It runs no commands, so give it the requirements and a file with the diff, with the reviewed revision on disk.
 
 ## Safety
 

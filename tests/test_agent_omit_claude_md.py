@@ -58,7 +58,7 @@ def test_only_the_reviewers_named_here_start_without_claude_md():
 def test_the_spec_reviewer_runs_no_commands():
     meta = parse_frontmatter(REPO_ROOT / "agents" / "spec-reviewer.md")[0]
     assert meta["tools"] == ["Read", "Grep", "Glob"]
-    assert "give it the requirements and a file with the diff" in meta["description"]
+    assert "give it the requirements and a file with the diff, with the reviewed revision on disk" in meta["description"]
 
 
 @pytest.mark.parametrize("name", sorted(portable_skills.REVIEWER_SOURCES))
