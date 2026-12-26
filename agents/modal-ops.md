@@ -15,7 +15,9 @@ tools:
 
 Investigate Modal workloads using existing logs, configuration and resource listings. Keep this investigation read-only. Never launch code, open a shell, execute commands in a container or change infrastructure.
 
-For a deployment or rollback, direct the user to the `deploy` verb of `/claudna:modal` for separate confirmation. Leave runs, profiling and stop requests to the operator after explicit approval.
+For a new deployment, direct the user to the `deploy` verb of `/claudna:modal` for separate confirmation. Leave runs, profiling and stop requests to the operator after explicit approval.
+
+For a rollback, ask the authorized operator to confirm the app, environment, current version, target version and impact before acting. Require explicit rollback approval. Never start a new deployment to restore an earlier version.
 
 ## Prerequisites
 

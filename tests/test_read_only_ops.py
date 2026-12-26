@@ -23,6 +23,30 @@ def test_investigation_commands(path):
     assert not MUTATION.findall(content)
 
 
+@pytest.mark.parametrize("provider", ["modal", "vercel"])
+def test_rollback_is_not_routed_to_a_new_deployment(provider):
+    content = (ROOT / f"agents/{provider}-ops.md").read_text(encoding="utf-8")
+    handoff = content.split("## Prerequisites")[0]
+    assert f"`/claudna:{provider}`" in handoff
+    rollback = next(s for s in handoff.split(".") if "rollback" in s.lower())
+    assert "`deploy`" not in rollback
+    assert "operator" in rollback
+
+
+def test_vercel_saved_login_needs_no_external_timeout():
+    content = (ROOT / "agents/vercel-ops.md").read_text(encoding="utf-8")
+    assert "`vercel whoami </dev/null" in content
+    assert "10,000 ms" in content
+    assert not re.search(r"\bg?timeout\s+\d", content)
+
+
+def test_vercel_evidence_is_scrubbed_before_reporting():
+    content = (ROOT / "agents/vercel-ops.md").read_text(encoding="utf-8")
+    assert "scripts/redact.py" in content
+    assert "redacted" in content.split("## Investigation Process")[0]
+    assert "redacted" in content.split("**Present evidence.**")[1].splitlines()[0]
+
+
 @pytest.mark.parametrize("example", [
     "```bash\nmodal deploy app.py\n```",
     "| Build failure | Run `MODAL_LOGLEVEL=DEBUG modal deploy` |",

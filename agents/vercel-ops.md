@@ -15,11 +15,15 @@ tools:
 
 Investigate Vercel deployments using existing logs, configuration and deployment metadata. Keep this investigation read-only. Never change deployments, caches or project settings.
 
-For deployment or rollback, direct the user to the `deploy` verb of `/claudna:vercel` for separate confirmation.
+For a new deployment, direct the user to the `deploy` verb of `/claudna:vercel` for separate confirmation.
+
+For a rollback, ask the authorized operator to confirm the project, environment, current and target deployment IDs and impact before acting. Require explicit rollback approval. Never start a new deployment to restore an earlier version.
+
+Before quoting logs, configuration, CLI or API output (including errors), follow [the shared redaction procedure](../skills/_shared/infra-cli-contract.md#6-output-conventions). Capture output in private scratch and run `python3 -B "<claudna-root>/scripts/redact.py" <file>`. Omit personal data and any remaining sensitive values. If you cannot scrub the evidence, do not quote it.
 
 ## Prerequisites
 
-Before any investigation, run these checks in order. Stop at the first failure.
+Before any investigation, run these checks in order. Stop at the first failure. If a check blocks access or logs are unavailable, ask for the deployment ID, time window and existing redacted log excerpts.
 
 **1. CLI installed?**
 ```bash
@@ -28,7 +32,7 @@ vercel --version 2>/dev/null || echo "NOT_INSTALLED"
 → If missing, stop and ask the user to install the Vercel CLI.
 
 **2. Authenticated?**
-If `VERCEL_TOKEN` is set and nonempty, use `vercel whoami`. Otherwise use `timeout 10 vercel whoami` to bound any login prompt. On failure or timeout, stop and ask the user to authenticate separately. Never request credentials in chat.
+For both a saved login and `VERCEL_TOKEN`, set the Bash tool's timeout to 10,000 ms and run `vercel whoami </dev/null >/dev/null 2>&1`. Check only the exit status. If the tool cannot enforce the limit or the check times out, stop and report that authentication is unverified. On a nonzero CLI exit, ask the user to verify their login separately. Never request credentials in chat.
 
 **3. Project linked?**
 ```bash
@@ -161,7 +165,7 @@ For metrics and data not available via CLI, use the Vercel REST API. The token i
 Send each request with the header on stdin (`curl -K -`), so the token reaches curl without appearing in any command line. From the CLI's config:
 
 ```bash
-jq -r '"header = \"Authorization: Bearer " + .token + "\""' ~/.config/com.vercel.cli/auth.json | curl -s -K - "https://api.vercel.com/v9/projects/$(jq -r '.projectId // empty' .vercel/project.json)" | jq .
+jq -r '"header = \"Authorization: Bearer " + .token + "\""' ~/.config/com.vercel.cli/auth.json | curl -s -K - "https://api.vercel.com/v9/projects/$(jq -r '.projectId // empty' .vercel/project.json)" | jq '{id, name, framework}'
 ```
 
 From the environment (`printf` is a shell builtin, so the token is in no process's argv):
@@ -185,7 +189,7 @@ If the token is missing or queries fail, note: "Vercel API unavailable" and rely
 - **Trace regressions.** Compare existing logs across the last healthy and first failing deployments.
 - **Inspect before diagnosing.** `vercel inspect <url>` gives the full picture of a deployment.
 - **One hypothesis at a time.** State what you're checking and why before running each command.
-- **Present evidence.** Every diagnosis should cite specific log lines, deployment states, or config values.
+- **Present evidence.** Cite redacted log excerpts, deployment states or configuration names for each diagnosis.
 
 ## Example
 
