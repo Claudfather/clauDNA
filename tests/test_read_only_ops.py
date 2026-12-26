@@ -44,9 +44,12 @@ def test_vercel_saved_login_needs_no_external_timeout():
 @pytest.mark.parametrize("provider", ["modal", "vercel"])
 def test_missing_logs_fall_back_to_existing_evidence(provider):
     content = (ROOT / f"agents/{provider}-ops.md").read_text(encoding="utf-8")
-    fallback = content.split("## Investigation Process")[0]
+    fallback = content.split("## Prerequisites")[1].split("## Investigation Process")[0]
     assert "time window" in fallback and "redacted log" in fallback
-    assert "offline" in fallback
+    offline, live, _ = fallback.partition(f"Before querying {provider.title()}")
+    assert live and "offline" in offline and "without requiring CLI access" in offline
+    assert "Before any investigation" not in fallback
+    assert "stop and ask" not in fallback
 
 
 @pytest.mark.parametrize("provider", ["modal", "vercel"])

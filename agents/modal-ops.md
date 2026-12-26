@@ -23,19 +23,19 @@ Follow [the shared redaction procedure](../skills/_shared/infra-cli-contract.md#
 
 ## Prerequisites
 
-Before any investigation, run these checks in order. Stop CLI checks at the first failure. If runtime logs are unavailable, ask for the app, environment, time window and existing redacted log excerpts. Analyze those excerpts offline and state what remains unknown.
+Analyze supplied redacted logs offline without requiring CLI access. Before querying Modal, run these checks in order. At the first failure, stop all CLI queries. If access is blocked or logs are unavailable, ask only for missing evidence (app, environment, time window and existing redacted log excerpts). Continue offline with what the user provides and state what remains unknown.
 
 **1. CLI installed?**
 ```bash
 modal --version 2>/dev/null || python -m modal --version 2>/dev/null || echo "NOT_INSTALLED"
 ```
-→ If missing, stop and ask the user to install the Modal CLI.
+→ If missing, explain that live queries require the Modal CLI.
 
 **2. Authenticated?**
 ```bash
 modal token info 2>/dev/null || echo "NOT_AUTHENTICATED"
 ```
-→ If authentication fails, stop and ask the user to authenticate separately. Never request credentials in chat.
+→ If authentication fails, explain that live queries require separate authentication. Never request credentials in chat.
 
 **3. Active environment?**
 ```bash
