@@ -2,8 +2,8 @@
 name: heist
 user-invocable: true
 disable-model-invocation: true
-description: "Use when you want to raid a GitHub repo for skills, config patterns, or novel approaches worth adopting into clauDNA. For browsing or installing published skills from the open ecosystem, use /claudna:find-skills."
-argument-hint: "[org/repo or GitHub URL]"
+description: "Use when you want to raid a GitHub repo, or a local folder or file, for skills, config patterns, or novel approaches worth adopting into clauDNA. For browsing or installing published skills from the open ecosystem, use /claudna:find-skills."
+argument-hint: "[org/repo, GitHub URL, or local path]"
 allowed-tools:
   - Read
   - Write
@@ -14,14 +14,14 @@ allowed-tools:
   - WebFetch
 requires:
   - cli: "gh"
-    reason: "GitHub API access for fetching repo contents and file trees"
+    reason: "GitHub API access for fetching repo contents and file trees (GitHub targets)"
 ---
 
 # Heist — Raid a Repo for Good Ideas
 
 > **Codex:** Read `../_shared/codex-tools.md` before following this skill. Apply its tool, root and dispatch mappings throughout.
 
-Point at any GitHub repo and extract what's worth adopting — skills, config patterns, novel approaches. Works on skill repos, dotfile configs, and regular projects alike.
+Point at any GitHub repo, or a skill folder or file on this computer, and extract what's worth adopting — skills, config patterns, novel approaches. Works on skill repos, dotfile configs, and regular projects alike.
 
 **Persona:** A crew boss running a heist. Send scouts to case the target, review what they find, take only what genuinely improves the family.
 
@@ -49,17 +49,27 @@ Parse target → Confirm? →[no]→ Abort
                           Summary & cleanup
 ```
 
+A local target has no file tree to fetch and nothing to clone. A single skill goes from the confirmation straight to the comparison.
+
 ## Procedure
 
 Follow these steps exactly. Do NOT read CLAUDE.md or MEMORY.md — already in system prompt.
 
 ### Step 1: Parse & Validate
 
-Accept `org/repo` or full GitHub URL (extract `org/repo`). Validate with `gh repo view <org/repo> --json name,description,stargazerCount,pushedAt`. Present repo name, description, stars, last push date. Wait for user confirmation.
+A target that starts with `/`, `./`, `../` or `~/` is local; anything else is a GitHub repo.
+
+For a local target, do not call `gh`, fetch a tree or clone. Turn `~/`, `./` or `../` into the full path, which the file tools need. Show that path and, for a folder, its interesting files (the kinds that Step 2 counts), and wait for the person's yes before reading further. If nothing readable is there, say so and stop.
+
+**GitHub repo:** Accept `org/repo` or full GitHub URL (extract `org/repo`). Validate with `gh repo view <org/repo> --json name,description,stargazerCount,pushedAt`. Present repo name, description, stars, last push date. Wait for user confirmation.
 
 ### Step 2: Recon
 
-Resolve `<scratch>` through orchestration-guide §1 before fetching the file tree via `gh api repos/<org>/<repo>/git/trees/<default-branch>?recursive=1`. Store only private working material there; write sanitized selected findings to `<artifacts>`.
+Resolve `<scratch>` through orchestration-guide §1 first. Store only private working material there; write sanitized selected findings to `<artifacts>`.
+
+**Local target:** One skill is one file, or a folder with `SKILL.md` at its top. For one skill, start no scouts and show no catalog: read it, check its similarity as in Step 3, then go to Step 5. For anything else, launch the scouts below with the list the person said yes to: they read those files, not the whole folder. Then go to Step 3.
+
+**GitHub repo:** Fetch the file tree via `gh api repos/<org>/<repo>/git/trees/<default-branch>?recursive=1`.
 
 Count interesting files (`SKILL.md`, `CLAUDE.md`, `.claude/**`, `hooks/*`, `agents/*`, `commands/*`, root `*.md`, `settings.json`, etc.). If ≤30 → API browse. If >30 → recommend `git clone --depth 1`; if declined, API browse.
 
@@ -101,5 +111,5 @@ Present target, counts (scanned/selected), actions (ADOPTED with paths, ENHANCED
 - **No shell operators** — Separate tool calls. No `&&`, `|`, `;`, `2>&1`, `2>/dev/null`.
 - **Self-contained adoptions** — Inline or remove foreign dependencies.
 - **Works on any repo** — Not just skill repos. Scouts find patterns in any codebase.
-- **Provenance** — record what was adopted/enhanced and its source repo/path in the commit message and CHANGELOG. Do NOT add attribution comments to shipped skill content.
-- **vs `/claudna:find-skills`** — `/claudna:find-skills` searches skills.sh registry. `/claudna:heist` targets one repo, compares, and can enhance existing skills.
+- **Provenance** — record what was adopted/enhanced and its source in the commit message and CHANGELOG: the repo and path for a GitHub repo, the name of the skill or file for a local target. Do NOT add attribution comments to shipped skill content.
+- **vs `/claudna:find-skills`** — `/claudna:find-skills` searches skills.sh registry. `/claudna:heist` targets one repo, folder or file, compares, and can enhance existing skills.

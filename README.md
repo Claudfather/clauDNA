@@ -170,7 +170,7 @@ uses the two selected files. It leaves them unchanged and starts no new investig
 | Skill | Description |
 |-------|-------------|
 | `/find-skills` | Discover and install new agent skills |
-| `/heist` | Raid a GitHub repo for skills, config patterns, and novel approaches |
+| `/heist` | Raid a GitHub repo, or a local folder or file, for skills, config patterns, and novel approaches |
 | `/init-project` | Set up CLAUDE.md, CHANGELOG.md, and .claude/ for a new or existing project |
 | `/file-github-issue` | File a GitHub issue from a screenshot + short description |
 | `/github-activity-report` | GitHub activity stats (PRs, commits, contributors) over a time window |
