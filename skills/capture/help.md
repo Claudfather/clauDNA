@@ -5,7 +5,7 @@ Saves knowledge to the vault: your note, outside content or what this session le
 ## Usage
 
 ```
-/claudna:capture [<text | url | file>] [options]
+/claudna:capture [<text> | <url | file> ...] [options]
 ```
 
 ## Modes
@@ -16,13 +16,14 @@ Saves knowledge to the vault: your note, outside content or what this session le
 | an `http://` or `https://` URL | A summary of the page. |
 | a `/` or `./` path to a file | A summary of the file. |
 | any other text | The text as a note. |
+| several URLs or paths, or notes you list as several | One note for each, shown in one list first. |
 
 ## Options
 
 | Option | Default | Values | What it does |
 |---|---|---|---|
 | `--type` | inferred | `knowledge`, `decision`, `runbook`, `plan`, `audit`, `review` | Sets the note type. |
-| `--title` | from the content | short text | Sets the title. |
+| `--title` | from the content | short text | Sets the title. Not used with several inputs. |
 | `--project` | inferred scope | project name | Files the note under a project. Not with `--fleet`. |
 | `--fleet` | inferred scope | registered fleet name | Files it under a fleet. Not with `--project`. |
 | `--tags` | inferred | comma-separated | Adds discovery tags. |
@@ -34,6 +35,6 @@ Saves knowledge to the vault: your note, outside content or what this session le
 
 ```
 /claudna:capture
-/claudna:capture https://example.com/article --tags ci,caching
+/claudna:capture ./docs/retro.md https://example.com/article --tags ci,caching
 /claudna:capture Start the service before the tests --type knowledge --project myapp
 ```
