@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Changed
-- **The spec reviewer starts without your `CLAUDE.md`.** `spec-reviewer` now sets `omitClaudeMd: true`, so Claude Code 2.1.271 or later starts it without the caller's `CLAUDE.md` files and memory index, and its requests are much smaller when those files are large. An older Claude Code ignores the field. It compares code with what you ask for, so a project rule it should check belongs in the brief. Codex is unchanged.
+- **The spec reviewer starts without your `CLAUDE.md`.** `spec-reviewer` now sets `omitClaudeMd: true`, so Claude Code 2.1.271 or later starts it without the caller's `CLAUDE.md` files and memory index, and its requests are much smaller when those files are large. An older Claude Code ignores the field. It compares code with what you ask for, so a project rule it should check belongs in the brief. It also no longer has the `Bash` tool: it reads and searches files and runs no commands, so give it the requirements and a file with the diff. Codex's role for it is unchanged.
 
 ### Added
 - **Capture several at once, and see what a forced note duplicates.** `/claudna:capture` takes several URLs or files at once, or several notes you list in one request: they are shown in one list and captured one call each, and the notes the vault holds back are asked about together at the end. With `--auto` the one result has an entry for each, and `--title` applies to a single note only. After a forced create, the report names the note the new one duplicates and says the two may need merging. (#249)

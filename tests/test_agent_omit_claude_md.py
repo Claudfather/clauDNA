@@ -55,6 +55,12 @@ def test_only_the_reviewers_named_here_start_without_claude_md():
     assert lean == WITHOUT_CLAUDE_MD
 
 
+def test_the_spec_reviewer_runs_no_commands():
+    meta = parse_frontmatter(REPO_ROOT / "agents" / "spec-reviewer.md")[0]
+    assert meta["tools"] == ["Read", "Grep", "Glob"]
+    assert "give it the requirements and a file with the diff" in meta["description"]
+
+
 @pytest.mark.parametrize("name", sorted(portable_skills.REVIEWER_SOURCES))
 def test_codex_form_of_a_reviewer_is_its_body_without_the_field(name):
     data = (REPO_ROOT / "agents" / f"{name}.md").read_bytes()

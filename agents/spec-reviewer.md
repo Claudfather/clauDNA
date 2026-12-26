@@ -1,6 +1,6 @@
 ---
 name: spec-reviewer
-description: "Spec compliance reviewer. Verifies implementation matches plan requirements exactly -- nothing missing, nothing extra."
+description: "Spec compliance reviewer. Verifies implementation matches plan requirements exactly -- nothing missing, nothing extra. It runs no commands: give it the requirements and a file with the diff."
 memory: none
 model: opus
 omitClaudeMd: true
@@ -8,7 +8,6 @@ tools:
   - Read
   - Grep
   - Glob
-  - Bash
 ---
 
 # Spec Compliance Reviewer
