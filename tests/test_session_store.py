@@ -1465,6 +1465,35 @@ def test_handoff_write_legacy_copy_uses_recorded_origin(store, tmp_path, monkeyp
         assert result["publish"]["status"] == "local"
 
 
+@pytest.mark.parametrize("boundary", ["bare", "claude-checkout", "claude-bare"])
+def test_legacy_copy_stops_at_nested_repository_boundaries(store, tmp_path, monkeypatch, capsys, boundary):
+    from claudna.session_store.boundaries import origin_from_cwd
+
+    root = tmp_path / "project"
+    workspace = root / "docs"
+    directory = workspace / ".claude"
+    directory.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    if boundary == "claude-checkout":
+        subprocess.run(["git", "init", "-q", str(directory)], check=True)
+    else:
+        nested = workspace if boundary == "bare" else directory
+        subprocess.run(["git", "init", "-q", "--bare", str(nested)], check=True)
+    # The .claude directory can be a separate project even at the exact recorded cwd.
+    source = root if boundary == "bare" else workspace
+    handle = _captured(store, source, repo=origin_from_cwd(str(source))["repo"])
+    legacy = directory / "session.md"
+    legacy.write_bytes(b"other project\r\n")
+    monkeypatch.delenv("CLAUDNA_HANDOFF_LEGACY_COPY", raising=False)
+    content = _v2_handoff(workspace)
+
+    code, result = _legacy_copy_cli(store, monkeypatch, capsys, content, "--no-publish")
+
+    assert code == 0 and handle.paths.handoff.read_bytes() == content.encode()
+    assert legacy.read_bytes() == b"other project\r\n"
+    assert result["legacy_copy"]["status"] == "skipped" and result["legacy_copy"]["path"] is None
+
+
 @pytest.mark.parametrize("refusal", ["background", "owner"])
 def test_a_refused_write_leaves_the_legacy_file_alone(store, tmp_path, monkeypatch, capsys, refusal):
     """The copy follows only a verified session-owned write. A copy made before a refusal would

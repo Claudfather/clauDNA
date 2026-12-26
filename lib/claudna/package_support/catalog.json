@@ -845,7 +845,7 @@
     "lib/claudna/session_store/boundaries.py": "079f7d07a9d2c4767e827f84edb13d9512861bd6fa34fa602ee7c6937c87fb47",
     "lib/claudna/session_store/claudron.py": "103fe794dac6d1b25333e3be85c3e246cad1d1a6007c05d045f307ce9459299c",
     "lib/claudna/session_store/cli.py": "5cef2ebecc630b71f3ec03b9affab205a972125b20fc1222f08dde5a9b069736",
-    "lib/claudna/session_store/continuity.py": "8b8b15856be6611fdcc59353bd9661b01f928991b1909d1b7ad1565c873e5408",
+    "lib/claudna/session_store/continuity.py": "f59cf6830db8cdd17101c039640bd397a6d41c6c0d7548b85e1875d73f98bf03",
     "lib/claudna/session_store/digest.py": "093475230e8661540515de3a435611234bbc2c9c0f4ce67762cd29fb84457cfb",
     "lib/claudna/session_store/events.py": "d7e976c631e956947189aa46ae4fcdb5c6d35302946e5c0fcca9e795d9ca59ca",
     "lib/claudna/session_store/export.py": "ef881832d3f6161233fe2f2f648db915f9b0e0f794db1cd63a36a8c9a4c37513",

@@ -691,6 +691,22 @@ def _host_reference_tail(data: bytes) -> bytes:
     return data[markers[0].start():]
 
 
+def _repository_boundary(directory: Path) -> bool:
+    """Recognize checkouts and Git directories without running Git at the destination."""
+    def present(name: str) -> bool:
+        try:
+            (directory / name).lstat()
+        except FileNotFoundError:
+            return False
+        return True
+
+    # Bare repositories have no .git child. Linked Git directories can keep
+    # their objects and refs in a separate common directory.
+    return present(".git") or (
+        present("HEAD") and (present("commondir") or (present("objects") and present("refs")))
+    )
+
+
 def _legacy_workspace(cwd: str, origin: dict | None) -> Path | None:
     """Allow the recorded cwd or another directory in that exact Git worktree."""
     if not origin or not isinstance(origin.get("cwd"), str):
@@ -719,12 +735,9 @@ def _legacy_workspace(cwd: str, origin: dict | None) -> Path | None:
         # A nested checkout, submodule or linked worktree is a separate project.
         current = requested
         while current != root:
-            try:
-                (current / ".git").lstat()
-            except FileNotFoundError:
-                current = current.parent
-            else:
+            if _repository_boundary(current):
                 return None
+            current = current.parent
         return requested
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         return None
@@ -769,6 +782,9 @@ def write_legacy_copy(content: str, *, origin: dict | None, env=None) -> dict:
         reason = ".claude is not a directory; a symlink is never followed"
         return {"status": "skipped", "path": str(target), "reason": reason}
     try:
+        # Check only after excluding a symlink, even for the exact recorded cwd.
+        if _repository_boundary(directory):
+            return {"status": "skipped", "path": None, "reason": ".claude belongs to a separate repository"}
         info = target.lstat()
     except FileNotFoundError:
         reason = "there is no session.md to refresh; the copy never creates one"
