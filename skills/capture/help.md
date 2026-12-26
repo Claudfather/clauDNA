@@ -35,7 +35,6 @@ Saves knowledge to the vault: your note, outside content or what this session le
 
 ```
 /claudna:capture
-/claudna:capture https://example.com/article --tags ci,caching
-/claudna:capture ./docs/retro.md https://example.com/article
+/claudna:capture ./docs/retro.md https://example.com/article --tags ci,caching
 /claudna:capture Start the service before the tests --type knowledge --project myapp
 ```
