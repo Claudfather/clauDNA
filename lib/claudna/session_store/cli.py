@@ -125,9 +125,9 @@ def _continuity_command(args) -> int:
             if args.background and os.environ.get("CLAUDNA_SESSION_STORE") == "0":
                 raise ValueError("background checkpoint disabled with session capture")
             content = sys.stdin.read(1048577)
-            target = continuity.write_handoff(store, **owner, content=content)
+            target, origin = continuity.write_handoff_with_origin(store, **owner, content=content)
             # The compatibility copy follows only a verified write and never fails it, a private session's too.
-            copy = continuity.write_legacy_copy(content)
+            copy = continuity.write_legacy_copy(content, origin=origin)
             # So does the pointer, in the same command, so it cannot lag the write (#496); a checkpoint keeps it.
             publish = (continuity.unpublished("--no-publish leaves the pointer where it is") if args.no_publish
                        else continuity.publish_handoff(store, **owner))

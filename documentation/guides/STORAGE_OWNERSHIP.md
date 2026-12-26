@@ -129,15 +129,19 @@ manages `.gitignore`.
 
 For a compatibility window, `handoff-write` can also refresh the per-cwd file
 0.34.x wrote, `<cwd>/.claude/session.md`, for readers that still use that
-location (Claudfather/Claudlobby#2924).
+location (Claudfather/Claudlobby#2924). The header's cwd must resolve to the
+latest recorded working directory or a directory in the same verified Git
+worktree. The recorded repository name alone cannot identify a worktree.
+An absent or unverified origin, including a capture-off session without
+lifecycle records, skips the copy and leaves the session-owned write intact.
 The copy is the same bytes, written atomically, and only over an existing
 regular file in a real `<cwd>/.claude/` directory. It never creates the file or
 the directory, because a repository can track `.claude/` without ignoring
 `session.md`; it never follows a symlink at either, and never fails the
 session-owned write. Handoffs with the
 [session-owned workflow evidence section](../../skills/session/templates.md#format-rules)
-stay in the session store. A private session's handoff and a capture-off handoff
-without that section remain eligible. An existing host-owned canonical references
+stay in the session store. A private session's handoff without that section
+remains eligible within its project. An existing host-owned canonical references
 block must remain byte-for-byte identical at the end of the copy. A host refresh
 envelope, ambiguous markers, or a file too large to inspect causes the copy to
 report `failed` and preserves the existing file. The check inspects the current

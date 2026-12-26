@@ -6,6 +6,7 @@ import json
 import os
 import re
 import stat
+import subprocess
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
@@ -659,16 +660,23 @@ def _validate_handoff(content: str) -> tuple[dict[str, str], bool]:
 
 def write_handoff(store: SessionStore, *, current_sid: str, host: str, content: str) -> Path:
     """Durably replace only the current native session's v2 handoff."""
+    target, _ = write_handoff_with_origin(store, current_sid=current_sid, host=host, content=content)
+    return target
+
+
+def write_handoff_with_origin(store: SessionStore, *, current_sid: str, host: str,
+                              content: str) -> tuple[Path, dict | None]:
+    """Return the latest recorded origin from the same locked owner check as the write."""
     _validate_handoff(content)
     handle = store.session(current_sid)
     _validate_session_location(handle)
     owned_session(store, current_sid, host)
     with handle._locked():
-        handle, _, _, _ = _owner_locked(store, current_sid, host)
+        handle, _, _, origin = _owner_locked(store, current_sid, host)
         target = handle.paths.handoff
         _session_path(handle, "handoff.md", must_exist=False)
         atomic_write_text(target, content, durable=True)
-    return target
+    return target, origin if isinstance(origin, dict) else None
 
 
 def _host_reference_tail(data: bytes) -> bytes:
@@ -683,7 +691,59 @@ def _host_reference_tail(data: bytes) -> bytes:
     return data[markers[0].start():]
 
 
-def write_legacy_copy(content: str, *, env=None) -> dict:
+def _repository_boundary(directory: Path) -> bool:
+    """Recognize checkouts and Git directories without running Git at the destination."""
+    def present(name: str) -> bool:
+        try:
+            (directory / name).lstat()
+        except FileNotFoundError:
+            return False
+        return True
+
+    # Bare repositories have no .git child. Linked Git directories can keep
+    # their objects and refs in a separate common directory.
+    return present(".git") or (
+        present("HEAD") and (present("commondir") or (present("objects") and present("refs")))
+    )
+
+
+def _legacy_workspace(cwd: str, origin: dict | None) -> Path | None:
+    """Allow the recorded cwd or another directory in that exact Git worktree."""
+    if not origin or not isinstance(origin.get("cwd"), str):
+        return None
+    recorded = Path(origin["cwd"])
+    try:
+        # A symlink substituted for the recorded path must not rebind the session.
+        if not recorded.is_absolute() or recorded.resolve(strict=True) != recorded or not recorded.is_dir():
+            return None
+        requested = Path(cwd).resolve(strict=True)
+        if requested == recorded:
+            return recorded
+        if not origin.get("repo") or not requested.is_dir():
+            return None
+
+        # session.opened records only the top-level basename. Discover the root
+        # from the owner, never by running Git in a directory named by the text.
+        result = subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "rev-parse", "--show-toplevel"],
+            cwd=recorded, env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+            capture_output=True, check=True, timeout=1,
+        )
+        root = Path(os.fsdecode(result.stdout.removesuffix(b"\n")))
+        if root.name != origin["repo"] or not recorded.is_relative_to(root) or not requested.is_relative_to(root):
+            return None
+        # A nested checkout, submodule or linked worktree is a separate project.
+        current = requested
+        while current != root:
+            if _repository_boundary(current):
+                return None
+            current = current.parent
+        return requested
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        return None
+
+
+def write_legacy_copy(content: str, *, origin: dict | None, env=None) -> dict:
     """Refresh an existing ``<cwd>/.claude/session.md`` with a written v2 handoff, for a compatibility window.
 
     Readers outside clauDNA still read the per-cwd file that 0.34.x wrote
@@ -704,11 +764,14 @@ def write_legacy_copy(content: str, *, env=None) -> dict:
     if env.get(LEGACY_COPY_ENV) == "0":
         return {"status": "off", "path": None, "reason": f"{LEGACY_COPY_ENV}=0"}
     fields, has_workflow_evidence = _validate_handoff(content)
-    directory = Path(fields["cwd"]) / ".claude"
-    target = directory / "session.md"
     if has_workflow_evidence:
         reason = "session-owned workflow evidence suppresses the legacy copy"
-        return {"status": "skipped", "path": str(target), "reason": reason}
+        return {"status": "skipped", "path": None, "reason": reason}
+    workspace = _legacy_workspace(fields["cwd"], origin)
+    if workspace is None:
+        return {"status": "skipped", "path": None, "reason": "the handoff cwd is not the session's origin"}
+    directory = workspace / ".claude"
+    target = directory / "session.md"
     try:
         info = directory.lstat()
     except FileNotFoundError:
@@ -719,6 +782,9 @@ def write_legacy_copy(content: str, *, env=None) -> dict:
         reason = ".claude is not a directory; a symlink is never followed"
         return {"status": "skipped", "path": str(target), "reason": reason}
     try:
+        # Check only after excluding a symlink, even for the exact recorded cwd.
+        if _repository_boundary(directory):
+            return {"status": "skipped", "path": None, "reason": ".claude belongs to a separate repository"}
         info = target.lstat()
     except FileNotFoundError:
         reason = "there is no session.md to refresh; the copy never creates one"

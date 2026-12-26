@@ -1259,6 +1259,7 @@ def test_handoff_write_copies_the_handoff_to_the_legacy_path(store, tmp_path, mo
     legacy = workspace / ".claude" / "session.md"
     legacy.write_text("---\nlast_updated: 2026-11-01T00:00:00Z\n---\nan older capture\n")
     older = legacy.stat().st_ino
+    _captured(store, workspace)
     monkeypatch.delenv("CLAUDNA_HANDOFF_LEGACY_COPY", raising=False)
     content = _v2_handoff(workspace)
 
@@ -1280,6 +1281,7 @@ def test_handoff_write_legacy_copy_switch_turns_only_the_copy_off(store, tmp_pat
     (workspace / ".claude").mkdir(parents=True)
     legacy = workspace / ".claude" / "session.md"
     legacy.write_text("kept\n")
+    _captured(store, workspace)
     monkeypatch.setenv("CLAUDNA_HANDOFF_LEGACY_COPY", "0")
 
     code, result = _legacy_copy_cli(store, monkeypatch, capsys, _v2_handoff(workspace))
@@ -1302,6 +1304,7 @@ def test_handoff_write_legacy_copy_refreshes_only_an_existing_regular_file(store
     repository can track .claude/ without ignoring session.md, and no writer manages .gitignore."""
     workspace = tmp_path / "workspace"
     workspace.mkdir()
+    _captured(store, workspace)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     other = elsewhere / "session.md"
@@ -1346,6 +1349,7 @@ def test_a_failed_legacy_copy_never_fails_the_write(store, tmp_path, monkeypatch
     legacy.write_text("older\n")
     monkeypatch.delenv("CLAUDNA_HANDOFF_LEGACY_COPY", raising=False)
     content = _v2_handoff(tmp_path / "workspace")
+    _captured(store, tmp_path / "workspace")
     claude.chmod(0o500)  # the file is there, but no temporary file can be made beside it
     try:
         code, result = _legacy_copy_cli(store, monkeypatch, capsys, content)
@@ -1361,13 +1365,13 @@ def test_a_failed_legacy_copy_never_fails_the_write(store, tmp_path, monkeypatch
         claude.chmod(0o700)
 
 
-def _captured(store, workspace, *, private=False):
+def _captured(store, workspace, *, private=False, repo=None):
     """Record the CLI test's session as SessionStart does, captured, and marked private if asked."""
     from conftest import ACTOR
 
     handle = store.session("copy-cli")
     handle.open_session("startup", actor=ACTOR,
-                        origin={"cwd": str(workspace), "repo": None, "branch": None, "head": None},
+                        origin={"cwd": str(workspace), "repo": repo, "branch": None, "head": None},
                         transcript_path=None, agent_cli="codex")
     if private:
         handle.set_private(True)
@@ -1394,9 +1398,8 @@ def test_a_captured_sessions_handoff_is_copied_private_or_not(store, tmp_path, m
     assert result["legacy_copy"]["status"] == "written" and legacy.read_text() == content
 
 
-def test_a_capture_off_sessions_handoff_is_still_copied(store, tmp_path, monkeypatch, capsys):
-    """A session with capture off records no lifecycle, so no privacy, and a fleet that turned capture off
-    needs the copy for its readers: its handoff is copied."""
+def test_a_capture_off_sessions_handoff_stays_local(store, tmp_path, monkeypatch, capsys):
+    """An artifact-only session has no recorded origin, even after a successful checkpoint."""
     workspace = tmp_path / "workspace"
     (workspace / ".claude").mkdir(parents=True)
     legacy = workspace / ".claude" / "session.md"
@@ -1408,7 +1411,87 @@ def test_a_capture_off_sessions_handoff_is_still_copied(store, tmp_path, monkeyp
 
     code, result = _legacy_copy_cli(store, monkeypatch, capsys, content)
 
-    assert code == 0 and result["legacy_copy"]["status"] == "written" and legacy.read_text() == content
+    assert code == 0 and result["legacy_copy"]["status"] == "skipped"
+    assert result["legacy_copy"]["path"] is None and legacy.read_bytes() == b"older\n"
+    assert store.session("copy-cli").paths.handoff.read_text() == content
+
+
+@pytest.mark.parametrize("case", [
+    "sibling", "prefix", "same-name", "nested", "symlink", "traversal", "private", "no-repo", "same-repo",
+])
+def test_handoff_write_legacy_copy_uses_recorded_origin(store, tmp_path, monkeypatch, capsys, case):
+    from claudna.session_store.boundaries import origin_from_cwd
+
+    root = tmp_path / "project"
+    source = root / "src"
+    target = {
+        "prefix": tmp_path / "project-extra",
+        "same-name": tmp_path / "other" / "project",
+        "nested": root / "nested",
+        "same-repo": root / "docs",
+        "no-repo": source / "child",
+    }.get(case, tmp_path / "second")
+    original = b"earlier handoff\r\n"
+    for workspace in (source, target):
+        legacy = workspace / ".claude" / "session.md"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_bytes(original)
+    if case != "no-repo":
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+    if case not in ("same-repo", "no-repo"):
+        subprocess.run(["git", "init", "-q", str(target)], check=True)
+    origin = origin_from_cwd(str(source))
+    handle = _captured(store, source, repo=origin["repo"], private=case == "private")
+    cwd = target
+    if case == "symlink":
+        cwd = root / "link"
+        cwd.symlink_to(target, target_is_directory=True)
+    elif case == "traversal":
+        cwd = root / ".." / target.name
+    monkeypatch.delenv("CLAUDNA_HANDOFF_LEGACY_COPY", raising=False)
+    content = _v2_handoff(cwd)
+    code, result = _legacy_copy_cli(store, monkeypatch, capsys, content)
+
+    assert code == 0 and handle.paths.handoff.read_bytes() == content.encode()
+    assert (source / ".claude" / "session.md").read_bytes() == original
+    if case == "same-repo":
+        assert result["legacy_copy"]["status"] == "written" and legacy.read_bytes() == content.encode()
+    else:
+        assert legacy.read_bytes() == original
+        assert result["legacy_copy"] == {
+            "status": "skipped", "path": None, "reason": "the handoff cwd is not the session's origin",
+        }
+    if case == "private":
+        assert result["publish"]["status"] == "local"
+
+
+@pytest.mark.parametrize("boundary", ["bare", "claude-checkout", "claude-bare"])
+def test_legacy_copy_stops_at_nested_repository_boundaries(store, tmp_path, monkeypatch, capsys, boundary):
+    from claudna.session_store.boundaries import origin_from_cwd
+
+    root = tmp_path / "project"
+    workspace = root / "docs"
+    directory = workspace / ".claude"
+    directory.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    if boundary == "claude-checkout":
+        subprocess.run(["git", "init", "-q", str(directory)], check=True)
+    else:
+        nested = workspace if boundary == "bare" else directory
+        subprocess.run(["git", "init", "-q", "--bare", str(nested)], check=True)
+    # The .claude directory can be a separate project even at the exact recorded cwd.
+    source = root if boundary == "bare" else workspace
+    handle = _captured(store, source, repo=origin_from_cwd(str(source))["repo"])
+    legacy = directory / "session.md"
+    legacy.write_bytes(b"other project\r\n")
+    monkeypatch.delenv("CLAUDNA_HANDOFF_LEGACY_COPY", raising=False)
+    content = _v2_handoff(workspace)
+
+    code, result = _legacy_copy_cli(store, monkeypatch, capsys, content, "--no-publish")
+
+    assert code == 0 and handle.paths.handoff.read_bytes() == content.encode()
+    assert legacy.read_bytes() == b"other project\r\n"
+    assert result["legacy_copy"]["status"] == "skipped" and result["legacy_copy"]["path"] is None
 
 
 @pytest.mark.parametrize("refusal", ["background", "owner"])

@@ -1349,7 +1349,7 @@ def test_legacy_v2_copies_workflow_marker_examples(tmp_path, example):
     legacy.parent.mkdir()
     legacy.write_text("old handoff\n")
     content = handoff(str(tmp_path)) + "\n## Activity\n\n" + example + "\n"
-    assert continuity.write_legacy_copy(content, env={})["status"] == "written"
+    assert continuity.write_legacy_copy(content, origin={"cwd": str(tmp_path)}, env={})["status"] == "written"
     assert legacy.read_text() == content
 
 

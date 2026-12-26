@@ -57,8 +57,8 @@ The source contract declares only these guarantees; broader compatibility remain
 - `last_updated:` is an ISO-8601 UTC timestamp.
 - Persistence is atomic. If identity or storage is unavailable, the structured result uses `handoff_path: null`; a guessed location is not evidence of a write.
 - **Compatibility window:** after a successful write, `session-store handoff-write` also writes the same bytes over `<cwd>/.claude/session.md`, atomically, when that is an existing regular file in a real `<cwd>/.claude/` directory. It never creates the file or the directory, never follows a symlink at either, and skips the copy when the handoff contains
-the session-owned workflow evidence marker; a private session's handoff is copied too. The marker also applies when capture
-is off. It returns the outcome as `legacy_copy`: `written`, `skipped` (with its reason), `failed` or `off`. A failed copy never fails the session-owned write. `CLAUDNA_HANDOFF_LEGACY_COPY=0` turns it off. The copy serves readers that still read the per-cwd file 0.34.x wrote (Claudfather/Claudlobby#2924); a later release removes it, with notice under a breaking heading.
+the session-owned workflow evidence marker. The header's cwd must resolve to the session's recorded working directory or another directory in the same verified Git worktree. This also applies to private sessions. Without a verified origin, including when capture is off and no origin was recorded, the copy is skipped.
+It returns the outcome as `legacy_copy` with `written`, `skipped` (with its reason), `failed` or `off`. A failed copy never fails the session-owned write. `CLAUDNA_HANDOFF_LEGACY_COPY=0` turns it off. The copy serves readers that still read the per-cwd file 0.34.x wrote (Claudfather/Claudlobby#2924). A later release removes it, with notice under a breaking heading.
 
 Section names, ordering, `schema_version`, and other fields are informal and may change without notice. Changing a declared guarantee is a breaking change and requires a `CHANGELOG.md` entry under a breaking heading. These source-level promises do not establish native host or external consumer acceptance.
 

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Breaking Changes
+- **Handoff copies stay in the recorded project.** `handoff-write` refreshes an existing `.claude/session.md` only in the session’s recorded working directory or the same verified Git worktree. Sessions without a recorded origin, including capture-off sessions, now skip this copy. The session’s own `handoff.md` is still saved. Private sessions remain eligible for same-project copies. (#518)
+
 ### Added
 - **Heist a skill on this computer.** `/claudna:heist` also takes a folder or file: a target that starts with `/`, `./`, `../` or `~/`. Nothing is fetched or cloned, you see the path and the files it would read and say yes before more is read, and a single skill goes straight to the comparison ([#150](https://github.com/Claudfather/clauDNA/issues/150)).
 - **Capture several at once, and see what a forced note duplicates.** `/claudna:capture` takes several URLs or files at once, or several notes you list in one request: they are shown in one list and captured one call each, and the notes the vault holds back are asked about together at the end. With `--auto` the one result has an entry for each, and `--title` applies to a single note only. After a forced create, the report names the note the new one duplicates and says the two may need merging. (#249)

@@ -357,11 +357,12 @@ def test_copy_accepts_an_unchanged_final_reference_block_and_refuses_ambiguous_m
             "```json\n{}\n```\n<!-- claudlobby first-adoption canonical references end -->\n")
     content = handoff(workspace, "updated") + tail
     legacy.write_text(handoff(workspace, "previous") + tail)
-    assert continuity.write_legacy_copy(content, env={})["status"] == "written"
+    origin = {"cwd": str(workspace)}
+    assert continuity.write_legacy_copy(content, origin=origin, env={})["status"] == "written"
     assert legacy.read_bytes() == content.encode()
     for malformed in (tail.splitlines()[0], tail + "trailing notes\n", tail + tail,
                       "<!-- claudlobby first-adoption reference refresh begin -->\n" + tail):
         previous = (handoff(workspace, "previous") + malformed).encode()
         legacy.write_bytes(previous)
-        assert continuity.write_legacy_copy(content, env={})["status"] == "failed"
+        assert continuity.write_legacy_copy(content, origin=origin, env={})["status"] == "failed"
         assert legacy.read_bytes() == previous
