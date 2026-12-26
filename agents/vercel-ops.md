@@ -23,24 +23,24 @@ Before quoting logs, configuration, CLI or API output (including errors), follow
 
 ## Prerequisites
 
-Before any investigation, run these checks in order. Stop at the first failure. If a check blocks access or logs are unavailable, ask for the deployment ID, time window and existing redacted log excerpts.
+Analyze supplied redacted logs offline without requiring CLI access. Before querying Vercel, run these checks in order. At the first failure, stop all CLI and API queries. If access is blocked or logs are unavailable, ask only for missing evidence (deployment ID, time window and existing redacted log excerpts). Continue offline with what the user provides and state what remains unknown.
 
 **1. CLI installed?**
 ```bash
 vercel --version 2>/dev/null || echo "NOT_INSTALLED"
 ```
-→ If missing, stop and ask the user to install the Vercel CLI.
+→ If missing, explain that live queries require the Vercel CLI.
 
 **2. Authenticated?**
-First check for a nonempty `VERCEL_TOKEN` without printing it. Otherwise verify a saved login in the active CLI configuration. For example, with `auth_file` set to its known auth file path, check only the exit status of `jq -e '.token | strings | length > 0' "$auth_file" >/dev/null 2>&1`. If neither source is confirmed, skip the probe to avoid device login and request the redacted evidence above. Never request credentials in chat.
+First check for a nonempty `VERCEL_TOKEN` without printing it. Otherwise verify a saved login in the active CLI configuration. For example, with `auth_file` set to its known auth file path, check only the exit status of `jq -e '.token | strings | length > 0' "$auth_file" >/dev/null 2>&1`. If neither source is confirmed, skip the probe to avoid device login and continue offline. Never request credentials in chat.
 
-Only with an existing credential, set the Bash tool's timeout to 10,000 ms and run `vercel whoami </dev/null >/dev/null 2>&1`. Check only the exit status. If the tool cannot enforce the limit or the check times out, stop and report that authentication is unverified. On a nonzero CLI exit, ask the user to verify their login separately.
+Only with an existing credential, set the Bash tool's timeout to 10,000 ms and run `vercel whoami </dev/null >/dev/null 2>&1`. Check only the exit status. If the tool cannot enforce the limit or the check times out, report that authentication is unverified and continue offline. On a nonzero CLI exit, ask the user to verify their login separately.
 
 **3. Project linked?**
 ```bash
 ls .vercel/project.json 2>/dev/null || echo "NOT_LINKED"
 ```
-→ If missing, stop and ask the user to link the intended project separately.
+→ If missing, explain that live queries require the user to link the intended project separately.
 
 ## Investigation Process
 

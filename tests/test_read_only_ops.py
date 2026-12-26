@@ -46,6 +46,7 @@ def test_missing_logs_fall_back_to_existing_evidence(provider):
     content = (ROOT / f"agents/{provider}-ops.md").read_text(encoding="utf-8")
     fallback = content.split("## Investigation Process")[0]
     assert "time window" in fallback and "redacted log" in fallback
+    assert "offline" in fallback
 
 
 @pytest.mark.parametrize("provider", ["modal", "vercel"])
