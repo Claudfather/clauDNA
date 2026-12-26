@@ -2,7 +2,7 @@ Invoked by /claudna:modal in logs mode — pre-flight (contract §4) has already
 
 # Logs
 
-View and stream Modal app and container logs. Supports app-level logs, per-container logs, and deployment log streaming. Follow these steps exactly in order.
+Read existing app and container logs only. Never start a run, deploy, open a shell or execute commands in a container to produce more evidence.
 
 ## Step 1: Identify Target
 
@@ -47,15 +47,7 @@ modal container logs <container-id>
 modal container logs <container-id> --timestamps
 ```
 
-**Stream logs during a run:**
-```bash
-modal run <app-file.py> --timestamps
-```
-
-**Stream logs during deployment:**
-```bash
-modal deploy <app-file.py> --stream-logs --timestamps
-```
+For an active run or deployment, follow its existing app or container logs above. If the user wants a new deployment, direct them to the `deploy` verb of `/claudna:modal`, which asks for confirmation. Stay in logs mode.
 
 ## Step 3: Debug Deeper
 
@@ -71,35 +63,13 @@ modal container list --json
 modal container logs <container-id> --timestamps
 ```
 
-**Execute diagnostic commands inside a container** (each is its own Bash call):
-```bash
-modal container exec <container-id> -- nvidia-smi          # GPU status
-modal container exec <container-id> -- ps aux              # Process list
-modal container exec <container-id> -- cat /proc/meminfo   # Memory info
-modal container exec <container-id> -- df -h               # Disk usage
-```
-
-**Shell into a container for interactive debugging:**
-```bash
-modal shell <container-id>
-```
-The shell container has preinstalled tools: vim, nano, ps, strace, curl, py-spy.
-
 ## Common Investigations
 
 **GPU OOM detection:**
-```bash
-modal container exec <container-id> -- nvidia-smi
-```
-Check for high GPU memory utilization. OOM kills appear in app logs as container termination events.
+Match CUDA memory errors to container termination events. If utilization is missing, ask the user for existing GPU metrics from the same time window.
 
 **Heartbeat timeout diagnosis:**
-The GIL may be blocking the heartbeat thread. Profile with py-spy:
-```bash
-modal shell <container-id>
-# Inside the shell:
-py-spy dump --pid 1
-```
+Compare the last log entry with the timeout timestamp. Ask for a redacted profile if one is available before attributing the delay to a blocked thread.
 
 **Function initialization failures:**
 Check app logs for import errors, missing dependencies, or secret access failures:
@@ -127,19 +97,11 @@ Verify the secret exists in the correct environment. Don't display values.
 Format log output clearly:
 - Group by severity (errors first, then warnings, then info)
 - Highlight container termination events (OOM, heartbeat timeout)
-- Show GPU utilization if containers use GPUs
+- Report GPU utilization only when the available evidence includes it
 - Note any patterns (recurring errors, degrading performance)
 - If logs are empty or the app has no recent activity, say so
 - Suggest next steps based on what the logs show
 
-## Debug Environment Variables
+## Missing evidence
 
-For more verbose logging, suggest the user set:
-```bash
-MODAL_LOGLEVEL=DEBUG modal run <app-file.py>
-```
-
-For full tracebacks:
-```bash
-MODAL_TRACEBACK=1 modal run <app-file.py>
-```
+Ask the user for redacted debug output or a traceback from an independently authorized run. If none exists, report what remains unknown.
