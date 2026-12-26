@@ -573,9 +573,11 @@ _FENCE_RE = re.compile(r"^\s*(?:```|~~~)")
 _PLUGIN_VAR_RE = re.compile(r"\$\{CLAUDE_(?:PLUGIN_ROOT|SKILL_DIR)\}")
 _PLUGIN_CACHE = "plugins/cache/Claudfather/claudna"
 # A bundled script, or a lib/ entry point, run from the working directory,
-# which is the user's project.
+# which is the user's project. Skip only standalone interpreter switches
+# that leave the next operand a script (e.g. -I, -B, -ex, but not -c or -m).
 _CWD_SCRIPT_RE = re.compile(
-    r"(?<![\w/.-])(?:python3?|bash|sh)\s+[\"']?(?:\./)?(?P<tree>scripts|lib)/[\w.-]+(?:/[\w.-]+)*"
+    r"(?<![\w/.-])(?:python3?(?:[ \t]+-[bBdEiIOPqRsSuvx]+)*|(?:bash|sh)(?:[ \t]+-[aefnuvx]+)*)"
+    r"(?:[ \t]+--)?[ \t]+[\"']?(?:\./)?(?P<tree>scripts|lib)/[\w.-]+(?:/[\w.-]+)*"
 )
 
 
@@ -1103,14 +1105,15 @@ CLAUDRON_CLI_VERBS = (
     "validate",
 )
 
-#: An invocation is `claudron <verb>` or the PATH probe. The lookbehind is the
+#: An invocation is `claudron [flags] <verb>` or the PATH probe. The lookbehind is the
 #: load-bearing part: it drops `/claudron lookup` and `/claudna:claudron status`,
 #: which are *skill* invocations. A skill that merely routes to the engine skill
 #: takes on no dependency of its own, so requiring a declaration there would be
 #: wrong — and would make the rule unsatisfiable for orientation skills that
 #: enumerate the catalog.
 _CLAUDRON_INVOCATION_RE = re.compile(
-    r"(?<![/\w:.-])claudron[ \t]+(?:" + "|".join(CLAUDRON_CLI_VERBS) + r")\b"
+    r"(?<![/\w:.-])claudron(?:[ \t]+--?[a-zA-Z][\w-]*(?:=[\w.-]+)?)*"
+    r"[ \t]+(?:" + "|".join(CLAUDRON_CLI_VERBS) + r")\b"
     r"|command[ \t]+-v[ \t]+claudron\b"
 )
 

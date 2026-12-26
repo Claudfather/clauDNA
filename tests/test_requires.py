@@ -11,6 +11,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 # Add scripts/ to path so skill_checks is importable
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
@@ -321,6 +323,27 @@ class TestDeclaresClaudron:
 
 
 class TestCheckClaudronRequires:
+    @pytest.mark.parametrize("call", [
+        "claudron status",
+        "claudron --json status",
+        "claudron -q capture",
+        "claudron -q --format=json status",
+    ])
+    def test_cli_flags_preserve_the_dependency(self, call):
+        [error] = check_claudron_requires({}, call)
+        assert "requires:" in error
+        assert check_claudron_requires({"requires": [{"cli": "claudron"}]}, call) == []
+
+    @pytest.mark.parametrize("text", [
+        "/claudna:claudron --json status",
+        "/claudron -q capture",
+        "my-claudron --json status",
+        "claudron --json\nstatus",
+        "claudron --json unknown",
+    ])
+    def test_flags_alone_do_not_imply_an_invocation(self, text):
+        assert check_claudron_requires({}, text) == []
+
     def test_invocation_without_declaration_errors(self):
         errors = check_claudron_requires({}, "Run `claudron capture --json`.")
         assert len(errors) == 1

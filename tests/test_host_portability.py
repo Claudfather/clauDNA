@@ -111,6 +111,29 @@ def test_a_cache_path_passes_only_in_the_definition_or_a_claude_code_only_skill(
     assert error.startswith("_shared/doc.md:4:")
 
 
+@pytest.mark.parametrize("call", [
+    "python3 scripts/x.py",
+    "python3 -I scripts/x.py",
+    "python3 -B lib/claudna/y.py",
+    "bash -x scripts/z.sh",
+    "python3 -I -B ./scripts/x.py",
+])
+def test_working_directory_calls_with_flags(skills: Path, call: str) -> None:
+    md_file = _file(skills, "demo/SKILL.md", call)
+    [error] = check_cwd_script_calls(call, md_file, skills, {})
+    assert call in error
+    assert check_cwd_script_calls(call, md_file, skills, {"requires-context": "repo-clone"}) == []
+
+
+def test_flagged_interpreter_needs_a_relative_script_operand(skills: Path) -> None:
+    body = """mypython3 -I scripts/x.py
+python3 -B "<claudna-root>/scripts/x.py"
+bash -x tool.sh scripts/x.sh
+python3 -m scripts/x.py
+"""
+    assert check_cwd_script_calls(body, _file(skills, "demo/SKILL.md", body), skills, {}) == []
+
+
 def test_a_working_directory_script_call_passes_only_in_a_repo_clone_skill(skills: Path) -> None:
     body = 'Run `python3 scripts/redact.py out.txt`; never `python3 "<claudna-root>/scripts/redact.py"` wrongly.\n'
     md_file = _file(skills, "demo/SKILL.md", body)
