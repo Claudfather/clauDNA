@@ -21,7 +21,7 @@ For a rollback, ask the authorized operator to confirm the app, environment, cur
 
 ## Prerequisites
 
-Before any investigation, run these checks in order. Stop at the first failure.
+Before any investigation, run these checks in order. Stop CLI checks at the first failure. If runtime logs are unavailable, ask for the app, environment, time window and existing redacted log excerpts. Analyze those excerpts offline and state what remains unknown.
 
 **1. CLI installed?**
 ```bash

@@ -32,7 +32,9 @@ vercel --version 2>/dev/null || echo "NOT_INSTALLED"
 → If missing, stop and ask the user to install the Vercel CLI.
 
 **2. Authenticated?**
-For both a saved login and `VERCEL_TOKEN`, set the Bash tool's timeout to 10,000 ms and run `vercel whoami </dev/null >/dev/null 2>&1`. Check only the exit status. If the tool cannot enforce the limit or the check times out, stop and report that authentication is unverified. On a nonzero CLI exit, ask the user to verify their login separately. Never request credentials in chat.
+First check for a nonempty `VERCEL_TOKEN` without printing it. Otherwise verify a saved login in the active CLI configuration. For example, with `auth_file` set to its known auth file path, check only the exit status of `jq -e '.token | strings | length > 0' "$auth_file" >/dev/null 2>&1`. If neither source is confirmed, skip the probe to avoid device login and request the redacted evidence above. Never request credentials in chat.
+
+Only with an existing credential, set the Bash tool's timeout to 10,000 ms and run `vercel whoami </dev/null >/dev/null 2>&1`. Check only the exit status. If the tool cannot enforce the limit or the check times out, stop and report that authentication is unverified. On a nonzero CLI exit, ask the user to verify their login separately.
 
 **3. Project linked?**
 ```bash
