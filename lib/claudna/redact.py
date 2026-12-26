@@ -69,8 +69,6 @@ def _pem(m: re.Match) -> str:
 # wget retries the same search. Unfinished quotes run to the end of the line.
 _CURL_LINE = re.compile(r"\b(?:curl|wget)\b[^\n]*")
 _QUOTED_OR_ESCAPED = r"""\\.?|\$'(?:[^'\\]+|\\.)*'?|'[^']*'?|"(?:[^"\\]+|\\.)*"?"""
-# Skip literal separators and redirections such as 2>&1 and >|file.
-_SHELL_PART = re.compile(_QUOTED_OR_ESCAPED + r"|`(?:[^`\\]+|\\.)*`?|>[&|]|<&|&>|[(){};|&]|\Z")
 # Don't backtrack over a long run of '=' as possible username prefixes.
 _CURL_USER = re.compile(
     r"((?<!\S)(?:-u|--user)[=\s]*(?![=\s]))(?=[^:\s]*:)"
@@ -86,22 +84,49 @@ def _mask_user(m: re.Match) -> str:
     return f"{m.group(1)}{user}:{MASK}{quote}"
 
 
+def _command_ends(line: str):
+    """Yield only top-level separators. A substitution inside quotes has its own quote state."""
+    stack = []
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        top = stack[-1] if stack else None
+        if ch == top or (top == "$'" and ch == "'"):
+            stack.pop()
+        elif ch == "\\" and top != "'":
+            i += 1
+        elif top not in ("'", "$'"):
+            if line.startswith(("$(", "${"), i):
+                i += 1
+                stack.append(")" if line[i] == "(" else "}")
+            elif ch == "`":
+                stack.append(ch)
+            elif top != '"':
+                if line.startswith("$'", i):
+                    stack.append("$'")
+                    i += 1
+                elif ch in "'\"":
+                    stack.append(ch)
+                elif ch == "(":
+                    stack.append(")")
+                elif line.startswith((">&", "<&", "&>", ">|"), i):
+                    i += 1  # a redirection, not a command boundary
+                elif not stack and ch in ";|&":
+                    yield i
+        i += 1
+    yield len(line)
+
+
 def _curl(m: re.Match) -> str:
     """Mask user flags within each command, keeping nested substitutions intact."""
     line = m.group()
     chunks = []
-    start = depth = 0
-    for part in _SHELL_PART.finditer(line):
-        token = part.group()
-        if token in ("(", "{"):
-            depth += 1
-        elif token in (")", "}"):
-            depth = max(0, depth - 1)
-        elif not token or (not depth and token in (";", "|", "&")):
-            command = line[start:part.start()]
-            chunks.append(_CURL_USER.sub(_mask_user, command) if _CURL_LINE.search(command) else command)
-            chunks.append(token)
-            start = part.end()
+    start = 0
+    for end in _command_ends(line):
+        command = line[start:end]
+        chunks.append(_CURL_USER.sub(_mask_user, command) if _CURL_LINE.search(command) else command)
+        chunks.append(line[end:end + 1])
+        start = end + 1
     return "".join(chunks)
 
 
