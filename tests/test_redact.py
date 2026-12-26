@@ -331,6 +331,10 @@ class TestCurrentShapes:
         prefix = f"curl -d {arg} -u demo:"
         assert redact_text(prefix + "fakepw;date -u +%H:%M") == prefix + MASK + ";date -u +%H:%M"
 
+    def test_quoted_mention_before_the_command_keeps_quotes_balanced(self):
+        prefix = 'echo "curl" && curl -d "a&b" -u demo:'
+        assert redact_text(prefix + "fakepw;date -u +%H:%M") == prefix + MASK + ";date -u +%H:%M"
+
     @pytest.mark.parametrize("name", list(FAKE_CURRENT))
     def test_redacts_current_shape(self, name):
         value = FAKE_CURRENT[name]

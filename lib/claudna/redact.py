@@ -65,9 +65,10 @@ def _pem(m: re.Match) -> str:
     return f"{begin}{sep}{MASK}{tail}"
 
 
-# Consume the line even when it has no user flag. Otherwise each curl or
-# wget retries the same search. Unfinished quotes run to the end of the line.
-_CURL_LINE = re.compile(r"\b(?:curl|wget)\b[^\n]*")
+# Anchor at line start to retain opening quotes before the first mention
+# and avoid retrying the suffix for every curl or wget without a user flag.
+_TRANSFER = re.compile(r"\b(?:curl|wget)\b")
+_CURL_LINE = re.compile(r"^.*" + _TRANSFER.pattern + r".*", re.M)
 _QUOTED_OR_ESCAPED = r"""\\.?|\$'(?:[^'\\]+|\\.)*'?|'[^']*'?|"(?:[^"\\]+|\\.)*"?"""
 # Don't backtrack over a long run of '=' as possible username prefixes.
 _CURL_USER = re.compile(
@@ -123,9 +124,12 @@ def _curl(m: re.Match) -> str:
     chunks = []
     start = 0
     for end in _command_ends(line):
-        command = line[start:end]
-        chunks.append(_CURL_USER.sub(_mask_user, command) if _CURL_LINE.search(command) else command)
-        chunks.append(line[end:end + 1])
+        transfer = _TRANSFER.search(line, start, end)
+        if transfer:
+            chunks.append(line[start:transfer.end()])
+            chunks.append(_CURL_USER.sub(_mask_user, line[transfer.end():end]))
+            start = end
+        chunks.append(line[start:end + 1])
         start = end + 1
     return "".join(chunks)
 
