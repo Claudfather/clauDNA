@@ -55,7 +55,7 @@ Classify the input (the positional arguments, or the supplied content). Several 
 
 If a URL fetch or a real file `Read` fails (network, 404, auth wall, missing file), report the error verbatim and stop — never fabricate content.
 
-Several inputs are several notes: shape each, show them in one list, and capture them one call at a time.
+Several inputs are several notes: shape each, show them in one list, and capture them one call at a time. An input that cannot be read, that does not belong in the vault or that the vault refuses is reported and skipped; the others go on.
 
 **Provenance (capability-probed).** For URL/file input the origin matters; how it is recorded depends on the engine Step 0 detected, read from `data.engine_version`:
 
@@ -147,7 +147,7 @@ Vault capture
   Type:    <type>    Title: <title>
 ```
 
-`--auto` — emit the single structured result (orchestration-guide.md "Structured Result Shape"): `artifacts.action` (`created`/`updated`), `artifacts.path`, `artifacts.engine: "claudron"`; any degradation or refusal in `errors[]`; `outcome` per Step 5. For several inputs, `artifacts.captures` replaces `action` and `path`: one entry per input, with `input`, and `action` and `path` where the engine gave them; `outcome` is `completed` when all were captured, `partial` when only some were, and otherwise the worse of theirs (`blocked`, then `needs-input`).
+`--auto` — emit the single structured result (orchestration-guide.md "Structured Result Shape"): `artifacts.action` (`created`/`updated`), `artifacts.path`, `artifacts.engine: "claudron"`; any degradation or refusal in `errors[]`; `outcome` per Step 5. For several inputs, `artifacts.captures` replaces `action` and `path`: one entry per input, with `input`, and `action` and `path` where the engine gave them; `outcome` is `completed` when all were captured, `partial` when only some were, and otherwise the worse of theirs (`blocked`, then `needs-input`). Only `created` and `updated` mean that a note was saved at `path`. With `partial`, `blocker_description` names the inputs that are left, so that a retry takes only those.
 
 ## Review mode (`--review`)
 

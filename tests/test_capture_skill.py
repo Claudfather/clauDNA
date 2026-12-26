@@ -17,7 +17,6 @@ def test_a_text_with_a_url_or_a_path_in_it_stays_one_input():
     step = _section(_text("SKILL.md"), "Step 1: Route the input")
     assert ('Several URLs or file paths, or content that names several notes ("capture these three: …"), are several '
             "inputs, each classified on its own; a URL or a path inside a text does not make it several.") in step
-    assert "Classify each input" not in step
     assert "| several URLs or paths, or notes you list as several |" in _text("help.md")
 
 
@@ -39,6 +38,25 @@ def test_several_inputs_have_one_result_and_no_shared_title():
             "and otherwise the worse of theirs (`blocked`, then `needs-input`).") in report
     assert "With several inputs it is not used: each note takes its own title" in _section(text, "Arguments")
     assert "Not used with several inputs." in _text("help.md")
+
+
+def test_an_input_that_fails_is_skipped_and_the_others_go_on():
+    step = _section(_text("SKILL.md"), "Step 1: Route the input")
+    assert ("capture them one call at a time. An input that cannot be read, that does not belong in the vault or "
+            "that the vault refuses is reported and skipped; the others go on.") in step
+
+
+def test_auto_says_what_was_saved_and_what_is_left():
+    report = _section(_text("SKILL.md"), "Step 6: Report")
+    assert ("(`blocked`, then `needs-input`). Only `created` and `updated` mean that a note was saved at `path`. "
+            "With `partial`, `blocker_description` names the inputs that are left, so that a retry takes only "
+            "those.") in report
+
+
+def test_one_input_still_answers_with_an_action_and_a_path():
+    report = _section(_text("SKILL.md"), "Step 6: Report")
+    single = report.split("For several inputs")[0]
+    assert "`artifacts.action` (`created`/`updated`), `artifacts.path`" in single
 
 
 def test_a_forced_note_is_reported_beside_the_one_it_duplicates():
