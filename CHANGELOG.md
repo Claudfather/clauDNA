@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- **The spec reviewer starts without your `CLAUDE.md`.** `spec-reviewer` now sets `omitClaudeMd: true`, so Claude Code 2.1.271 or later starts it without the caller's `CLAUDE.md` files and memory index, and its requests are much smaller when those files are large. An older Claude Code ignores the field. It compares code with what you ask for, so a project rule it should check belongs in the brief. Codex is unchanged.
+
 ### Added
 - **Ask a skill for help.** `--help` on `/claudna:deliver`, `polish`, `session`, `capture` or `qa` answers with usage, defaults, option values and examples, and starts nothing. `deliver`, `polish` and `capture` pre-approve reading `skills/<name>/help.md`, so help asks no permission. `make check` names an option that its help leaves out.
 - **A pull request review looks at neighbouring work.** `/claudna:review-work pr` now says which open issue or pull request a change closes, repeats, has to wait for or conflicts with. It searches the repository's open issues and pull requests by file and by topic, takes the numbers the pull request's own title and body name, opens at most 10 hits and says what it did not read. A "closes" that is not linked and a merge order that nobody wrote down are findings. `multi-pr` runs the step for each pull request; `--private` reviews skip it. (#142)

@@ -24,6 +24,7 @@ KNOWN_FIELDS = REQUIRED_FIELDS | {
     "tools",
     "background",
     "isolation",
+    "omitClaudeMd",
 }
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
@@ -142,6 +143,10 @@ def validate_agent(agent_file: Path) -> list[str]:
     isolation = fm.get("isolation")
     if isolation is not None and not isinstance(isolation, str):
         errors.append(f"isolation must be a string, got {type(isolation).__name__}")
+
+    # omitClaudeMd rules: it starts the agent without the caller's CLAUDE.md files
+    if "omitClaudeMd" in fm and not isinstance(fm["omitClaudeMd"], bool):
+        errors.append(f"omitClaudeMd must be true or false, got {type(fm['omitClaudeMd']).__name__}")
 
     # body length
     body_chars = len(body.strip())

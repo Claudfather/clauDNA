@@ -3,6 +3,7 @@ name: spec-reviewer
 description: "Spec compliance reviewer. Verifies implementation matches plan requirements exactly -- nothing missing, nothing extra."
 memory: none
 model: opus
+omitClaudeMd: true
 tools:
   - Read
   - Grep

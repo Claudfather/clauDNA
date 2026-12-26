@@ -49,9 +49,11 @@ DIAGNOSTIC_SOURCES = {
 # Pin the whole reviewed input, including the native policy we remove. Only
 # the bodies become ordinary references, never host agent registrations.
 REVIEWER_SOURCES = {
-    "spec-reviewer": "27422c452fe226bf12c00a83b5337d0d836697c3e0ec44c1fcb8bec959607185",
+    "spec-reviewer": "b6fe3e42075486017506c6981a9e940054e6731954189d18a94d50a6dafaf083",
     "code-reviewer": "b7d5159100f8bba6e407406e439c743c69cd3154abcb1533759d761a49e0b15d",
 }
+# Reviewers that start without the caller's CLAUDE.md. The field is Claude Code's; the role keeps the body only.
+LEAN_REVIEWERS = frozenset({"spec-reviewer"})
 SYNTHESIZE_SOURCE = "fb7231b650dc715d9e9c679093ef497605893e99d75b407854426d27db6e654e"
 SYNTHESIZE_CODEX_POINTER = (
     "> **Codex:** Read `../_shared/codex-tools.md` for read-only access to "
@@ -130,7 +132,9 @@ report that the check was blocked. Do not infer absence or try another tool.
 def reviewer_body(name: str, data: bytes) -> bytes:
     """Remove metadata only from a reviewed source with a known tool policy."""
     meta, body = parse_frontmatter_text(data.decode(), unique=True) or ({}, "")
-    require(set(meta) == {"name", "description", "model", "memory", "tools"}
+    lean = name in LEAN_REVIEWERS
+    fields = {"name", "description", "model", "memory", "tools"} | ({"omitClaudeMd"} if lean else set())
+    require(set(meta) == fields and meta.get("omitClaudeMd", False) is lean
             and meta["name"] == name and meta["memory"] == "none" and meta["model"] == "opus"
             and meta["tools"] == ["Read", "Grep", "Glob", "Bash"]
             and digest(data) == REVIEWER_SOURCES[name], f"review portable reviewer source: {name}")
