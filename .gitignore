@@ -11,6 +11,14 @@
 *.p8
 *.pem
 *.key
+.env
+.env.*
+!.env.example
+
+# Local Claude Code preferences and session handoff
+/.claude/settings.local.json
+/.claude/session.md
+
 __pycache__/
 *.pyc
 
