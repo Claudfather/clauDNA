@@ -35,7 +35,8 @@ def test_several_inputs_have_one_result_and_no_shared_title():
     text = _text("SKILL.md")
     report = _section(text, "Step 6: Report")
     assert "`artifacts.captures` replaces `action` and `path`" in report
-    assert "(`blocked`, then `needs-input`, then `completed`)" in report
+    assert ("`outcome` is `completed` when all were captured, `partial` when only some were, "
+            "and otherwise the worse of theirs (`blocked`, then `needs-input`).") in report
     assert "With several inputs it is not used: each note takes its own title" in _section(text, "Arguments")
     assert "Not used with several inputs." in _text("help.md")
 

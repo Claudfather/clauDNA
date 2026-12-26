@@ -147,7 +147,7 @@ Vault capture
   Type:    <type>    Title: <title>
 ```
 
-`--auto` — emit the single structured result (orchestration-guide.md "Structured Result Shape"): `artifacts.action` (`created`/`updated`), `artifacts.path`, `artifacts.engine: "claudron"`; any degradation or refusal in `errors[]`; `outcome` per Step 5. For several inputs, `artifacts.captures` replaces `action` and `path`: one entry per input, with `input`, and `action` and `path` where the engine gave them; `outcome` is the worst of theirs (`blocked`, then `needs-input`, then `completed`).
+`--auto` — emit the single structured result (orchestration-guide.md "Structured Result Shape"): `artifacts.action` (`created`/`updated`), `artifacts.path`, `artifacts.engine: "claudron"`; any degradation or refusal in `errors[]`; `outcome` per Step 5. For several inputs, `artifacts.captures` replaces `action` and `path`: one entry per input, with `input`, and `action` and `path` where the engine gave them; `outcome` is `completed` when all were captured, `partial` when only some were, and otherwise the worse of theirs (`blocked`, then `needs-input`).
 
 ## Review mode (`--review`)
 
