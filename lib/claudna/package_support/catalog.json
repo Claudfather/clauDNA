@@ -833,7 +833,7 @@
     "lib/claudna/__init__.py": "adec830c4941fa15c3414bb5de657bfc35bfca389f55f31d87adf006eb0ab960",
     "lib/claudna/delegation.py": "de092613179221e9ad3f2441ae7ba7aa8798c22c79d68ae3692ad8ca732d5fb9",
     "lib/claudna/package_support/host-policy.json": "595056dad19cd8181e7ef69bd6ad67c9ebcbcb0d1578f4fb5532d95242418c51",
-    "lib/claudna/redact.py": "084a74833e3ef1b1ee36f8c17ae8c4bb0720ed1a4145da87c064a159fb756b5a",
+    "lib/claudna/redact.py": "a071a3b0ab66a8ec9ba2eb56c8ab29b1e95d487ee67f44a9fb026d35dafb48a3",
     "lib/claudna/referee.py": "221be1e28fe5053f27e1ade73f9e5df77a3ee18bab9f4a1e72e1a0e031b7d288",
     "lib/claudna/referee_routes.json": "9fcb31114ca6e2a118e42585f10d71297e234d4e051f99f7d38ba1b7d20d4d7c",
     "lib/claudna/referee_workflow.py": "92ef4e1cda8e47cc2acbf5a84cc81220279b88178e826100696aa056bc7b5135",

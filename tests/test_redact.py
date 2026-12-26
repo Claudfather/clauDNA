@@ -323,6 +323,11 @@ class TestCurrentShapes:
         prefix = f"curl -s {redirect} -u demo:"
         assert redact_text(prefix + "fakepw;date -u +%H:%M") == prefix + MASK + ";date -u +%H:%M"
 
+    @pytest.mark.parametrize("arg", ["$(printf x | cat)", "$(echo $(a;b) && c)", r"$'it\'s;ok'", "`a | b`"])
+    def test_nested_separator_before_user_is_in_the_same_command(self, arg):
+        prefix = f"curl -d {arg} -u demo:"
+        assert redact_text(prefix + "fakepw;date -u +%H:%M") == prefix + MASK + ";date -u +%H:%M"
+
     @pytest.mark.parametrize("name", list(FAKE_CURRENT))
     def test_redacts_current_shape(self, name):
         value = FAKE_CURRENT[name]

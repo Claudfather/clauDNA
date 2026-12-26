@@ -65,14 +65,12 @@ def _pem(m: re.Match) -> str:
     return f"{begin}{sep}{MASK}{tail}"
 
 
-# Consume the command even when it has no user flag. Otherwise each curl or
-# wget on a long line retries the same search. Quoted and escaped separators
-# are data, including inside passwords. An unfinished quote runs to line end.
-_QUOTED_OR_ESCAPED = r"""\\[^\n]?|'[^'\n]*'?|"(?:[^"\\\n]+|\\[^\n]?)*"?"""
-# Redirections such as 2>&1 and >|file are part of the current command.
-_CURL_COMMAND = re.compile(
-    r"""\b(?:curl|wget)\b(?:[^;|&\n'"\\<>]+|>[&|]?|<&?|&>|""" + _QUOTED_OR_ESCAPED + r")*"
-)
+# Consume the line even when it has no user flag. Otherwise each curl or
+# wget retries the same search. Unfinished quotes run to the end of the line.
+_CURL_LINE = re.compile(r"\b(?:curl|wget)\b[^\n]*")
+_QUOTED_OR_ESCAPED = r"""\\.?|\$'(?:[^'\\]+|\\.)*'?|'[^']*'?|"(?:[^"\\]+|\\.)*"?"""
+# Skip literal separators and redirections such as 2>&1 and >|file.
+_SHELL_PART = re.compile(_QUOTED_OR_ESCAPED + r"|`(?:[^`\\]+|\\.)*`?|>[&|]|<&|&>|[(){};|&]|\Z")
 # Don't backtrack over a long run of '=' as possible username prefixes.
 _CURL_USER = re.compile(
     r"((?<!\S)(?:-u|--user)[=\s]*(?![=\s]))(?=[^:\s]*:)"
@@ -89,7 +87,22 @@ def _mask_user(m: re.Match) -> str:
 
 
 def _curl(m: re.Match) -> str:
-    return _CURL_USER.sub(_mask_user, m.group())
+    """Mask user flags within each command, keeping nested substitutions intact."""
+    line = m.group()
+    chunks = []
+    start = depth = 0
+    for part in _SHELL_PART.finditer(line):
+        token = part.group()
+        if token in ("(", "{"):
+            depth += 1
+        elif token in (")", "}"):
+            depth = max(0, depth - 1)
+        elif not token or (not depth and token in (";", "|", "&")):
+            command = line[start:part.start()]
+            chunks.append(_CURL_USER.sub(_mask_user, command) if _CURL_LINE.search(command) else command)
+            chunks.append(token)
+            start = part.end()
+    return "".join(chunks)
 
 
 # Ordered most-specific → most-general. Each (pattern, replacement) is applied
@@ -158,7 +171,7 @@ PATTERNS: list[tuple[re.Pattern[str], object]] = [
     # `curl -u user:password` / `--user user:password`: keep the user. Only on a
     # curl or wget command: elsewhere `-u` is another flag (`date -u +%H:%M`,
     # `docker run -u 1000:1000`, `rsync -u host:/path`).
-    (_CURL_COMMAND, _curl),
+    (_CURL_LINE, _curl),
     # Credential in a connection string: scheme://user:PASSWORD@host, the user
     # possibly empty (`redis://:pw@host`). neon's DATABASE_URL is the primary
     # neon credential and matches no vendor prefix. Keep scheme and host.
