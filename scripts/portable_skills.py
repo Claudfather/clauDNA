@@ -49,7 +49,7 @@ DIAGNOSTIC_SOURCES = {
 # Pin the whole reviewed input, including the native policy we remove. Only
 # the bodies become ordinary references, never host agent registrations.
 REVIEWER_SOURCES = {
-    "spec-reviewer": "1c327c20c0a417151b61a4765048fa3c1a81c224e869f7b06b69066018528e61",
+    "spec-reviewer": "316025b424c11ea4d3fcc76e3ae2dde9f9272ed61b02e49c825f3a42a4e3d0ba",
     "code-reviewer": "b7d5159100f8bba6e407406e439c743c69cd3154abcb1533759d761a49e0b15d",
 }
 # Reviewers that start without the caller's CLAUDE.md. The field is Claude Code's; the role keeps the body only.

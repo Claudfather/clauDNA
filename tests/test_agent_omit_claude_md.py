@@ -58,7 +58,12 @@ def test_only_the_reviewers_named_here_start_without_claude_md():
 def test_the_spec_reviewer_runs_no_commands():
     meta = parse_frontmatter(REPO_ROOT / "agents" / "spec-reviewer.md")[0]
     assert meta["tools"] == ["Read", "Grep", "Glob"]
-    assert "give it the requirements and a file with the diff, with the reviewed revision on disk" in meta["description"]
+    assert "Runs no commands: give it a diff file, that revision on disk." in meta["description"]
+
+
+def test_the_spec_reviewer_stops_without_its_inputs():
+    body = (REPO_ROOT / "agents" / "spec-reviewer.md").read_text().split("## Procedure", 1)[1]
+    assert "If the requirements or the diff are missing, say so and stop." in body.split("## Report Format", 1)[0]
 
 
 @pytest.mark.parametrize("name", sorted(portable_skills.REVIEWER_SOURCES))
