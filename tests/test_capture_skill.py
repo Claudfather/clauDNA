@@ -43,7 +43,7 @@ def test_several_inputs_have_one_result_and_no_shared_title():
 def test_an_input_that_fails_is_skipped_and_the_others_go_on():
     step = _section(_text("SKILL.md"), "Step 1: Route the input")
     assert ("capture them one call at a time. An input that cannot be read, that does not belong in the vault or "
-            "that the vault refuses is reported and skipped; the others go on.") in step
+            "that the vault refuses is reported and skipped, also where a step says stop; the others go on.") in step
 
 
 def test_auto_says_what_was_saved_and_what_is_left():

@@ -55,7 +55,7 @@ Classify the input (the positional arguments, or the supplied content). Several 
 
 If a URL fetch or a real file `Read` fails (network, 404, auth wall, missing file), report the error verbatim and stop — never fabricate content.
 
-Several inputs are several notes: shape each, show them in one list, and capture them one call at a time. An input that cannot be read, that does not belong in the vault or that the vault refuses is reported and skipped; the others go on.
+Several inputs are several notes: shape each, show them in one list, and capture them one call at a time. An input that cannot be read, that does not belong in the vault or that the vault refuses is reported and skipped, also where a step says stop; the others go on.
 
 **Provenance (capability-probed).** For URL/file input the origin matters; how it is recorded depends on the engine Step 0 detected, read from `data.engine_version`:
 
