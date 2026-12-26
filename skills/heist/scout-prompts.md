@@ -10,14 +10,14 @@ These are the full prompt templates for the 3 parallel recon subagents launched 
 
 **Prompt for Agent tool:**
 
-> You are scanning a GitHub repo for skill-like patterns.
+> You are scanning a GitHub repo or a local folder for skill-like patterns.
 >
-> **Target repo:** `<org>/<repo>`
-> **Browse mode:** [API | local clone at `<scratch>/repo/`]
+> **Target:** `<org>/<repo>`, or a local target's path
+> **Browse mode:** [API | local clone at `<scratch>/repo/` | local target at `<path>`]
 > **Interesting files from tree:** [list of relevant paths]
 >
 > **If API mode:** Fetch files with `gh api repos/<org>/<repo>/contents/<path>` (returns base64 content — decode it). Alternatively use WebFetch on `https://raw.githubusercontent.com/<org>/<repo>/<branch>/<path>` for raw content.
-> **If local mode:** Read files directly from `<scratch>/repo/`. Use Glob and Grep freely.
+> **If local mode:** Read files directly from `<scratch>/repo/`, or from the local target. Use Glob and Grep freely.
 >
 > **Write findings to:** `<scratch>/research/skills-scout.md` using the Write tool. (The Write tool creates parent directories automatically — do not use `mkdir`.)
 > **Return only a 2-4 line summary** listing the count and most notable items found.
@@ -56,14 +56,14 @@ These are the full prompt templates for the 3 parallel recon subagents launched 
 
 **Prompt for Agent tool:**
 
-> You are scanning a GitHub repo for configuration patterns relevant to Claude Code or similar AI coding tools.
+> You are scanning a GitHub repo or a local folder for configuration patterns relevant to Claude Code or similar AI coding tools.
 >
-> **Target repo:** `<org>/<repo>`
-> **Browse mode:** [API | local clone at `<scratch>/repo/`]
+> **Target:** `<org>/<repo>`, or a local target's path
+> **Browse mode:** [API | local clone at `<scratch>/repo/` | local target at `<path>`]
 > **Interesting files from tree:** [list of relevant paths]
 >
 > **If API mode:** Fetch files with `gh api repos/<org>/<repo>/contents/<path>` or WebFetch on raw URLs.
-> **If local mode:** Read files directly. Use Glob and Grep freely.
+> **If local mode:** Read files directly, from the clone or the local target. Use Glob and Grep freely.
 >
 > **Write findings to:** `<scratch>/research/config-scout.md` using the Write tool.
 > **Return only a 2-4 line summary** listing the count and most notable items found.
@@ -103,14 +103,14 @@ These are the full prompt templates for the 3 parallel recon subagents launched 
 
 **Prompt for Agent tool:**
 
-> You are scanning a GitHub repo for novel engineering approaches, prompt techniques, and orchestration patterns.
+> You are scanning a GitHub repo or a local folder for novel engineering approaches, prompt techniques, and orchestration patterns.
 >
-> **Target repo:** `<org>/<repo>`
-> **Browse mode:** [API | local clone at `<scratch>/repo/`]
+> **Target:** `<org>/<repo>`, or a local target's path
+> **Browse mode:** [API | local clone at `<scratch>/repo/` | local target at `<path>`]
 > **Interesting files from tree:** [list of relevant paths]
 >
 > **If API mode:** Fetch files with `gh api repos/<org>/<repo>/contents/<path>` or WebFetch on raw URLs.
-> **If local mode:** Read files directly. Use Glob and Grep freely.
+> **If local mode:** Read files directly, from the clone or the local target. Use Glob and Grep freely.
 >
 > **Write findings to:** `<scratch>/research/patterns-scout.md` using the Write tool.
 > **Return only a 2-4 line summary** listing the count and most notable items found.

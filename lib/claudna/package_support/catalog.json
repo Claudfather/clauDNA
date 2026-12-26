@@ -439,7 +439,7 @@
       "requires_context": null
     },
     "heist": {
-      "description": "Use when you want to raid a GitHub repo for skills, config patterns, or novel approaches worth adopting into clauDNA. For browsing or installing published skills from the open ecosystem, use /claudna:find-skills.",
+      "description": "Use when you want to raid a GitHub repo, or a local folder or file, for skills, config patterns, or novel approaches worth adopting into clauDNA. For browsing or installing published skills from the open ecosystem, use /claudna:find-skills.",
       "hosts": [
         "claude-code",
         "codex",
@@ -449,7 +449,7 @@
       "requires": [
         {
           "cli": "gh",
-          "reason": "GitHub API access for fetching repo contents and file trees"
+          "reason": "GitHub API access for fetching repo contents and file trees (GitHub targets)"
         }
       ],
       "requires_context": null
@@ -984,9 +984,9 @@
     "skills/forge/SKILL.md": "76ec769966b0eada2e192ab8ae490ebeac3f8628ca70bdb9806bc91949cce0df",
     "skills/github-activity-report/SKILL.md": "88ab8797c75a3c541be21cef104992cd3eb1c7153d9155b95f410696199be737",
     "skills/github-activity-report/crawl.sh": "627b968f735b62ec55c98a814111ac19c4550e4c60919471b8799fa7513b025e",
-    "skills/heist/SKILL.md": "6471ae0b9dd168762673dc402c6e0923ad181996a23443550e0fd5f2668812d1",
-    "skills/heist/comparison-template.md": "cda232ed39d370be2a6534a6c975c22d49c216e796a4847bd07cf4f785b1e292",
-    "skills/heist/scout-prompts.md": "a0a3ba711d46ef1949165fc3a51a867063866be3ced05f4174449aeda4128378",
+    "skills/heist/SKILL.md": "d85cb9e7ac6f58c1a81e35f650d58fede7fdb9a067bb99b17d1a91c952207343",
+    "skills/heist/comparison-template.md": "69f1e5dea0897c6aa38d7b6743bc00ca0a2b2eee84e4150fae1a3f724918368f",
+    "skills/heist/scout-prompts.md": "4a7fc9c7f910cf8cc74bdb278c52a6e5d9e3a940cbfbbab93037f0a2b9bb3e23",
     "skills/index/SKILL.md": "11bf70464a32d1a4b946131c0fc652f120aacbeeeb58cc853b35a52d178e9610",
     "skills/init-project/SKILL.md": "532bd3b5734b8ec84aaa9bda0bc83db9fc2f323e420f6c83ec05d43c9918834d",
     "skills/init-project/cache-checks.md": "c4cf865b772c27e29c04cd1467ff029eaa1f49e0c45648a8fb7928e98d10fd04",
