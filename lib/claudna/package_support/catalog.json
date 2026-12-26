@@ -828,7 +828,7 @@
     "agents/neon-analyst.md": "3fa87275187bc60fd95c843f342b83f2858af188a55a523429e123f38bf3c106",
     "agents/railway-ops.md": "c83de6851c980946579f8e00c11a96bc01cbd0297384cf008d66c636eae1e8a7",
     "agents/snowflake-analyst.md": "8b6948a72036593b0c79628b1352740de5778449fe62120a0604db9619f985f2",
-    "agents/spec-reviewer.md": "1c327c20c0a417151b61a4765048fa3c1a81c224e869f7b06b69066018528e61",
+    "agents/spec-reviewer.md": "316025b424c11ea4d3fcc76e3ae2dde9f9272ed61b02e49c825f3a42a4e3d0ba",
     "agents/vercel-ops.md": "f724612f520f945193a909319cc0a3cd1928d1bc9bcdf005b22eac4c003da5ee",
     "lib/claudna/__init__.py": "adec830c4941fa15c3414bb5de657bfc35bfca389f55f31d87adf006eb0ab960",
     "lib/claudna/delegation.py": "de092613179221e9ad3f2441ae7ba7aa8798c22c79d68ae3692ad8ca732d5fb9",
