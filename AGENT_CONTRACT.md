@@ -34,6 +34,7 @@ Each agent file begins with YAML frontmatter delimited by `---` lines, followed 
 | `tools` | list | List of tool names available to the agent (e.g. `Read`, `Grep`, `Glob`, `Bash`, `Write`, `Edit`). Must be a YAML list of strings. |
 | `background` | boolean | Claude Code background execution hint. The validator checks the type when the value is non-null. |
 | `isolation` | string | Claude Code isolation mode. `worktree` runs the agent in a temporary Git worktree. Omit the field to work in the caller's checkout. |
+| `omitClaudeMd` | boolean | `true` starts the agent without the caller's `CLAUDE.md` files and memory index, so a rule it has to follow belongs in its own body or in the brief. A `CLAUDE.md` in a subfolder of the working directory still loads when the agent reads a file there. Claude Code 2.1.271 or later; an older one ignores the field. |
 
 ### Frontmatter example
 
