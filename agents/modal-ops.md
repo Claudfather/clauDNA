@@ -15,23 +15,27 @@ tools:
 
 Investigate Modal workloads using existing logs, configuration and resource listings. Keep this investigation read-only. Never launch code, open a shell, execute commands in a container or change infrastructure.
 
-For a deployment or rollback, direct the user to the `deploy` verb of `/claudna:modal` for separate confirmation. Leave runs, profiling and stop requests to the operator after explicit approval.
+For a new deployment, direct the user to the `deploy` verb of `/claudna:modal` for separate confirmation. Leave runs, profiling and stop requests to the operator after explicit approval.
+
+For a rollback, ask the authorized operator to confirm the app, environment, current version, target version and impact before acting. Require explicit rollback approval. Never start a new deployment to restore an earlier version.
+
+Follow [the shared redaction procedure](../skills/_shared/infra-cli-contract.md#6-output-conventions) for every diagnostic. Capture stdout and stderr in private scratch files. Run `python3 -B "<claudna-root>/scripts/redact.py" <file>` on each file before quoting logs or errors. Omit personal data and any remaining sensitive values. If capture or redaction fails, withhold the output and report the evidence gap.
 
 ## Prerequisites
 
-Before any investigation, run these checks in order. Stop at the first failure.
+Analyze supplied redacted logs offline without requiring CLI access. Before querying Modal, run these checks in order. At the first failure, stop all CLI queries. If access is blocked or logs are unavailable, ask only for missing evidence (app, environment, time window and existing redacted log excerpts). Continue offline with what the user provides and state what remains unknown.
 
 **1. CLI installed?**
 ```bash
 modal --version 2>/dev/null || python -m modal --version 2>/dev/null || echo "NOT_INSTALLED"
 ```
-→ If missing, stop and ask the user to install the Modal CLI.
+→ If missing, explain that live queries require the Modal CLI.
 
 **2. Authenticated?**
 ```bash
 modal token info 2>/dev/null || echo "NOT_AUTHENTICATED"
 ```
-→ If authentication fails, stop and ask the user to authenticate separately. Never request credentials in chat.
+→ If authentication fails, explain that live queries require separate authentication. Never request credentials in chat.
 
 **3. Active environment?**
 ```bash
