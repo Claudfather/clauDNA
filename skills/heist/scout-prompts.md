@@ -14,10 +14,10 @@ These are the full prompt templates for the 3 parallel recon subagents launched 
 >
 > **Target:** `<org>/<repo>`, or a local target's path
 > **Browse mode:** [API | local clone at `<scratch>/repo/` | local target at `<path>`]
-> **Interesting files from tree:** [list of relevant paths]
+> **Interesting files from tree:** [list of relevant paths; for a local target, the ones the person said yes to]
 >
 > **If API mode:** Fetch files with `gh api repos/<org>/<repo>/contents/<path>` (returns base64 content — decode it). Alternatively use WebFetch on `https://raw.githubusercontent.com/<org>/<repo>/<branch>/<path>` for raw content.
-> **If local mode:** Read files directly from `<scratch>/repo/`, or from the local target. Use Glob and Grep freely.
+> **If local mode:** Read files directly from `<scratch>/repo/` and use Glob and Grep freely. For a local target, read the listed files and nothing else there.
 >
 > **Write findings to:** `<scratch>/research/skills-scout.md` using the Write tool. (The Write tool creates parent directories automatically — do not use `mkdir`.)
 > **Return only a 2-4 line summary** listing the count and most notable items found.
@@ -60,10 +60,10 @@ These are the full prompt templates for the 3 parallel recon subagents launched 
 >
 > **Target:** `<org>/<repo>`, or a local target's path
 > **Browse mode:** [API | local clone at `<scratch>/repo/` | local target at `<path>`]
-> **Interesting files from tree:** [list of relevant paths]
+> **Interesting files from tree:** [list of relevant paths; for a local target, the ones the person said yes to]
 >
 > **If API mode:** Fetch files with `gh api repos/<org>/<repo>/contents/<path>` or WebFetch on raw URLs.
-> **If local mode:** Read files directly, from the clone or the local target. Use Glob and Grep freely.
+> **If local mode:** Read files directly from the clone and use Glob and Grep freely. For a local target, read the listed files and nothing else there.
 >
 > **Write findings to:** `<scratch>/research/config-scout.md` using the Write tool.
 > **Return only a 2-4 line summary** listing the count and most notable items found.
@@ -107,10 +107,10 @@ These are the full prompt templates for the 3 parallel recon subagents launched 
 >
 > **Target:** `<org>/<repo>`, or a local target's path
 > **Browse mode:** [API | local clone at `<scratch>/repo/` | local target at `<path>`]
-> **Interesting files from tree:** [list of relevant paths]
+> **Interesting files from tree:** [list of relevant paths; for a local target, the ones the person said yes to]
 >
 > **If API mode:** Fetch files with `gh api repos/<org>/<repo>/contents/<path>` or WebFetch on raw URLs.
-> **If local mode:** Read files directly, from the clone or the local target. Use Glob and Grep freely.
+> **If local mode:** Read files directly from the clone and use Glob and Grep freely. For a local target, read the listed files and nothing else there.
 >
 > **Write findings to:** `<scratch>/research/patterns-scout.md` using the Write tool.
 > **Return only a 2-4 line summary** listing the count and most notable items found.

@@ -59,7 +59,7 @@ Follow these steps exactly. Do NOT read CLAUDE.md or MEMORY.md — already in sy
 
 A target that starts with `/`, `./`, `../` or `~/` is local; anything else is a GitHub repo.
 
-For a local target, do not call `gh`, fetch a tree or clone. Show the path and the files, and wait for the person's yes before reading further. If nothing readable is there, say so and stop.
+For a local target, do not call `gh`, fetch a tree or clone. Turn `~/`, `./` or `../` into the full path, which the file tools need. Show that path and, for a folder, its interesting files (the kinds that Step 2 counts), and wait for the person's yes before reading further. If nothing readable is there, say so and stop.
 
 **GitHub repo:** Accept `org/repo` or full GitHub URL (extract `org/repo`). Validate with `gh repo view <org/repo> --json name,description,stargazerCount,pushedAt`. Present repo name, description, stars, last push date. Wait for user confirmation.
 
@@ -67,7 +67,7 @@ For a local target, do not call `gh`, fetch a tree or clone. Show the path and t
 
 Resolve `<scratch>` through orchestration-guide §1 first. Store only private working material there; write sanitized selected findings to `<artifacts>`.
 
-**Local target:** One skill is one file, or a folder with `SKILL.md` at its top. For one skill, start no scouts and show no catalog: check its similarity as in Step 3, then go to Step 5. For several, launch the scouts below with the target's path to read, then go to Step 3.
+**Local target:** One skill is one file, or a folder with `SKILL.md` at its top. For one skill, start no scouts and show no catalog: read it, check its similarity as in Step 3, then go to Step 5. For anything else, launch the scouts below with the list the person said yes to: they read those files, not the whole folder. Then go to Step 3.
 
 **GitHub repo:** Fetch the file tree via `gh api repos/<org>/<repo>/git/trees/<default-branch>?recursive=1`.
 
@@ -111,5 +111,5 @@ Present target, counts (scanned/selected), actions (ADOPTED with paths, ENHANCED
 - **No shell operators** — Separate tool calls. No `&&`, `|`, `;`, `2>&1`, `2>/dev/null`.
 - **Self-contained adoptions** — Inline or remove foreign dependencies.
 - **Works on any repo** — Not just skill repos. Scouts find patterns in any codebase.
-- **Provenance** — record what was adopted/enhanced and its source in the commit message and CHANGELOG: the repo and path for a GitHub repo, the skill's name for a local target. Do NOT add attribution comments to shipped skill content.
-- **vs `/claudna:find-skills`** — `/claudna:find-skills` searches skills.sh registry. `/claudna:heist` targets one repo, compares, and can enhance existing skills.
+- **Provenance** — record what was adopted/enhanced and its source in the commit message and CHANGELOG: the repo and path for a GitHub repo, the name of the skill or file for a local target. Do NOT add attribution comments to shipped skill content.
+- **vs `/claudna:find-skills`** — `/claudna:find-skills` searches skills.sh registry. `/claudna:heist` targets one repo, folder or file, compares, and can enhance existing skills.

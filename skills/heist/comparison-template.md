@@ -8,7 +8,7 @@ Templates for the deep-dive comparison subagent (Step 5) and the ADOPT / ENHANCE
 
 > You are comparing a foreign [type: skill / config pattern / approach] against clauDNA's existing capabilities.
 >
-> **Foreign item:** Read the full source. If API mode, fetch via `gh api repos/<org>/<repo>/contents/<path>` or WebFetch on `https://raw.githubusercontent.com/<org>/<repo>/<branch>/<path>`. If local mode, read from `<scratch>/repo/<path>`; a local target is read at its own path.
+> **Foreign item:** Read the full source. If API mode, fetch via `gh api repos/<org>/<repo>/contents/<path>` or WebFetch on `https://raw.githubusercontent.com/<org>/<repo>/<branch>/<path>`. If local mode, read from `<scratch>/repo/<path>`. For a local target, read `<full path>`.
 > Also read the scout's research file at `<scratch>/research/<relevant-scout>.md` for additional context, if a scout ran.
 >
 > **Our equivalent:** Read `skills/<similar-skill>/SKILL.md` in the clauDNA repo checkout
@@ -23,7 +23,7 @@ Templates for the deep-dive comparison subagent (Step 5) and the ADOPT / ENHANCE
 # Comparison: [Item Name]
 
 ## Source
-- Repo: org/repo (a local target: the skill's name)
+- Repo: org/repo (a local target: the name of the skill or file)
 - File(s): [paths in foreign repo]
 
 ## What It Does
@@ -50,7 +50,7 @@ ADOPT / ENHANCE / SKIP
 
 ## Attribution
 Source: https://github.com/org/repo — [specific file path]
-(a local target: the skill's name)
+(a local target: the name of the skill or file)
 ```
 
 ---
@@ -60,7 +60,7 @@ Source: https://github.com/org/repo — [specific file path]
 > Create a new clauDNA skill based on the comparison report.
 >
 > **Read:** `<scratch>/comparisons/<item-slug>.md` for the full comparison.
-> **Read:** The foreign source file(s). If API mode, fetch via `gh api` or WebFetch. If local mode, read from `<scratch>/repo/<path>`; a local target is read at its own path.
+> **Read:** The foreign source file(s). If API mode, fetch via `gh api` or WebFetch. If local mode, read from `<scratch>/repo/<path>`. For a local target, read `<full path>`.
 > **Read:** 2-3 existing clauDNA skills from `skills/` in the repo to match conventions.
 >
 > **Write to:** `skills/<name>/SKILL.md` (new skill directory in the repo)
@@ -72,7 +72,7 @@ Source: https://github.com/org/repo — [specific file path]
 > - `## Procedure` with numbered steps
 > - User gates between major phases
 > - No shell operators in Bash commands (no `&&`, `|`, `;`)
-> - Do NOT add an attribution comment to the file. Include the source repo + path (a local target: the skill's name) in your return summary so the orchestrator can credit it in the commit message and CHANGELOG.
+> - Do NOT add an attribution comment to the file. Include the source repo + path (a local target: the name of the skill or file) in your return summary so the orchestrator can credit it in the commit message and CHANGELOG.
 >
 > **Critical:** Produce a self-contained skill. If the foreign skill references other skills from its repo, inline or remove those dependencies.
 >
@@ -86,14 +86,14 @@ Source: https://github.com/org/repo — [specific file path]
 >
 > **Read:** `<scratch>/comparisons/<item-slug>.md` for the full comparison.
 > **Read:** The existing skill at `skills/<name>/SKILL.md`.
-> **Read:** The foreign source. If API mode, fetch via `gh api` or WebFetch. If local mode, read from `<scratch>/repo/<path>`; a local target is read at its own path.
+> **Read:** The foreign source. If API mode, fetch via `gh api` or WebFetch. If local mode, read from `<scratch>/repo/<path>`. For a local target, read `<full path>`.
 >
 > **Edit:** `skills/<name>/SKILL.md` using the Edit tool.
 >
 > **Rules:**
 > - Add specific improvements identified in the comparison — do not rewrite the whole skill
 > - Preserve existing structure and conventions
-> - Do NOT add an attribution comment. Note the source in your return summary so it can be credited in the commit message and CHANGELOG.
+> - Do NOT add an attribution comment. Note the source (a local target: the name of the skill or file) in your return summary so it can be credited in the commit message and CHANGELOG.
 > - Do NOT remove existing content unless it's clearly superseded
 >
 > Return a summary of what you changed and why.
