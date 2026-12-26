@@ -197,12 +197,18 @@ def run_check(repo_root: Path) -> tuple[list[str], list[str], list[str]]:
         return errors, warnings, notes
 
     seen_allowed: set[str] = set()
+    unreadable: set[str] = set()
+    owner_text = None
     for path in candidates:
         rel = path.relative_to(repo_root).as_posix()
         try:
-            text = path.read_text()
-        except (UnicodeDecodeError, OSError):
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError) as exc:
+            errors.append(f"{rel}: vault-address gate could not read file as UTF-8: {exc}")
+            unreadable.add(rel)
             continue
+        if rel == LADDER_OWNER_DOC:
+            owner_text = text
 
         # Failure shape 2 — restating the ladder. Checked before, and
         # independently of, the dead-name rules: a fork can be perfectly current
@@ -254,26 +260,24 @@ def run_check(repo_root: Path) -> tuple[list[str], list[str], list[str]]:
                 f"{unexplained[0].strip()[:90]!r}"
             )
 
-    for rel in sorted(ALLOWED_MENTIONS - seen_allowed):
+    for rel in sorted(ALLOWED_MENTIONS - seen_allowed - unreadable):
         errors.append(
             f"{rel}: allowlisted to narrate the CLAUDRON_VAULT removal but no "
             "longer mentions it — drop the stale exemption"
         )
 
-    owner_doc = repo_root / LADDER_OWNER_DOC
-    if not owner_doc.is_file():
+    if owner_text is None and LADDER_OWNER_DOC not in unreadable:
         errors.append(f"{LADDER_OWNER_DOC} is missing — it owns the clauDNA-side ladder")
-    else:
-        text = owner_doc.read_text()
-        if CONTRACT_URL_FRAGMENT not in text:
+    elif owner_text is not None:
+        if CONTRACT_URL_FRAGMENT not in owner_text:
             errors.append(
                 f"{LADDER_OWNER_DOC}: states vault resolution without citing "
                 "Claudron's CLI_CONTRACT §Environment, which owns it"
             )
-        if CANONICAL_NAME not in text:
+        if CANONICAL_NAME not in owner_text:
             errors.append(f"{LADDER_OWNER_DOC}: does not name {CANONICAL_NAME}")
 
-    notes.append(f"vault-address gate: {len(candidates)} living surfaces scanned")
+    notes.append(f"vault-address gate: {len(candidates) - len(unreadable)} living surfaces scanned")
     return errors, warnings, notes
 
 

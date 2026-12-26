@@ -188,6 +188,30 @@ class TestContentHash:
 
 
 class TestCriteriaThresholds:
+    @pytest.mark.parametrize(("field", "value"), [
+        ("elo_rating", None),
+        ("win_rate", True),
+        ("mean_judge_confidence", "70"),
+        ("min_battle_confidence", None),
+        ("invocations", None),
+        ("success_rate", True),
+    ])
+    def test_invalid_threshold_blocks_package(self, tmp_path, field, value):
+        package = shutil.copytree(VALID_PKG, tmp_path / "pkg")
+        manifest = load_manifest(package)
+        manifest["criteria_snapshot"][field] = value
+        (package / "manifest.json").write_text(json.dumps(manifest))
+
+        [failure] = [r for r in run_validation(package) if not r.passed]
+        assert failure.name == "criteria_thresholds"
+        assert f"criteria_snapshot.{field} must be numeric" in failure.errors[0]
+
+    def test_missing_threshold_is_reported_only_by_structure(self):
+        manifest = load_manifest(VALID_PKG)
+        del manifest["criteria_snapshot"]["elo_rating"]
+        assert validate_manifest_structure(manifest).errors == ["criteria_snapshot.elo_rating missing"]
+        assert validate_criteria_thresholds(manifest).passed
+
     def test_passing_criteria(self):
         manifest = load_manifest(VALID_PKG)
         result = validate_criteria_thresholds(manifest)

@@ -244,42 +244,12 @@ def validate_criteria_thresholds(manifest: dict) -> CheckResult:
         result.fail("criteria_snapshot is not an object")
         return result
 
-    # Arena thresholds
-    for field, minimum in ARENA_THRESHOLDS.items():
-        value = criteria.get(field)
-        if value is None:
-            continue  # already caught by structure check
-        if not isinstance(value, (int, float)):
-            result.fail(
-                f"criteria_snapshot.{field} must be numeric, got {type(value).__name__}"
-            )
-            continue
-        if value < minimum:
-            result.fail(f"criteria_snapshot.{field} = {value}, minimum is {minimum}")
-
-    # Judge thresholds
-    mean_conf = criteria.get("mean_judge_confidence")
-    if isinstance(mean_conf, (int, float)):
-        if mean_conf < JUDGE_THRESHOLDS["mean_judge_confidence"]:
-            result.fail(
-                f"criteria_snapshot.mean_judge_confidence = {mean_conf}, "
-                f"minimum is {JUDGE_THRESHOLDS['mean_judge_confidence']}"
-            )
-
-    min_conf = criteria.get("min_battle_confidence")
-    if isinstance(min_conf, (int, float)):
-        if min_conf < JUDGE_THRESHOLDS["min_battle_confidence"]:
-            result.fail(
-                f"criteria_snapshot.min_battle_confidence = {min_conf}, "
-                f"minimum is {JUDGE_THRESHOLDS['min_battle_confidence']}"
-            )
-
-    # Telemetry thresholds
-    for field, minimum in TELEMETRY_THRESHOLDS.items():
-        value = criteria.get(field)
-        if value is None:
-            continue
-        if not isinstance(value, (int, float)):
+    thresholds = {**ARENA_THRESHOLDS, **JUDGE_THRESHOLDS, **TELEMETRY_THRESHOLDS}
+    for field, minimum in thresholds.items():
+        if field not in criteria:
+            continue  # Missing keys are reported by validate_manifest_structure.
+        value = criteria[field]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
             result.fail(
                 f"criteria_snapshot.{field} must be numeric, got {type(value).__name__}"
             )

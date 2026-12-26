@@ -23,6 +23,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
@@ -85,6 +87,29 @@ class TestGateAcceptsConformingRepo:
 
 class TestGateRejectsTheRegressions:
     """Each case is a state the pre-D1 repo was actually in."""
+
+    def test_bad_utf8_blocks_the_gate(self, tmp_path: Path):
+        repo = _repo(tmp_path)
+        (repo / "skills/some/SKILL.md").write_bytes(b"invalid: \xff")
+        errors, _, notes = run_check(repo)
+        assert len(errors) == 1
+        assert "skills/some/SKILL.md" in errors[0] and "UTF-8" in errors[0]
+        assert "3 living surfaces scanned" in notes[0]
+
+    @pytest.mark.parametrize("rel", ["skills/some/SKILL.md", LADDER_OWNER_DOC])
+    def test_unreadable_file_blocks_without_spurious_exemption_errors(self, tmp_path, monkeypatch, rel):
+        repo = _repo(tmp_path)
+        read_text = Path.read_text
+
+        def denied(path, *args, **kwargs):
+            if path == repo / rel:
+                raise PermissionError("permission denied")
+            return read_text(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "read_text", denied)
+        errors, _, _ = run_check(repo)
+        assert len(errors) == 1
+        assert rel in errors[0] and "permission denied" in errors[0]
 
     def test_skill_naming_the_removed_variable(self, tmp_path: Path):
         errs = _errors(
