@@ -109,132 +109,68 @@ def worker_prompt(request: Request) -> str:
         refs = request.native_simplify
         return ("/simplify Review the committed changes in this clean checkout. Run this exact command alone first: "
                 f"git {' '.join(_diff_args(refs))}\n"
-                "Run the four native foreground reviewers (reuse, simplification, efficiency, altitude) "
-                "on Sonnet. Use one lens name per task description. Have each reviewer run that same Git command "
-                "once in this worktree and return findings. Until all four finish, limit tool use to your four "
-                "Agent calls, that Git command, Read, Glob and Grep. "
-                f"Then edit only {json.dumps(request.owned_paths)}. No {limits}\n{request.task}")
+                f"Use that diff as the review scope. Edit only {json.dumps(request.owned_paths)}. "
+                f"No {limits}\n{request.task}")
     return f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, {limits}\n{request.task}"
 
 
 class SimplifyEvidence:
-    """Check the observed Claude stream against the committed patch before returning a receipt."""
-
-    lenses = ("reuse", "simplification", "efficiency", "altitude")
+    """Verify the Sonnet coordinator's input. Claude owns the native review."""
 
     def __init__(self, request: Request):
         self.refs = request.native_simplify
-        diff = _git(request.cwd, *_diff_args(self.refs))
-        if not diff:
+        self.patch = _git(request.cwd, *_diff_args(self.refs))
+        if not self.patch:
             raise DelegationError("native simplification requires a nonempty diff")
-        self.patch = diff
-        self.digest = hashlib.sha256(diff.encode()).hexdigest()
-        self.model = None
-        self.diff_calls = {}
-        self.reviewed = set()
-        self.agents = {}
-        self.served = self.saw_diff = False
-        self.started = {}
-        self.finished = {}
+        self.model = self.diff_id = None
+        self.saw_diff = False
 
     def observe(self, event: dict) -> None:
-        kind, subtype = event.get("type"), event.get("subtype")
-        parent = event.get("parent_tool_use_id")
-        if parent is not None:
-            if kind not in ("assistant", "user"):
-                return
-            lens = self.agents.get(parent)
-            if not lens or self.started.get(event.get("agent_id")) != parent or lens in self.finished:
-                raise ValueError("unmatched or late reviewer event")
-        if kind == "system" and subtype == "init":
-            model = event.get("model")
-            if (not isinstance(model, str) or not model.startswith("claude-sonnet-")
-                    or "simplify" not in event.get("slash_commands", []) or self.model):
+        kind = event.get("type")
+        if event.get("parent_tool_use_id") is not None or event.get("agent_id") is not None:
+            if kind == "result":
+                raise ValueError("unexpected nested native result")
+            return
+        if kind == "system" and event.get("subtype") == "init":
+            model, commands = event.get("model"), event.get("slash_commands")
+            if (self.model or not isinstance(model, str) or not model.startswith("claude-sonnet-")
+                    or not isinstance(commands, list) or "simplify" not in commands):
                 raise ValueError("unavailable native command or unexpected model")
             self.model = model
         elif kind == "assistant":
             message = event.get("message")
             if not isinstance(message, dict) or not self.model or message.get("model") != self.model:
                 raise ValueError("unexpected model")
-            self.served = True
+            if self.saw_diff:
+                return
             for call in message.get("content", []):
                 if not isinstance(call, dict) or call.get("type") != "tool_use":
                     continue
                 ident, args = call.get("id"), call.get("input")
-                if not isinstance(args, dict) or not isinstance(ident, str) or not ident:
-                    raise ValueError("invalid tool call")
-                name = call.get("name")
-                if name == "Bash" and args.get("command") == "git " + " ".join(_diff_args(self.refs)):
-                    if ident in self.diff_calls.values() or (parent is not None and parent in self.diff_calls):
-                        raise ValueError("duplicate pinned Git call")
-                    self.diff_calls[parent] = ident
-                elif name == "Agent":
-                    if parent is not None:
-                        raise ValueError("unexpected nested reviewer")
-                    if not self.saw_diff:
-                        raise ValueError("pinned diff not verified before reviewer assignment")
-                    if ident in self.agents or len(self.agents) >= len(self.lenses):
-                        raise ValueError("duplicate or excess reviewer")
-                    prompt = args.get("prompt")
-                    if not isinstance(prompt, str) or not prompt.strip():
-                        raise ValueError("missing reviewer assignment")
-                    words = re.findall(r"[a-z]+", str(args.get("description", "")).lower())
-                    matches = [name for name in self.lenses if name in words]
-                    if len(matches) != 1 or matches[0] in self.agents.values():
-                        raise ValueError("missing, ambiguous or duplicate reviewer lens")
-                    self.agents[ident] = matches[0]
-                elif len(self.finished) < len(self.lenses) and name not in ("Read", "Glob", "Grep"):
-                    raise ValueError("only the pinned Git diff, Agent, Read, Glob and Grep are allowed during review")
-        elif kind == "user" and parent in self.diff_calls:
+                if (self.diff_id or not isinstance(ident, str) or not ident.strip()
+                        or call.get("name") != "Bash" or not isinstance(args, dict)
+                        or args.get("command") != "git " + " ".join(_diff_args(self.refs))):
+                    raise ValueError("expected only the pinned Git diff before cleanup")
+                self.diff_id = ident
+        elif kind == "user" and self.diff_id:
             message = event.get("message")
-            result = event.get("tool_use_result") or {}
             if not isinstance(message, dict):
                 return
             for item in message.get("content", []):
                 if (not isinstance(item, dict) or item.get("type") != "tool_result"
-                        or item.get("tool_use_id") != self.diff_calls[parent]):
+                        or item.get("tool_use_id") != self.diff_id):
                     continue
-                # Foreground reviewers receive Git output in the tool result, without top-level stdout.
-                if not isinstance(result, dict):
-                    raise ValueError("invalid native Git result")
-                text = item.get("content") if parent is not None else result.get("stdout")
-                if (item.get("is_error") or result.get("interrupted") or not isinstance(text, str)
-                        or text.removesuffix("\n") != self.patch):
-                    raise ValueError(f"{self.agents.get(parent, 'coordinator')} pinned diff not verified")
-                if parent is None:
-                    self.saw_diff = True
-                elif parent in self.reviewed:
-                    raise ValueError(f"{self.agents[parent]} duplicate Git result")
-                else:
-                    self.reviewed.add(parent)
-        elif kind == "system" and subtype in ("task_started", "task_notification"):
-            task, tool = event.get("task_id"), event.get("tool_use_id")
-            if not all(isinstance(k, str) and 0 < len(k) <= 128 for k in (task, tool)):
-                raise ValueError("missing reviewer identity")
-            if subtype == "task_started":
-                # A start can arrive before its Agent message. Bind both by tool ID
-                # and require the full assignment before accepting any completion.
-                if not self.saw_diff:
-                    raise ValueError("pinned diff not verified before reviewer start")
-                if len(self.started) >= len(self.lenses):
-                    raise ValueError("excess reviewer start")
-                if task in self.started or tool in self.started.values():
-                    raise ValueError("duplicate reviewer start")
-                self.started[task] = tool
-            else:
-                lens = self.agents.get(tool)
-                if not lens or self.started.get(task) != tool:
-                    raise ValueError("reviewer completion without matching start and assignment")
-                if event.get("status") != "completed" or lens in self.finished:
-                    raise ValueError("unexpected reviewer completion")
-                if tool not in self.reviewed:
-                    raise ValueError(f"{lens} completed without a verified Git result")
-                self.finished[lens] = task
+                result = event.get("tool_use_result")
+                stdout = result.get("stdout") if isinstance(result, dict) else None
+                if (self.saw_diff or item.get("is_error") or not isinstance(stdout, str)
+                        or result.get("interrupted") or stdout.removesuffix("\n") != self.patch):
+                    raise ValueError("coordinator pinned diff not verified")
+                self.saw_diff = True
 
     def receipt(self) -> dict | None:
-        if self.served and self.saw_diff and set(self.finished) == set(self.lenses):
-            return {**self.refs, "model": self.model, "diff_sha256": self.digest,
-                    "reviewer_input": "full_patch", "reviewers": self.finished}
+        if self.saw_diff:
+            return {**self.refs, "model": self.model, "coordinator_input": "full_patch",
+                    "diff_sha256": hashlib.sha256(self.patch.encode()).hexdigest()}
         return None
 
 
@@ -273,8 +209,10 @@ class NativeObservation:
                         or len(json.dumps(denials).encode()) > RESPONSE_LIMIT):
                     raise ValueError("invalid or oversized permission-denial metadata")
                 if self.simplify:
-                    # A denied Agent input can contain the entire reviewer prompt.
-                    denials = [{"tool_name": d.get("tool_name", d.get("tool"))} for d in denials]
+                    # Keep prompts, arguments and private connector names out of diagnostics.
+                    names = (d.get("tool_name", d.get("tool")) for d in denials)
+                    known = ("Agent", "Bash", "Read", "Glob", "Grep", "Edit", "Write")
+                    denials = [{"tool_name": name if name in known else "unknown tool"} for name in names]
                 self.permission_denials = redact_strings(denials)
             if self.provider == "codex":
                 if kind == "turn.completed":
@@ -296,7 +234,8 @@ class NativeObservation:
                 raise ValueError("native result exceeds response limit")
         except (ValueError, TypeError) as exc:
             if self.simplify and not self.protocol_problem:
-                self.protocol_problem = redact_text(str(exc))[:160]
+                self.protocol_problem = ("invalid native session ID" if isinstance(exc, InvalidSessionId)
+                                         else redact_text(str(exc))[:160])
             self.invalid, self.response = True, ""
 
 
