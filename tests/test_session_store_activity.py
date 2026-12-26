@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -115,7 +116,21 @@ class TestEventFor:
 
 
 class TestSignature:
+    def test_long_failure_tokens_with_and_without_a_path(self):
+        # A timeout in the parent bounds even a regression stuck inside re.sub.
+        token = "z" * 40000
+        dashed = "a-" * 30000
+        error = f"Exit code 1\nfailed {token} {dashed} {token}/x curl -u demo:fakepw"
+        result = subprocess.run(
+            [sys.executable, "-c", "import sys; from claudna.session_store.activity import signature; "
+             "print(signature('Bash', sys.stdin.read()))"],
+            cwd=REPO_ROOT / "lib", input=error, capture_output=True, text=True, check=True, timeout=3,
+        )
+        assert result.stdout == f"Bash: failed {token} {dashed} <path> curl -u demo:[REDACTED]\n"
+
     @pytest.mark.parametrize("error, expected", [
+        ("open a/b/c /tmp/x/ ~/src/pkg ./file @a+b/c bare", "Bash: open <path> <path> <path> <path> <path> bare"),
+        ("see ...git+ssh://host/a and foo-bar://example.test", "Bash: see ...<url> and <url>"),
         ("Exit code 1\nFAILED tests/test_x.py::test_y - AssertionError: 3 != 4",
          "Bash: FAILED <path>::test_y - AssertionError: <n> != <n>"),
         ("fatal: repository 'https://github.com/o/r/' not found",

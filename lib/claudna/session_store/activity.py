@@ -49,8 +49,11 @@ def _patterns() -> tuple:
         # A quote opens only after a non-word char, so a contraction's apostrophe ("can't") never pairs
         # with a real quote and leaves the quoted value in the signature.
         (re.compile(r"(?<!\w)(['\"`])[^'\"`]*\1"), "<str>"),
-        (re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.I), "<url>"),
-        (re.compile(r"[\w.~@+-]*(?:/[\w.~@+-]+)+/?"), "<path>"),  # absolute or relative: any token with a /segment
+        # Consume a possible scheme even without :// so each dash or dot
+        # in a long word cannot restart the same failed URL search.
+        (re.compile(r"\b[a-z][a-z0-9+.-]*(://\S+)?", re.I), lambda m: "<url>" if m[1] else m[0]),
+        # Start only at a run boundary so a slash-free word is scanned once.
+        (re.compile(r"(?<![\w.~@+-])[\w.~@+-]*(?:/[\w.~@+-]+)+/?"), "<path>"),
         (re.compile(r"\b(?:0x)?[0-9a-f]{12,}\b", re.I), "<id>"),
         (re.compile(r"\d+(?:\.\d+)?"), "<n>"),
         (re.compile(r"\s+"), " "),

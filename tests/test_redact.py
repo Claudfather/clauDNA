@@ -124,6 +124,16 @@ class TestProperties:
 
 
 class TestCli:
+    def test_long_command_scans_once_and_masks_the_tail(self):
+        # Bound a regression in the child, even if it gets stuck in the regex engine.
+        words = "curl wget " * 12000
+        command = words + "\ncurl " + "x" * 20000 + " --user=demo:"
+        proc = subprocess.run(
+            [sys.executable, str(REDACT_PY)], input=command + "fakepw",
+            capture_output=True, text=True, check=True, timeout=3,
+        )
+        assert proc.stdout == command + MASK
+
     def test_stdin_stdout_pipe(self):
         # The exact mechanism the chains use: <cmd> 2>&1 | python3 scripts/redact.py
         secret = FAKE["telegram_bot_token"]
@@ -289,6 +299,42 @@ BENIGN_CURRENT = [
 
 
 class TestCurrentShapes:
+    @pytest.mark.parametrize("sep", [";", "|", "&", "&&", "||", "\n"])
+    def test_user_flags_stay_in_their_command(self, sep):
+        date = "date -u +%H:%M:%S"
+        line = sep.join(["curl -s example.test", date, "wget --user=a:fake", "curl -ub:other -u c:last", date])
+        assert redact_text(line) == sep.join([
+            "curl -s example.test", date, f"wget --user=a:{MASK}", f"curl -ub:{MASK} -u c:{MASK}", date,
+        ])
+
+    @pytest.mark.parametrize("arg", ["'a;b'", '"a&b"', r"a\|b"])
+    def test_literal_separators_do_not_end_credential_masking(self, arg):
+        prefix = f"curl {arg} -u demo:"
+        assert redact_text(prefix + arg + " next") == prefix + MASK + " next"
+
+    def test_quoted_credentials_stay_masked_on_a_second_pass(self):
+        line = """curl -u 'demo:fake; more' --user="other:fake & tail"|date -u +%H:%M"""
+        expected = f"""curl -u 'demo:{MASK}' --user="other:{MASK}"|date -u +%H:%M"""
+        assert redact_text(line) == expected
+        assert redact_text(expected) == expected
+
+    @pytest.mark.parametrize("redirect", ["2>&1", "0<&3", "&>log", ">|log"])
+    def test_redirect_before_user_is_in_the_same_command(self, redirect):
+        prefix = f"curl -s {redirect} -u demo:"
+        assert redact_text(prefix + "fakepw;date -u +%H:%M") == prefix + MASK + ";date -u +%H:%M"
+
+    @pytest.mark.parametrize("arg", [
+        "$(printf x | cat)", "$(echo $(a;b) && c)", r"$'it\'s;ok'", "`a | b`",
+        '"$(printf "a=%s&b=%s" x y)"',
+    ])
+    def test_nested_separator_before_user_is_in_the_same_command(self, arg):
+        prefix = f"curl -d {arg} -u demo:"
+        assert redact_text(prefix + "fakepw;date -u +%H:%M") == prefix + MASK + ";date -u +%H:%M"
+
+    def test_quoted_mention_before_the_command_keeps_quotes_balanced(self):
+        prefix = 'echo "curl" && curl -d "a&b" -u demo:'
+        assert redact_text(prefix + "fakepw;date -u +%H:%M") == prefix + MASK + ";date -u +%H:%M"
+
     @pytest.mark.parametrize("name", list(FAKE_CURRENT))
     def test_redacts_current_shape(self, name):
         value = FAKE_CURRENT[name]

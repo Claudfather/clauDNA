@@ -65,6 +65,75 @@ def _pem(m: re.Match) -> str:
     return f"{begin}{sep}{MASK}{tail}"
 
 
+# Anchor at line start to retain opening quotes before the first mention
+# and avoid retrying the suffix for every curl or wget without a user flag.
+_TRANSFER = re.compile(r"\b(?:curl|wget)\b")
+_CURL_LINE = re.compile(r"^.*" + _TRANSFER.pattern + r".*", re.M)
+_QUOTED_OR_ESCAPED = r"""\\.?|\$'(?:[^'\\]+|\\.)*'?|'[^']*'?|"(?:[^"\\]+|\\.)*"?"""
+# Don't backtrack over a long run of '=' as possible username prefixes.
+_CURL_USER = re.compile(
+    r"((?<!\S)(?:-u|--user)[=\s]*(?![=\s]))(?=[^:\s]*:)"
+    r"""((?:[^\s'"\\]+|""" + _QUOTED_OR_ESCAPED + r")+)"
+)
+
+
+def _mask_user(m: re.Match) -> str:
+    user, _, password = m.group(2).partition(":")
+    # Keep enclosing quotes balanced so redacting the result again sees the
+    # same command boundaries.
+    quote = user[:1] if user.startswith(("'", '"')) and password.endswith(user[0]) else ""
+    return f"{m.group(1)}{user}:{MASK}{quote}"
+
+
+def _command_ends(line: str):
+    """Yield only top-level separators. A substitution inside quotes has its own quote state."""
+    stack = []
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        top = stack[-1] if stack else None
+        if ch == top or (top == "$'" and ch == "'"):
+            stack.pop()
+        elif ch == "\\" and top != "'":
+            i += 1
+        elif top not in ("'", "$'"):
+            if line.startswith(("$(", "${"), i):
+                i += 1
+                stack.append(")" if line[i] == "(" else "}")
+            elif ch == "`":
+                stack.append(ch)
+            elif top != '"':
+                if line.startswith("$'", i):
+                    stack.append("$'")
+                    i += 1
+                elif ch in "'\"":
+                    stack.append(ch)
+                elif ch == "(":
+                    stack.append(")")
+                elif line.startswith((">&", "<&", "&>", ">|"), i):
+                    i += 1  # a redirection, not a command boundary
+                elif not stack and ch in ";|&":
+                    yield i
+        i += 1
+    yield len(line)
+
+
+def _curl(m: re.Match) -> str:
+    """Mask user flags within each command, keeping nested substitutions intact."""
+    line = m.group()
+    chunks = []
+    start = 0
+    for end in _command_ends(line):
+        transfer = _TRANSFER.search(line, start, end)
+        if transfer:
+            chunks.append(line[start:transfer.end()])
+            chunks.append(_CURL_USER.sub(_mask_user, line[transfer.end():end]))
+            start = end
+        chunks.append(line[start:end + 1])
+        start = end + 1
+    return "".join(chunks)
+
+
 # Ordered most-specific → most-general. Each (pattern, replacement) is applied
 # in turn; a span matched by an earlier rule is masked before a later, more
 # general rule sees it. Most replacements are MASK; the flag, header, userinfo
@@ -129,12 +198,9 @@ PATTERNS: list[tuple[re.Pattern[str], object]] = [
         r"\1" + MASK,
     ),
     # `curl -u user:password` / `--user user:password`: keep the user. Only on a
-    # curl or wget line: elsewhere `-u` is another flag (`date -u +%H:%M`,
+    # curl or wget command: elsewhere `-u` is another flag (`date -u +%H:%M`,
     # `docker run -u 1000:1000`, `rsync -u host:/path`).
-    (
-        re.compile(r"(\b(?:curl|wget)\b[^\n]*?\s(?:-u|--user)[=\s]*[^:\s]+:)\S+"),
-        r"\1" + MASK,
-    ),
+    (_CURL_LINE, _curl),
     # Credential in a connection string: scheme://user:PASSWORD@host, the user
     # possibly empty (`redis://:pw@host`). neon's DATABASE_URL is the primary
     # neon credential and matches no vendor prefix. Keep scheme and host.
