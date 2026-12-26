@@ -318,6 +318,11 @@ class TestCurrentShapes:
         assert redact_text(line) == expected
         assert redact_text(expected) == expected
 
+    @pytest.mark.parametrize("redirect", ["2>&1", "0<&3", "&>log", ">|log"])
+    def test_redirect_before_user_is_in_the_same_command(self, redirect):
+        prefix = f"curl -s {redirect} -u demo:"
+        assert redact_text(prefix + "fakepw;date -u +%H:%M") == prefix + MASK + ";date -u +%H:%M"
+
     @pytest.mark.parametrize("name", list(FAKE_CURRENT))
     def test_redacts_current_shape(self, name):
         value = FAKE_CURRENT[name]

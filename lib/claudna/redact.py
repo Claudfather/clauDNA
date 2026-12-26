@@ -69,7 +69,10 @@ def _pem(m: re.Match) -> str:
 # wget on a long line retries the same search. Quoted and escaped separators
 # are data, including inside passwords. An unfinished quote runs to line end.
 _QUOTED_OR_ESCAPED = r"""\\[^\n]?|'[^'\n]*'?|"(?:[^"\\\n]+|\\[^\n]?)*"?"""
-_CURL_COMMAND = re.compile(r"""\b(?:curl|wget)\b(?:[^;|&\n'"\\]+|""" + _QUOTED_OR_ESCAPED + r")*")
+# Redirections such as 2>&1 and >|file are part of the current command.
+_CURL_COMMAND = re.compile(
+    r"""\b(?:curl|wget)\b(?:[^;|&\n'"\\<>]+|>[&|]?|<&?|&>|""" + _QUOTED_OR_ESCAPED + r")*"
+)
 # Don't backtrack over a long run of '=' as possible username prefixes.
 _CURL_USER = re.compile(
     r"((?<!\S)(?:-u|--user)[=\s]*(?![=\s]))(?=[^:\s]*:)"
