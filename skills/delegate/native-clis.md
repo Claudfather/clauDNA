@@ -70,7 +70,9 @@ Name the requested procedure and actual execution shape: **native Claude `/simpl
 
 Generic assignments carry `No subagents`. Including a slash command in their prose cannot select a native procedure. For native Claude cleanup from Codex or Grok Build, request `native_simplify` as described in [Delegate](SKILL.md#native-claude-simplification). Resolve the intended base and head from the PR or approved slice. Pin the original merge base and full head commit. Give Delegate the root of a clean, exclusive, detached worktree at that head (`git worktree add --detach <path> <head>`). Use its path as `cwd`, omit `prepared` and own all changed paths, including both names of a rename. Keep other writers out until exit.
 
-Delegate sends a leading `/simplify` under normal permissions. It checks command availability, the served Sonnet model and the coordinator’s exact Git command and output for the pinned range. Claude manages reviewer selection, tools and reporting. The CLI does not separately attest command expansion.
+Delegate sends a leading `/simplify` under normal permissions. It keeps tasks in the foreground for this invocation so background completions cannot start extra turns. Claude manages reviewer selection, tools and reporting. The CLI does not separately attest command expansion.
+
+Delegate checks command availability, the served Sonnet model, the pinned Git command and the full diff in both stdout and the coordinator’s tool result. When the patch ends in whitespace that Bash would trim, the same call appends `git rev-parse HEAD`. Delegate verifies that final line separately from the patch digest. Above 128,000 bytes of Git output including that line, Delegate stops before launch. Select a smaller committed range without changing the scope of an existing approval.
 
 The `native_simplify` receipt records the revisions, model, patch digest (one terminal newline removed) and `coordinator_input: full_patch`. It confirms the coordinator received the complete diff. It makes no claim about individual reviewers or review quality. If separate reviewer evidence is required, report that limitation.
 

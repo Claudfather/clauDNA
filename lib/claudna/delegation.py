@@ -30,6 +30,7 @@ from claudna.session_store.store import (
 
 RECORD_LIMIT, RESPONSE_LIMIT, TAIL_LIMIT = 1048576, 65536, 16384
 PAYLOAD_LIMIT = 32768
+SIMPLIFY_PATCH_LIMIT = 128_000
 COORDINATION_VERSION = 1
 REGISTRY_VERSION = 2
 GIT_TIMEOUT_SECONDS = 10
@@ -102,13 +103,13 @@ def _diff_args(refs: dict) -> list[str]:
     return ["diff", "--no-ext-diff", "--no-textconv", "--no-color", f"{refs['base']}...{refs['head']}"]
 
 
-def worker_prompt(request: Request) -> str:
+def worker_prompt(request: Request, simplify: SimplifyEvidence | None = None) -> str:
     limits = ("commits, pushes, deployments, external messages, detached processes or dependency installs. "
               "Preserve project policy and others' work. Report actual results; do not self-certify acceptance.")
     if request.native_simplify is not None:
-        refs = request.native_simplify
-        return ("/simplify Review the committed changes in this clean checkout. Run this exact command alone first: "
-                f"git {' '.join(_diff_args(refs))}\n"
+        command = (simplify or SimplifyEvidence(request)).command
+        return ("/simplify Review the committed changes in this clean checkout. "
+                f"First run this exact command in one Bash call without piping or shortening it:\n{command}\n"
                 f"Use that diff as the review scope. Edit only {json.dumps(request.owned_paths)}. "
                 f"No {limits}\n{request.task}")
     return f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, {limits}\n{request.task}"
@@ -119,9 +120,24 @@ class SimplifyEvidence:
 
     def __init__(self, request: Request):
         self.refs = request.native_simplify
-        self.patch = _git(request.cwd, *_diff_args(self.refs))
-        if not self.patch:
+        args = _diff_args(self.refs)
+        patch = _git(request.cwd, *args)
+        if not patch:
             raise DelegationError("native simplification requires a nonempty diff")
+        self.digest = hashlib.sha256(patch.encode()).hexdigest()
+        self.command = "git " + " ".join(args)
+        self.expected = patch
+        # Bash trims trailing whitespace, including Git's final blank context
+        # line. Protect it with a verified final line only when necessary.
+        if patch[-1].isspace():
+            self.command += " && git rev-parse HEAD"
+            self.expected += "\n" + self.refs["head"]
+        # Account for the final newline stripped by _git. Larger results are
+        # persisted by Claude Code and only a preview reaches the coordinator.
+        self.size = len(self.expected.encode()) + 1
+        if self.size > SIMPLIFY_PATCH_LIMIT:
+            raise DelegationError(f"pinned Git output is {self.size} bytes, above the {SIMPLIFY_PATCH_LIMIT}-byte "
+                                  "native Simplify limit. Select a smaller committed range.")
         self.model = self.diff_id = None
         self.saw_diff = False
 
@@ -133,9 +149,12 @@ class SimplifyEvidence:
             return
         if kind == "system" and event.get("subtype") == "init":
             model, commands = event.get("model"), event.get("slash_commands")
-            if (self.model or not isinstance(model, str) or not model.startswith("claude-sonnet-")
-                    or not isinstance(commands, list) or "simplify" not in commands):
-                raise ValueError("unavailable native command or unexpected model")
+            if self.model:
+                raise ValueError("repeated native initialization during Simplify")
+            if not isinstance(model, str) or not model.startswith("claude-sonnet-"):
+                raise ValueError("expected Sonnet for native Simplify")
+            if not isinstance(commands, list) or "simplify" not in commands:
+                raise ValueError("native /simplify command unavailable")
             self.model = model
         elif kind == "assistant":
             message = event.get("message")
@@ -149,7 +168,7 @@ class SimplifyEvidence:
                 ident, args = call.get("id"), call.get("input")
                 if (self.diff_id or not isinstance(ident, str) or not ident.strip()
                         or call.get("name") != "Bash" or not isinstance(args, dict)
-                        or args.get("command") != "git " + " ".join(_diff_args(self.refs))):
+                        or args.get("command") != self.command):
                     raise ValueError("expected only the pinned Git diff before cleanup")
                 self.diff_id = ident
         elif kind == "user" and self.diff_id:
@@ -162,15 +181,17 @@ class SimplifyEvidence:
                     continue
                 result = event.get("tool_use_result")
                 stdout = result.get("stdout") if isinstance(result, dict) else None
-                if (self.saw_diff or item.get("is_error") or not isinstance(stdout, str)
-                        or result.get("interrupted") or stdout.removesuffix("\n") != self.patch):
+                # Raw stdout can match even when Claude receives a preview.
+                if (self.saw_diff or item.get("is_error") or not isinstance(result, dict) or result.get("interrupted")
+                        or any(not isinstance(text, str) or text.removesuffix("\n") != self.expected
+                               for text in (stdout, item.get("content")))):
                     raise ValueError("coordinator pinned diff not verified")
                 self.saw_diff = True
 
     def receipt(self) -> dict | None:
         if self.saw_diff:
             return {**self.refs, "model": self.model, "coordinator_input": "full_patch",
-                    "diff_sha256": hashlib.sha256(self.patch.encode()).hexdigest()}
+                    "diff_sha256": self.digest}
         return None
 
 
@@ -1166,20 +1187,21 @@ def reconcile(store: SessionStore, *, dry_run: bool = False) -> dict:
         return _reconcile_locked(store, root / "active.json", dry_run=dry_run) if taken else {"outcome": "busy"}
 
 
-def _observe(command: list[str], request: Request) -> tuple[int | None, NativeObservation, bool, str]:
+def _observe(command: list[str], request: Request,
+             simplify: SimplifyEvidence | None) -> tuple[int | None, NativeObservation, bool, str]:
     observation = NativeObservation(request.provider)
+    observation.simplify = simplify
     timed_out, tail, buffer, dropping = False, b"", b"", False
     deadline = time.monotonic() + request.deadline_seconds
     try:
-        if request.native_simplify is not None:
-            observation.simplify = SimplifyEvidence(request)
-            # Claude Code can return only a preview above its default Bash window.
-            # Allow for the terminal newline removed by _git. Still require the exact diff.
-            size = len(observation.simplify.patch.encode()) + 1
-            if size > 30_000:
-                command = [*command, "--settings", json.dumps({"bashOutputMaxChars": min(size, 128_000)})]
-        prompt = worker_prompt(request).encode()
-        process = subprocess.Popen(command, cwd=request.cwd, env={**os.environ, CHILD_ENV: "1"},
+        env = {**os.environ, CHILD_ENV: "1"}
+        if simplify is not None:
+            # Background completions can open extra turns with their own init/result events.
+            env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
+            if simplify.size > 30_000:
+                command = [*command, "--settings", json.dumps({"bashOutputMaxChars": simplify.size})]
+        prompt = worker_prompt(request, simplify).encode()
+        process = subprocess.Popen(command, cwd=request.cwd, env=env,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    start_new_session=True)
     except (OSError, ValueError) as exc:
@@ -1293,6 +1315,7 @@ def run_job(request: Request, store: SessionStore) -> Result:
                     conflict = claim.problem()
                     return Result(outcome=conflict["outcome"], summary=conflict["reason"], coordination=conflict)
             base = _baseline(request)
+            simplify = SimplifyEvidence(request) if request.native_simplify is not None else None
             if request.prepared is not None and request.prepared["base"] != base:
                 raise DelegationError("prepared worktree changed its checkpoint")
             command = native_command(request)
@@ -1324,7 +1347,7 @@ def run_job(request: Request, store: SessionStore) -> Result:
 
         # Only the job's own payload stays locked across native execution.
         try:
-            exit_code, observed, timed_out, diagnostic = _observe(command, request)
+            exit_code, observed, timed_out, diagnostic = _observe(command, request, simplify)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             # An unsuccessful group cancellation or wait leaves the durable
             # running state and pointer authoritative.

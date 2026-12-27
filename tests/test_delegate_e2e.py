@@ -50,6 +50,7 @@ if sys.argv[1:] == (["auth", "status"] if provider == "claude" else ["login", "s
     print("private login details")
     sys.exit(int(provider in os.environ.get("SIGNED_OUT", "").split()))
 assert os.environ["CLAUDNA_SESSION_CHILD"] == "1"
+assert "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS" not in os.environ
 assert "Bounded task. Own only: probe.txt." in sys.stdin.read()
 if expected_config := os.environ.get("EXPECTED_GIT_CONFIG"):
     assert os.environ.get("GIT_CONFIG_GLOBAL") == expected_config
@@ -755,6 +756,8 @@ def test_grok_direct_run_respects_identity_and_pins(grok, tmp_path, override):
 
 @pytest.mark.parametrize("mode", [
     "success", "grok_success", "native_events", "large_diff", "multiline", "incident_size",
+    "foreground", "reinit", "model_preview", "no_content", "at_limit", "over_limit",
+    "blank_context", "trailing_space", "crlf", "trimmed_context", "wrong_head_marker",
     "generic", "unavailable", "wrong_model", "changed_model", "exit", "missing_result", "failed_result",
     "denied", "private_denial", "foreign", "invalid_session", "no_result_sid", "missing_event_sid",
     "nested_result", "after_result", "no_calls", "other_command", "unrelated_result", "child_only",
@@ -780,12 +783,21 @@ def test_native_simplify_verifies_coordinator_and_owned_range(harness, tmp_path,
     (work / "outside.txt").write_text("unchanged")
     git("add", "outside.txt")
     refs = []
-    large = mode in ("large_diff", "large_preview")
+    large = mode in ("large_diff", "large_preview", "at_limit", "over_limit")
     multiline = mode in ("multiline", "altered")
     incident = mode in ("incident_size", "incident_truncated")
     paths = ["owned.txt", "other.txt", "third.txt"] if multiline else ["owned.txt"]
     for value in ["first", "second"]:
         body = (value + "\n") * (3400 if large else 1)
+        if mode in ("at_limit", "over_limit"):
+            # The Git header, signs and line endings add 113 bytes to two one-line files.
+            body = value[0] * (63_943 + (value == "second" or mode == "over_limit")) + "\n"
+        if mode in ("blank_context", "trimmed_context", "wrong_head_marker"):
+            body += "same context\n\n"
+        if mode == "trailing_space":
+            body += "same context  \n"
+        if mode == "crlf":
+            body = body.replace("\n", "\r\n")
         if incident:
             body = "start\n" + "".join(f"{i:03} {value}".ljust(40 if i < 245 else 39, ".") + "\n"
                                        for i in range(298))
@@ -803,6 +815,8 @@ def test_native_simplify_verifies_coordinator_and_owned_range(harness, tmp_path,
     (source / "owned.txt").write_text("unrelated parent work")
     work = tmp_path / "slice"
     patch = git("diff", f"{base}...{head}")
+    if mode in ("at_limit", "over_limit"):
+        assert len(patch.encode()) + 1 == 128_000 + (mode == "over_limit")
     if multiline:
         assert len(patch.splitlines()) == 258 and len(patch.encode()) + 1 == 13_605
         assert patch.replace("\n \n", "\n\n", 1) != patch
@@ -814,17 +828,29 @@ def test_native_simplify_verifies_coordinator_and_owned_range(harness, tmp_path,
         return {"type": "assistant", "message": {"model": "claude-sonnet-5-5", "content": [tool]}}
 
     command = f"git diff --no-ext-diff --no-textconv --no-color {base}...{head}"
+    expected = patch
+    if mode in ("blank_context", "trailing_space", "crlf", "trimmed_context", "wrong_head_marker"):
+        assert patch[-1].isspace()
+        command += " && git rev-parse HEAD"
+        expected = (patch.rstrip() if mode == "trimmed_context" else patch) + "\n"
+        expected += base if mode == "wrong_head_marker" else head
     init = {"type": "system", "subtype": "init", "model": "claude-sonnet-5-5",
             "slash_commands": [] if mode == "unavailable" else ["simplify"]}
     read = call("Bash", "diff", command="git status" if mode == "other_command" else command)
     stdout = {"empty": "", "other_diff": patch + "extra", "whitespace": patch + " ", "large_preview": patch[:2000],
-              "incident_truncated": patch[:-1], "altered": patch.replace("\n \n", "\n\n", 1)}.get(mode, patch)
+              "incident_truncated": patch[:-1], "altered": patch.replace("\n \n", "\n\n", 1)}.get(mode, expected)
     result = {"type": "tool_result", "tool_use_id": "other" if mode == "unrelated_result" else "diff",
-              "is_error": mode == "failed_read"}
+              "is_error": mode == "failed_read", "content": stdout}
+    if mode == "model_preview":
+        result["content"] = "<persisted-output>PRIVATE-preview</persisted-output>"
+    if mode == "no_content":
+        del result["content"]
     reply = {"type": "user", "tool_use_result": {"stdout": stdout, "interrupted": mode == "interrupted"},
              "message": {"content": [result]}}
     child = {"parent_tool_use_id": "PRIVATE-agent", "agent_id": "PRIVATE-task"}
     records = [init, read, reply]
+    if mode == "reinit":
+        records.append(init)
     if mode == "native_events":
         # Claude owns task ordering, search commands and auto-mode report delivery.
         start = {"type": "system", "subtype": "task_started", "task_id": child["agent_id"],
@@ -872,9 +898,14 @@ def test_native_simplify_verifies_coordinator_and_owned_range(harness, tmp_path,
         records[-2]["session_id"] = "PRIVATE-invalid/session" if mode == "invalid_session" else "different"
     binary = Path(harness["PATH"].split(os.pathsep)[0]) / "claude"
     binary.write_text(f"""#!{sys.executable}
+import os
 import sys
 if sys.argv[1:] == ["auth", "status"]:
     sys.exit(0)
+if {mode == 'over_limit'}:
+    open(os.environ["WORKER_STARTED"], "w").close()
+if {mode == 'foreground'}:
+    assert os.environ["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
 prompt = sys.stdin.read()
 assert prompt.startswith('/simplify ') and 'No subagents' not in prompt
 assert {command!r} in prompt and 'owned.txt' in prompt
@@ -909,11 +940,17 @@ sys.exit({int(mode == 'exit')})
                    owned_paths=paths, task="Preserve output", workspace_owned=True, model="sonnet",
                    native_simplify={"base": base, "head": head})
     rc, report = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
+    if mode == "over_limit":
+        assert not Path(harness["WORKER_STARTED"]).exists()
+        assert rc == 1 and report["outcome"] == "blocked" and "job_id" not in report
+        assert "128000" in report["error"] and "smaller" in report["error"]
+        return
     assert report["cleanup"] == "complete"
     assert (source / "owned.txt").read_text() == "unrelated parent work"
     assert "diff --git" not in json.dumps(report)
     assert "PRIVATE-" not in json.dumps(report)
-    if mode in ("success", "native_events", "large_diff", "multiline", "incident_size"):
+    if mode in ("success", "native_events", "large_diff", "multiline", "incident_size", "foreground", "at_limit",
+                "blank_context", "trailing_space", "crlf"):
         assert rc == 0 and report["outcome"] == "completed", report
         assert report["native_simplify"] == {
             "base": base, "head": head, "model": "claude-sonnet-5-5", "coordinator_input": "full_patch",
@@ -930,6 +967,10 @@ sys.exit({int(mode == 'exit')})
         assert rc == 1 and report["outcome"] != "completed" and "native_simplify" not in report
         if mode in ("large_preview", "other_diff", "altered", "incident_truncated", "interrupted", "failed_read"):
             assert "pinned diff not verified" in report["summary"]
+        if mode in ("model_preview", "no_content", "trimmed_context", "wrong_head_marker"):
+            assert "pinned diff not verified" in report["summary"]
+        if mode == "reinit":
+            assert "repeated" in report["summary"]
         if mode == "denied":
             assert report["permission_denials"] == [{"tool_name": "Agent"}]
         if mode == "private_denial":

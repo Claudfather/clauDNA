@@ -830,14 +830,14 @@ def test_active_coordination_file_is_a_minimal_pointer_to_durable_payload(store,
     observe = d._observe
     seen = {}
 
-    def inspect_before_launch(command, request):
+    def inspect_before_launch(command, request, simplify):
         index = json.loads((store.root / "delegation" / "active.json").read_text())
         assert set(index) == {"version", "jobs"} and index["version"] == 2
         active, = index["jobs"]
         payload = store.session(request.parent_sid).paths.delegation_record(active["job_id"])
         state = json.loads(payload.read_text())
         seen.update(active=active, state=state)
-        return observe(command, request)
+        return observe(command, request, simplify)
 
     monkeypatch.setattr(d, "_observe", inspect_before_launch)
     result = d.run_job(job[0], store)
@@ -1039,9 +1039,9 @@ def test_simultaneous_admission_and_exit(store, job, monkeypatch, mode):
     worker(monkeypatch)
     observe = d._observe
 
-    def overlapping(command, request):
+    def overlapping(command, request, simplify):
         running.wait(timeout=10)  # Each successful worker stays live until the other request is accounted for.
-        return observe(command, request)
+        return observe(command, request, simplify)
 
     def launch(request):
         start.wait(timeout=10)
