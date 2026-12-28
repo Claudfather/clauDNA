@@ -864,8 +864,10 @@ if mode == "restore":
 if mode == "staged_owned":
     subprocess.run(["git", "add", "added.py"], check=True)
 if mode == "cache":
-    subprocess.run([sys.executable, '-m', 'py_compile', 'added.py'], check=True)
-    assert Path('__pycache__').is_dir()
+    # Apple's Python redirects its default bytecode cache outside the checkout.
+    import py_compile
+    py_compile.compile("added.py", cfile="__pycache__/added.pyc", doraise=True)
+    assert Path("__pycache__/added.pyc").is_file()
 if mode == "untracked":
     Path("unowned").touch()
 if mode in ("outside", "staged_outside", "skip-worktree", "assume-unchanged"):
