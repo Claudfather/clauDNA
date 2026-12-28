@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Breaking Changes
-- **Native `/simplify` receipts now describe the Claude coordinator.** Delegate reports `coordinator_input: full_patch` and drops `reviewer_input` and `reviewers`. Claude manages its internal review. Callers that require individual reviewer evidence must obtain it separately.
+- **Delegate cleanup uses a prepared worktree.** Use `prepare` and `simplify` in place of `native_simplify`. The receipt identifies the input diff and proposed edits. Claude handles its own reviewers.
 - **Handoff copies stay in the recorded project.** `handoff-write` refreshes an existing `.claude/session.md` only in the session’s recorded working directory or the same verified Git worktree. Sessions without a recorded origin, including capture-off sessions, now skip this copy. The session’s own `handoff.md` is still saved. Private sessions remain eligible for same-project copies. (#518)
 
 ### Added
@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Modal log requests and the Modal and Vercel SRE agents now investigate existing evidence. They leave deployments, code execution and cache changes to separate, explicitly approved actions. Both agents refer rollbacks to the operator and scrub command output before quoting it. The Vercel agent checks saved logins without GNU `timeout`. (#522)
-- Native Sonnet Simplify runs in the foreground in a clean, detached worktree. Delegate checks that Claude receives the full Git diff, including trailing whitespace, and stops before launch when Git output would exceed 128,000 bytes. Edits outside the assigned paths block completion. (#604)
+- Delegate presents local changes to Claude’s native `/simplify` on Sonnet. For unpinned cleanup when Claude is unavailable, it can select Codex Sol before launch. Large patches no longer need to fit a single shell response. (#604)
 - Long error tokens and repeated `curl` or `wget` words no longer stall failure reporting. Redaction masks user passwords throughout each command and leaves a later `date -u` intact. (#520, #385)
 - **A session marked private no longer stops the next one from resuming.** A handoff reference or an old import receipt that a session had left in the workspace's index before it was marked private made every later `continuity resolve` answer `unavailable`, so resume and the startup briefing stopped there. Such entries are now left out. Another session's public reference is found, and with nothing else left the answer is `none`, so the next session reads the project's `.claude/session.md`. The `reason` says that something was left out and never names the session. The next handoff write or legacy import drops these entries. A publish `conflict` names the other session only while that session is public. A private session named with `--from-session`, and an entry that is missing, corrupt or stale, still stop.
 - Promotion checks reject null and nonnumeric thresholds, including booleans. Skill checks recognize script and Claudron calls with leading flags. The vault-address check reports files it cannot read as UTF-8 and fails the run. (#511)

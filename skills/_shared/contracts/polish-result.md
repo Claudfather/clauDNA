@@ -6,7 +6,7 @@ Build starts this record. Polish updates the review fields. Deliver alone update
 | --- | --- |
 | Assignment | Original slice ID, plan owner and digest, approved requirements, exclusions and dependencies |
 | Candidate | Repository, branch, PR, target, exact base, merge base, tested commit, observed remote head, reviewed diff digest and shared contract revisions |
-| Cleanup | Original range, job identity, observed procedure, model, diff fingerprint, full patch received by the Claude coordinator, observed native completion and exit, checks, acceptance, edit or revert commit and subsequent owned fixes |
+| Cleanup | Original range, job identity, procedure, requested and observed model where available, input and returned patch fingerprints, observed completion and exit, checks, acceptance, edit or revert commit and subsequent owned fixes |
 | Review settings | Per original slice, record the target and threshold with their origin, explicit hard limit if any, recheck permission and rounds already used. Restore on resume and record any authorized changes. |
 | Round | Number, input identities, independent reviewer, model and completed wait, private report locator with source owner, scope and digest, original verdict and evidence |
 | Findings | Stable ID, affected requirement, failure evidence, reviewer rating, coordinator rating, rationale for disagreements or changes, disposition and reason. Track previously required, confirmed closed, reopened and remaining IDs. |

@@ -30,7 +30,7 @@ from claudna.session_store.store import (
 
 RECORD_LIMIT, RESPONSE_LIMIT, TAIL_LIMIT = 1048576, 65536, 16384
 PAYLOAD_LIMIT = 32768
-SIMPLIFY_PATCH_LIMIT = 128_000
+SIMPLIFY_MODELS = {"claude": "sonnet", "codex": "gpt-6.2-sol"}
 COORDINATION_VERSION = 1
 REGISTRY_VERSION = 2
 GIT_TIMEOUT_SECONDS = 10
@@ -61,7 +61,7 @@ class Request:
     deadline_seconds: float = 300
     workspace_owned: bool = False
     read_only: bool = False
-    native_simplify: dict | None = None
+    simplify: dict | None = None
     prepared: dict | None = None
 
 
@@ -75,7 +75,7 @@ class Result:
     cleanup: str = "pending"
     permission_denials: list[dict] = field(default_factory=list)
     coordination: dict | None = None
-    native_simplify: dict | None = None
+    simplify: dict | None = None
 
 
 def native_command(request: Request) -> list[str]:
@@ -87,7 +87,7 @@ def native_command(request: Request) -> list[str]:
     if request.provider == "codex":
         command = [binary, "exec", "--sandbox", "read-only" if request.read_only else "workspace-write", "--json"]
     else:
-        stream = request.native_simplify is not None
+        stream = request.simplify is not None
         command = [binary, "--print", "--output-format", "stream-json" if stream else "json",
                    "--permission-prompts", "none"]
         if stream:
@@ -99,112 +99,51 @@ def native_command(request: Request) -> list[str]:
     return command + (["-"] if request.provider == "codex" else [])
 
 
-def _diff_args(refs: dict) -> list[str]:
-    return ["diff", "--no-ext-diff", "--no-textconv", "--no-color", f"{refs['base']}...{refs['head']}"]
-
-
-def worker_prompt(request: Request, simplify: SimplifyEvidence | None = None) -> str:
+def worker_prompt(request: Request) -> str:
     limits = ("commits, pushes, deployments, external messages, detached processes or dependency installs. "
               "Preserve project policy and others' work. Report actual results; do not self-certify acceptance.")
-    if request.native_simplify is not None:
-        command = (simplify or SimplifyEvidence(request)).command
-        return ("/simplify Review the committed changes in this clean checkout. "
-                f"First run this exact command in one Bash call without piping or shortening it:\n{command}\n"
-                f"Use that diff as the review scope. Edit only {json.dumps(request.owned_paths)}. "
-                f"No {limits}\n{request.task}")
+    if request.simplify is not None:
+        action = ("/simplify" if request.provider == "claude" else
+                  "Simplify the changes for clarity, reuse and efficiency without changing behavior. No subagents.")
+        return (f"{action} Review the local changes in this worktree. Edit only {json.dumps(request.owned_paths)}. "
+                f"Leave edits unstaged. No {limits}\n{request.task}")
     return f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, {limits}\n{request.task}"
-
-
-class SimplifyEvidence:
-    """Verify the Sonnet coordinator's input. Claude owns the native review."""
-
-    def __init__(self, request: Request):
-        self.refs = request.native_simplify
-        args = _diff_args(self.refs)
-        patch = _git(request.cwd, *args)
-        if not patch:
-            raise DelegationError("native simplification requires a nonempty diff")
-        self.digest = hashlib.sha256(patch.encode()).hexdigest()
-        self.command = "git " + " ".join(args)
-        self.expected = patch
-        # Bash trims trailing whitespace, including Git's final blank context
-        # line. Protect it with a verified final line only when necessary.
-        if patch[-1].isspace():
-            self.command += " && git rev-parse HEAD"
-            self.expected += "\n" + self.refs["head"]
-        # Account for the final newline stripped by _git. Larger results are
-        # persisted by Claude Code and only a preview reaches the coordinator.
-        self.size = len(self.expected.encode()) + 1
-        if self.size > SIMPLIFY_PATCH_LIMIT:
-            raise DelegationError(f"pinned Git output is {self.size} bytes, above the {SIMPLIFY_PATCH_LIMIT}-byte "
-                                  "native Simplify limit. Select a smaller committed range.")
-        self.model = self.diff_id = None
-        self.saw_diff = False
-
-    def observe(self, event: dict) -> None:
-        kind = event.get("type")
-        if event.get("parent_tool_use_id") is not None or event.get("agent_id") is not None:
-            if kind == "result":
-                raise ValueError("unexpected nested native result")
-            return
-        if kind == "system" and event.get("subtype") == "init":
-            model, commands = event.get("model"), event.get("slash_commands")
-            if self.model:
-                raise ValueError("repeated native initialization during Simplify")
-            if not isinstance(model, str) or not model.startswith("claude-sonnet-"):
-                raise ValueError("expected Sonnet for native Simplify")
-            if not isinstance(commands, list) or "simplify" not in commands:
-                raise ValueError("native /simplify command unavailable")
-            self.model = model
-        elif kind == "assistant":
-            message = event.get("message")
-            if not isinstance(message, dict) or not self.model or message.get("model") != self.model:
-                raise ValueError("unexpected model")
-            if self.saw_diff:
-                return
-            for call in message.get("content", []):
-                if not isinstance(call, dict) or call.get("type") != "tool_use":
-                    continue
-                ident, args = call.get("id"), call.get("input")
-                if (self.diff_id or not isinstance(ident, str) or not ident.strip()
-                        or call.get("name") != "Bash" or not isinstance(args, dict)
-                        or args.get("command") != self.command):
-                    raise ValueError("expected only the pinned Git diff before cleanup")
-                self.diff_id = ident
-        elif kind == "user" and self.diff_id:
-            message = event.get("message")
-            if not isinstance(message, dict):
-                return
-            for item in message.get("content", []):
-                if (not isinstance(item, dict) or item.get("type") != "tool_result"
-                        or item.get("tool_use_id") != self.diff_id):
-                    continue
-                result = event.get("tool_use_result")
-                stdout = result.get("stdout") if isinstance(result, dict) else None
-                # Raw stdout can match even when Claude receives a preview.
-                if (self.saw_diff or item.get("is_error") or not isinstance(result, dict) or result.get("interrupted")
-                        or any(not isinstance(text, str) or text.removesuffix("\n") != self.expected
-                               for text in (stdout, item.get("content")))):
-                    raise ValueError("coordinator pinned diff not verified")
-                self.saw_diff = True
-
-    def receipt(self) -> dict | None:
-        if self.saw_diff:
-            return {**self.refs, "model": self.model, "coordinator_input": "full_patch",
-                    "diff_sha256": self.digest}
-        return None
 
 
 class NativeObservation:
     """Only explicit native evidence; final model prose is not an acceptance verdict."""
 
-    def __init__(self, provider: str):
+    def __init__(self, provider: str, simplify: bool = False):
         self.provider, self.sid, self.response = provider, None, ""
         self.completed = self.failed = self.invalid = False
         self.cancelled = False
         self.permission_denials = []
-        self.simplify = None
+        self.simplify, self.model = simplify, None
+        self.initial_model = None
         self.protocol_problem = ""
+
+    def _claude_cleanup(self, record: dict) -> None:
+        kind = record.get("type")
+        if record.get("parent_tool_use_id") is not None or record.get("agent_id") is not None:
+            if kind == "result":
+                raise ValueError("unexpected nested native result")
+            return
+        if kind == "system" and record.get("subtype") == "init":
+            model, commands = record.get("model"), record.get("slash_commands")
+            if self.initial_model:
+                raise ValueError("repeated native initialization during Simplify")
+            if not isinstance(model, str) or not model.startswith("claude-sonnet-"):
+                raise ValueError("expected Sonnet for native Simplify")
+            if not isinstance(commands, list) or "simplify" not in commands:
+                raise ValueError("native /simplify command unavailable")
+            self.initial_model = model
+        elif kind == "assistant":
+            message = record.get("message")
+            if not isinstance(message, dict) or not self.initial_model or message.get("model") != self.initial_model:
+                raise ValueError("unexpected model")
+            self.model = self.initial_model
+        elif kind == "result" and not self.model:
+            raise ValueError("missing Sonnet response")
 
     def read(self, line: bytes) -> None:
         try:
@@ -216,10 +155,20 @@ class NativeObservation:
             if self.simplify:
                 if self.completed or self.failed:
                     raise ValueError("event after native result")
-                sid = record.get("session_id")
-                if sid is None and kind in ("system", "assistant", "user", "result"):
-                    raise ValueError("missing native simplification identity")
-                self.simplify.observe(record)
+                if self.provider == "claude":
+                    sid = record.get("session_id")
+                    if sid is None and kind in ("system", "assistant", "user", "result"):
+                        raise ValueError("missing native simplification identity")
+                    self._claude_cleanup(record)
+                else:
+                    if kind == "thread.started" and (not sid or self.sid):
+                        raise ValueError("invalid cleanup thread start")
+                    if kind != "thread.started" and (not self.sid or record.get("thread_id", self.sid) != self.sid):
+                        raise ValueError("missing or changed cleanup thread")
+                    if "model" in record:
+                        if record["model"] != SIMPLIFY_MODELS["codex"]:
+                            raise ValueError("unexpected cleanup model")
+                        self.model = record["model"]
             if self.provider == "claude" and kind == "result":
                 sid = record.get("session_id")
                 self.completed = record.get("subtype") == "success" and record.get("is_error") is False
@@ -350,10 +299,10 @@ def _codex_host_conflict() -> bool:
         "CLAUDE_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "GROK_SESSION_ID"))
 
 
-def preflight(store: SessionStore, host: str, provider: str | None = None) -> dict:
+def preflight(store: SessionStore, host: str, provider: str | None = None, *, simplify: bool = False) -> dict:
     """Read-only readiness check. Grok's task-specific choice stays with the coordinator."""
     if host not in ("codex", "grok-build") or (provider is not None and (
-            host != "grok-build" or provider not in AGENT_CLIS)):
+            (host != "grok-build" and not simplify) or provider not in AGENT_CLIS)):
         raise DelegationError("unsupported preflight pairing")
     if os.environ.get("CLAUDNA_SESSION_STORE") == "0":
         return {"outcome": "blocked", "reason": "session_store_disabled"}
@@ -388,7 +337,14 @@ def preflight(store: SessionStore, host: str, provider: str | None = None) -> di
         return {"outcome": "blocked", "reason": check.get("category", check["outcome"]),
                 "coordination": check}
     ready = {"outcome": "ready", "parent_sid": sid, "parent_provider": host}
-    if host == "grok-build":
+    if simplify:
+        for candidate in ((provider,) if provider else SIMPLIFY_MODELS):
+            if not _worker_problem(candidate):
+                ready.update(provider=candidate, model=SIMPLIFY_MODELS[candidate])
+                break
+        else:
+            return {"outcome": "blocked", "reason": "no_available_worker"}
+    elif host == "grok-build":
         candidates = (provider,) if provider else AGENT_CLIS
         problems = {p: problem for p in candidates if (problem := _worker_problem(p))}
         ready["available"] = [p for p in candidates if p not in problems]
@@ -430,7 +386,7 @@ def _validate(request: Request, store: SessionStore) -> SessionHandle:
     parent = _coordinator(store, request.parent_sid, request.parent_provider)
     if request.provider not in AGENT_CLIS:
         raise DelegationError("unsupported provider")
-    if request.provider == request.parent_provider:
+    if request.provider == request.parent_provider and request.simplify is None:
         raise DelegationError("use native subagents for same-provider work")
     if not isinstance(request.read_only, bool):
         raise DelegationError("explicit absolute owned-workspace handoff is required")
@@ -468,24 +424,66 @@ def _review_changes(cwd: str) -> set[str]:
     return {entry[3:] for entry in status.split("\0") if entry}
 
 
-def _review_scope(request: Request) -> bool:
-    try:
-        return (_review_worktree(request.cwd)
-                and _git(request.cwd, "rev-parse", "HEAD") == request.native_simplify["head"]
-                and _review_changes(request.cwd).issubset(request.owned_paths))
-    except (DelegationError, OSError):
-        return False
+def _patch(cwd: str, *args: str) -> bytes:
+    text = _git(cwd, "diff", "--no-ext-diff", "--no-textconv", "--no-color", *args)
+    return os.fsencode(text + "\n") if text else b""
+
+
+def _local_changes(request: Request) -> str:
+    """Expose only the approved slice as ordinary, unstaged changes in a disposable checkout."""
+    refs, cwd = request.simplify, request.cwd
+    if request.prepared is None:
+        raise DelegationError("native cleanup requires a disposable checkout from Delegate prepare")
+    patch = _patch(cwd, refs["base"] + "..." + refs["head"])
+    # Move only this detached HEAD and index. -N keeps newly added files in plain git diff.
+    _git(cwd, "reset", "--mixed", "-N", "--quiet", refs["base"])
+    if not patch or _patch(cwd) != patch or _patch(cwd, "HEAD") != patch or _patch(cwd, refs["head"]):
+        raise DelegationError("could not reproduce the exact local changes in the prepared checkout")
+    return hashlib.sha256(patch).hexdigest()
+
+
+def _cleanup_result(request: Request, digest: str, model: str | None) -> dict:
+    """Return only the changes relative to the input snapshot. Never copy the checkout."""
+    refs, cwd = request.simplify, request.cwd
+    if not _review_worktree(cwd) or _git(cwd, "rev-parse", "HEAD") != refs["base"]:
+        raise DelegationError("workspace revision changed")
+    owned = set(request.owned_paths)
+    _checked_index(cwd, "cleanup")
+    # Never copy ignored build products, or discard edits a worker staged separately.
+    status = _git(cwd, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignored")
+    ignored = 0
+    for entry in status.split("\0")[:-1]:
+        if entry.startswith("!!") and entry[3:] not in owned:
+            ignored += 1
+        elif entry[0] != " " or entry[3:] not in owned:
+            raise DelegationError("workspace exceeded assigned scope or contains staged edits")
+    paths = _git(cwd, "diff", "--name-only", "-z", "--no-renames", refs["head"], "--").split("\0")[:-1]
+    if not set(paths) <= owned:
+        raise DelegationError("workspace exceeded owned paths")
+    edits = _patch(cwd, "--binary", refs["head"], "--")
+    restored = _git(cwd, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", refs["head"], "--")
+    # Leave the parent an ordinary diff containing just the worker's changes.
+    _git(cwd, "reset", "--mixed", "--quiet", refs["head"])
+    if restored:
+        # A restored deletion would otherwise disappear from the diff as untracked.
+        _git(cwd, "--literal-pathspecs", "add", "-N", "--", *restored.split("\0")[:-1])
+    if _patch(cwd, "--binary") != edits:
+        raise DelegationError("workspace changed during cleanup handoff")
+    return {**refs, "procedure": "claude_simplify" if request.provider == "claude" else "codex_cleanup",
+            "requested_model": request.model, **({"model": model} if model else {}),
+            "diff_sha256": digest, "changed_paths": paths, "edits_sha256": hashlib.sha256(edits).hexdigest(),
+            "ignored_files": ignored}
 
 
 def _baseline(request: Request) -> str:
     base = _git(request.cwd, "rev-parse", "HEAD")
-    if request.native_simplify is not None:
-        refs = request.native_simplify
-        if (request.provider != "claude" or request.model != "sonnet" or request.read_only
+    if request.simplify is not None:
+        refs = request.simplify
+        if (request.model != SIMPLIFY_MODELS[request.provider] or request.read_only
                 or not isinstance(refs, dict) or set(refs) != {"base", "head"} or refs["head"] != base
                 or not isinstance(refs["base"], str) or len(refs["base"]) != len(base)
                 or not re.fullmatch("[0-9a-f]+", refs["base"])):
-            raise DelegationError("native simplification requires Sonnet and pinned base and current head")
+            raise DelegationError("native cleanup requires its designated model and pinned base and current head")
         _check_git_environment()
         if (not _review_worktree(request.cwd) or _git(request.cwd, "rev-parse", "--show-prefix")
                 or _git(request.cwd, "merge-base", refs["base"], base) != refs["base"]):
@@ -627,8 +625,8 @@ def prepare(store: SessionStore, *, parent_sid: str, parent_provider: str, cwd: 
 def _prepared_cwd(request: Request, cwd: str) -> str:
     _check_git_environment()
     receipt = request.prepared
-    if request.read_only or request.native_simplify is not None or not isinstance(receipt, dict):
-        raise DelegationError("prepared worktrees are for ordinary edits only")
+    if request.read_only or not isinstance(receipt, dict):
+        raise DelegationError("prepared worktrees require an editable workspace")
     source = _workspace(cwd)["root"]
     target = _owned_cwd(receipt["root"], True)
     if (target == source or Path(target).parent != _worktree_parent(source)
@@ -677,6 +675,7 @@ def _launcher_live(path: Path, read_only: bool) -> bool:
 
 def _data(state: dict, *, cleanup: str = "pending", summary: str = "") -> dict:
     return {"provider": state["provider"], "child_sid": state.get("child_sid"),
+            **({"simplify": True} if state.get("simplify") else {}),
             "exit_code": state.get("exit_code"), "outcome": state["outcome"],
             "cleanup": cleanup, "summary": summary,
             **({"permission_denials": state["permission_denials"]} if "permission_denials" in state else {})}
@@ -793,6 +792,8 @@ def _valid_payload(store: SessionStore, state: dict) -> bool:
                 or type(workspace["device"]) is not int or type(workspace["inode"]) is not int
                 or not isinstance(state.get("cwd"), str) or not Path(state["cwd"]).is_relative_to(workspace["root"])):
             return False
+    if state.get("simplify") is True and not state.get("read_only"):
+        allowed.add("simplify")
     if state.get("phase") == "recovered":
         allowed.update(("recovery_evidence", "observation_error"))
     if not required <= state.keys() <= allowed:
@@ -801,7 +802,7 @@ def _valid_payload(store: SessionStore, state: dict) -> bool:
             or not isinstance(state["job_id"], str) or not isinstance(state["parent_sid"], str)
             or not isinstance(state["parent_provider"], str) or state["parent_provider"] not in SESSION_PROVIDERS
             or not isinstance(state["provider"], str) or state["provider"] not in AGENT_CLIS
-            or state["parent_provider"] == state["provider"]
+            or (state["parent_provider"] == state["provider"] and not state.get("simplify"))
             or not isinstance(state["cwd"], str) or not Path(state["cwd"]).is_absolute()
             or not isinstance(state["base"], str) or len(state["base"]) not in (40, 64)
             or any(char not in "0123456789abcdef" for char in state["base"])
@@ -834,11 +835,20 @@ def _valid_legacy_record(store: SessionStore, state: dict) -> bool:
     return len(state["job_id"]) <= 64 and len(state["base"]) == 40 and len(state["cwd"]) <= 4096
 
 
-def _retain_grok_receipt(path: Path) -> None:
-    """Old helpers scan *.json and reject Grok. Change the suffix only after verified pointer release."""
-    receipt = path.with_suffix(".receipt")
+def _receipt_suffix(state: dict) -> str:
+    """Older launchers reject unknown terminal formats in their own receipt files."""
+    if state.get("simplify"):
+        return ".simplify"
+    return ".receipt" if state["parent_provider"] == "grok-build" else ".json"
+
+
+def _retain_receipt(path: Path, suffix: str) -> None:
+    """Change the suffix only after verified pointer release."""
+    receipt = path.with_suffix(suffix)
+    if receipt == path:
+        return
     if receipt.exists() or receipt.is_symlink():
-        raise DelegationError("conflicting Grok Build receipt")
+        raise DelegationError("conflicting delegation receipt")
     path.rename(receipt)
 
 
@@ -865,8 +875,8 @@ def _finalize(store: SessionStore, pointer_path: Path, payload_path: Path | None
         record_delegation(parent, state["job_id"], "cleaned", _data(state, cleanup="complete"))
     if not _clear_pointer(pointer_path, expected):
         raise DelegationError("active delegation pointer changed during cleanup")
-    if payload_path and state["parent_provider"] == "grok-build":
-        _retain_grok_receipt(payload_path)
+    if payload_path:
+        _retain_receipt(payload_path, _receipt_suffix(state))
     if captured and payload_path:
         record_delegation(parent, state["job_id"], "cleaned", _data(state, cleanup="complete"))
     return "" if captured else "Parent history is absent. Released the terminal job without recreating history."
@@ -927,7 +937,8 @@ def _phases(state: dict, history: tuple) -> set:
             expected = {"relation": "delegation", "child_sid": state["child_sid"],
                         "child_agent_cli": state["provider"]}
         elif phase == "started":
-            expected = {**_data({"provider": state["provider"], "outcome": "incomplete"}), "phase": phase}
+            expected = {**_data({"provider": state["provider"], "outcome": "incomplete",
+                                 "simplify": state.get("simplify")}), "phase": phase}
         else:
             if recovered and phase in ("finished", "accepted"):
                 raise DelegationError("operator recovery cannot imply native completion")
@@ -952,7 +963,7 @@ def _recover_cleared_payloads(store: SessionStore, *, dry_run: bool, active: dic
         try:
             if directory.is_symlink() or parent.paths.dir.is_symlink():
                 raise DelegationError("unsafe directory")
-            paths = sorted(p for p in directory.iterdir() if p.suffix in (".json", ".receipt"))
+            paths = sorted(p for p in directory.iterdir() if p.suffix in (".json", ".receipt", ".simplify"))
         except FileNotFoundError:
             continue
         except (OSError, DelegationError):
@@ -976,20 +987,21 @@ def _recover_cleared_payloads(store: SessionStore, *, dry_run: bool, active: dic
                 return _problem("invalid_payload", "Unsafe, unreadable or mismatched job payload.", identity)
             if not state["coordination_cleared"] or not (_terminal(state) or _operator_recovered(state)):
                 return _problem("unresolved_worker", "Worker exit or coordination release is unverified.", identity)
-            if path.suffix == ".receipt" and state["parent_provider"] != "grok-build":
-                return _problem("invalid_payload", "Unexpected provider for a Grok Build receipt.", identity)
+            suffix = _receipt_suffix(state)
+            if path.suffix not in (".json", suffix):
+                return _problem("invalid_payload", "Unexpected delegation receipt format.", identity)
             try:
                 if history is None:
                     history = _history(parent)
                 phases = _phases(state, history)
             except (OSError, ValueError, StoreError):
                 return _problem("history_conflict", "Check parent lifecycle, provider and job evidence.", identity)
-            if path.suffix == ".json" and state["parent_provider"] == "grok-build":
+            if path.suffix != suffix:
                 if dry_run:
                     diagnostics.append({**identity, "category": "receipt_pending",
-                                        "action": "Run reconcile to finish retaining the Grok Build receipt."})
+                                        "action": "Run reconcile to finish retaining the delegation receipt."})
                 else:
-                    receipts.append(path)
+                    receipts.append((path, suffix))
             if state["phase"] == "recovered":
                 interrupted = "cleanup_pending" in phases and "cleaned" not in phases
                 diagnostics.append({**identity,
@@ -1006,9 +1018,9 @@ def _recover_cleared_payloads(store: SessionStore, *, dry_run: bool, active: dic
                                         "action": "Run reconcile to append the matching cleanup."})
                 else:
                     pending.append((parent, state))
-    for path in receipts:
+    for path, suffix in receipts:
         try:
-            _retain_grok_receipt(path)
+            _retain_receipt(path, suffix)
         except OSError:
             diagnostics.append({"job_id": path.stem, "category": "receipt_pending",
                                 "action": "Check directory write access and retry reconcile."})
@@ -1045,8 +1057,8 @@ def _finish_pointer(store: SessionStore, pointer_path: Path, pointer: dict, payl
             # Never replay a link or a finish into a possibly restored log.
             if not _clear_pointer(pointer_path, pointer):
                 raise DelegationError("active delegation pointer changed during cleanup")
-            if state["parent_provider"] == "grok-build":
-                _retain_grok_receipt(payload_path)
+            if payload_path:
+                _retain_receipt(payload_path, _receipt_suffix(state))
             if "finished" in phases and "cleaned" not in phases:
                 record_delegation(store.session(state["parent_sid"]), state["job_id"], "cleaned",
                                   _data(state, cleanup="complete"))
@@ -1187,20 +1199,16 @@ def reconcile(store: SessionStore, *, dry_run: bool = False) -> dict:
         return _reconcile_locked(store, root / "active.json", dry_run=dry_run) if taken else {"outcome": "busy"}
 
 
-def _observe(command: list[str], request: Request,
-             simplify: SimplifyEvidence | None) -> tuple[int | None, NativeObservation, bool, str]:
-    observation = NativeObservation(request.provider)
-    observation.simplify = simplify
+def _observe(command: list[str], request: Request) -> tuple[int | None, NativeObservation, bool, str]:
+    observation = NativeObservation(request.provider, request.simplify is not None)
     timed_out, tail, buffer, dropping = False, b"", b"", False
     deadline = time.monotonic() + request.deadline_seconds
     try:
         env = {**os.environ, CHILD_ENV: "1"}
-        if simplify is not None:
+        if request.simplify is not None and request.provider == "claude":
             # Background completions can open extra turns with their own init/result events.
             env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
-            if simplify.size > 30_000:
-                command = [*command, "--settings", json.dumps({"bashOutputMaxChars": simplify.size})]
-        prompt = worker_prompt(request, simplify).encode()
+        prompt = worker_prompt(request).encode()
         process = subprocess.Popen(command, cwd=request.cwd, env=env,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    start_new_session=True)
@@ -1315,7 +1323,6 @@ def run_job(request: Request, store: SessionStore) -> Result:
                     conflict = claim.problem()
                     return Result(outcome=conflict["outcome"], summary=conflict["reason"], coordination=conflict)
             base = _baseline(request)
-            simplify = SimplifyEvidence(request) if request.native_simplify is not None else None
             if request.prepared is not None and request.prepared["base"] != base:
                 raise DelegationError("prepared worktree changed its checkpoint")
             command = native_command(request)
@@ -1324,12 +1331,15 @@ def run_job(request: Request, store: SessionStore) -> Result:
                 if problem:
                     raise DelegationError(f"{request.provider}: {problem}")
                 parent.bind_grok_coordinator(os.getcwd())
+            digest = _local_changes(request) if request.simplify is not None else None
             job_id = str(uuid.uuid4())
             state = {"version": 1, "job_id": job_id, "parent_sid": request.parent_sid,
                      "parent_provider": request.parent_provider,
                      "provider": request.provider, "cwd": request.cwd, "base": base,
                      "phase": "running", "outcome": "incomplete", "child_sid": None, "exit_code": None,
                      "coordination_cleared": False}
+            if digest:
+                state["simplify"] = True
             running = {**state, "version": REGISTRY_VERSION, "workspace": workspace, "read_only": request.read_only}
             payload_path = parent.paths.delegation_record(job_id)
             ensure_dir(payload_path.parent)
@@ -1347,25 +1357,30 @@ def run_job(request: Request, store: SessionStore) -> Result:
 
         # Only the job's own payload stays locked across native execution.
         try:
-            exit_code, observed, timed_out, diagnostic = _observe(command, request, simplify)
+            exit_code, observed, timed_out, diagnostic = _observe(command, request)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             # An unsuccessful group cancellation or wait leaves the durable
             # running state and pointer authoritative.
             issue = _problem("unresolved_worker", "Could not verify worker group termination.", state)
             return Result(job_id, summary=issue["reason"], cleanup="needs_attention", coordination=issue)
-        state.update(exit_code=exit_code, child_sid=observed.sid, phase="finished",
-                     permission_denials=len(observed.permission_denials))
         receipt = None
-        if request.native_simplify is not None:
-            if observed.simplify and not observed.permission_denials:
-                receipt = observed.simplify.receipt()
-                if receipt and not _review_scope(request):
-                    receipt = None
+        if digest:
+            if request.provider == request.parent_provider and observed.sid == request.parent_sid:
+                observed.sid = None
+                observed.invalid = True
+                observed.protocol_problem = "cleanup worker reused its parent identity"
+            if (not observed.invalid and not observed.permission_denials and observed.completed
+                    and not observed.failed and exit_code == 0 and not timed_out and not observed.cancelled):
+                try:
+                    receipt = _cleanup_result(request, digest, observed.model)
+                except (ValueError, OSError):
                     observed.protocol_problem = "workspace changed revision or exceeded owned paths"
-            if not receipt or observed.invalid:
+            if not receipt:
                 observed.failed = True
                 reason = observed.protocol_problem or "missing evidence or denied action"
-                observed.response = f"Native simplification unverified ({reason}). Reconcile the existing job."
+                observed.response = f"Cleanup unverified ({reason}). Reconcile the existing job."
+        state.update(exit_code=exit_code, child_sid=observed.sid, phase="finished",
+                     permission_denials=len(observed.permission_denials))
         state["outcome"] = ("cancelled" if observed.cancelled else "timeout" if timed_out else
                             "protocol_error" if observed.invalid else
                             "completed" if exit_code == 0 and observed.sid and observed.completed
@@ -1374,7 +1389,7 @@ def run_job(request: Request, store: SessionStore) -> Result:
                         redact_text(observed.response or diagnostic)[:RESPONSE_LIMIT],
                         permission_denials=observed.permission_denials)
         if result.outcome == "completed":
-            result.native_simplify = receipt
+            result.simplify = receipt
         with _coordination_lock(root / ".lock", finishing=True):
             if _read_record(payload_path) != running:
                 issue = _problem("invalid_payload", "Running record changed before cleanup.", state)
@@ -1435,13 +1450,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--request", choices=("-",))
     parser.add_argument("--parent")
     parser.add_argument("--host", choices=("codex", "grok-build"))
-    parser.add_argument("--provider", choices=AGENT_CLIS, help="Restrict Grok Build preflight to one worker")
+    parser.add_argument("--provider", choices=AGENT_CLIS, help="Restrict worker selection before submission")
+    parser.add_argument("--simplify", action="store_true", help="Select a cleanup worker in preflight")
     parser.add_argument("--dry-run", action="store_true", help="Inspect reconciliation without changing state")
     args = parser.parse_args(argv)
     import sys
 
     try:
-        if args.provider and (args.verb != "preflight" or args.host != "grok-build"):
+        if args.simplify and args.verb != "preflight":
+            raise DelegationError("--simplify requires preflight")
+        if args.provider and not args.simplify and (args.verb != "preflight" or args.host != "grok-build"):
             raise DelegationError("--provider requires preflight --host grok-build")
         if args.host and args.verb not in ("preflight", "status"):
             raise DelegationError("--host requires preflight or status")
@@ -1459,7 +1477,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.verb == "preflight":
             if args.parent is not None:
                 raise DelegationError("preflight uses the current native identity; omit --parent")
-            output = preflight(store, args.host or "codex", args.provider)
+            output = preflight(store, args.host or "codex", args.provider, simplify=args.simplify)
         elif args.verb in ("prepare", "run"):
             if args.request != "-":
                 raise DelegationError(f"{args.verb} requires --request -")
@@ -1482,11 +1500,13 @@ def main(argv: list[str] | None = None) -> int:
                         code = 1
                     print(receipt, flush=True)
                     return code
+                if "native_simplify" in payload:
+                    raise DelegationError("native_simplify changed. Use prepare and simplify with Claude and Sonnet.")
                 output = asdict(run_job(Request(**payload), store))
                 if output["coordination"] is None:
                     del output["coordination"]
-                if output["native_simplify"] is None:
-                    del output["native_simplify"]
+                if output["simplify"] is None:
+                    del output["simplify"]
             finally:
                 for sig, handler in handlers.items():
                     signal.signal(sig, handler)

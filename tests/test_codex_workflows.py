@@ -46,7 +46,7 @@ def test_codex_simplification_uses_owned_changes_and_four_lenses():
     assert 'simplify-codex.md' in read('skills/_shared/subagent-prompts/simplify-chain.md')
     assert '/claudna:polish' in read('skills/build/SKILL.md')
     polish = read('skills/polish/SKILL.md')
-    assert 'native_simplify' in polish and '/claudna:delegate' in polish
+    assert '`simplify`' in polish and '/claudna:delegate' in polish
     assert 'simplify-codex.md' not in polish
 
 

@@ -122,10 +122,10 @@ def delegation_conflict(history: list[dict]) -> bool:
             if (data["child_agent_cli"], data["child_sid"]) != (finish["provider"], finish["child_sid"]):
                 return True
         elif data["phase"] == "started":
-            if data["provider"] != finish["provider"]:
+            if data["provider"] != finish["provider"] or data.get("simplify") != finish.get("simplify"):
                 return True
         elif any(data.get(k) != finish.get(k)
-                 for k in ("provider", "child_sid", "exit_code", "outcome", "permission_denials")):
+                 for k in ("provider", "child_sid", "exit_code", "outcome", "permission_denials", "simplify")):
             return True
     return False
 
@@ -572,7 +572,7 @@ class SessionHandle:
             provider = facts.agent_cli
             if parent_agent_cli is not None and provider != parent_agent_cli:
                 raise StoreError("delegation parent provider changed")
-            if kind == "delegation.updated" and provider == data["provider"]:
+            if kind == "delegation.updated" and provider == data["provider"] and not data.get("simplify"):
                 raise StoreError("parent and worker must have different providers")
             decision = kind == "delegation.updated" and data["phase"] in ("accepted", "rejected")
             if kind == "delegation.updated" and (decision or data["phase"] == "cleaned"):

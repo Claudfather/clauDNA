@@ -754,230 +754,244 @@ def test_grok_direct_run_respects_identity_and_pins(grok, tmp_path, override):
     assert not (Path(grok["HOME"]) / ".claudna/sessions").exists()
 
 
-@pytest.mark.parametrize("mode", [
-    "success", "grok_success", "native_events", "large_diff", "multiline", "incident_size",
-    "foreground", "reinit", "model_preview", "no_content", "at_limit", "over_limit",
-    "blank_context", "trailing_space", "crlf", "trimmed_context", "wrong_head_marker",
-    "generic", "unavailable", "wrong_model", "changed_model", "exit", "missing_result", "failed_result",
-    "denied", "private_denial", "foreign", "invalid_session", "no_result_sid", "missing_event_sid",
-    "nested_result", "after_result", "no_calls", "other_command", "unrelated_result", "child_only",
-    "child_result", "duplicate_result", "failed_read", "interrupted", "empty", "whitespace", "other_diff",
-    "large_preview", "altered", "incident_truncated", "early_edit", "early_bash", "outside", "untracked",
-    "changed_head", "ignored", "assume-unchanged", "skip-worktree",
+@pytest.mark.parametrize("unavailable,pin,expected", [
+    ("", None, "claude"), ("missing", None, "codex"), ("signed_out", None, "codex"),
+    ("", "codex", "codex"), ("missing", "claude", None), ("both", None, None),
 ])
-def test_native_simplify_verifies_coordinator_and_owned_range(harness, tmp_path, mode, request):
-    parent = "codex"
-    if mode == "grok_success":
+def test_simplify_selection_before_submission(harness, tmp_path, unavailable, pin, expected):
+    capture_parent(harness)
+    harness["STATUS_CALLS"] = str(tmp_path / "calls")
+    if unavailable in ("missing", "both"):
+        (tmp_path / "bin" / "claude").unlink()
+    if unavailable == "both":
+        (tmp_path / "bin" / "codex").unlink()
+    if unavailable == "signed_out":
+        harness["SIGNED_OUT"] = "claude"
+    args = ["--provider", pin] if pin else []
+    rc, info = cli(harness, "delegate.py", "preflight", "--simplify", *args)
+    assert "private login details" not in str(info)
+    assert rc == int(not expected)
+    if expected:
+        assert info["provider"] == expected
+        assert info["model"] == ("sonnet" if expected == "claude" else "gpt-6.2-sol")
+    else:
+        assert info["outcome"] == "blocked" and "provider" not in info
+    assert not Path(harness["WORKER_STARTED"]).exists()
+
+
+@pytest.mark.parametrize("mode", [
+    "success", "no_edits", "same_claude", "grok", "sol", "same_codex", "sol_failure", "sol_no_start",
+    "sol_no_result", "sol_wrong_model", "sol_foreign", "sol_parent", "denied", "private_denial", "failed_result",
+    "missing_result", "no_assistant", "unavailable", "wrong_model", "staged_owned", "restore",
+    "changed_model", "exit", "foreign", "invalid_session", "missing_event_sid", "no_result_sid", "nested_result",
+    "after_result", "reinit", "outside", "untracked", "staged_outside", "changed_head", "skip-worktree",
+    "assume-unchanged", "cache", "large", "whitespace", "dirty", "unprepared", "wrong_pin", "partial", "legacy",
+])
+def test_simplify_returns_only_worker_changes(harness, tmp_path, mode, request):
+    sol = mode.startswith("sol") or mode == "same_codex"
+    provider = "codex" if sol else "claude"
+    model = "gpt-6.2-sol" if sol else "sonnet"
+    parent = "claude" if mode in ("same_claude", "sol") else "codex"
+    if mode == "grok":
         request.getfixturevalue("grok")
-        parent, mode = "grok-build", "success"
+        parent = "grok-build"
     else:
-        capture_parent(harness)
-    work = tmp_path / "source"
-    work.mkdir()
+        if parent == "claude":
+            harness = claude_shell(harness, SID)
+        capture_parent(harness, parent)
+    source = tmp_path / "source"
+    source.mkdir()
 
-    def git(*args):
-        return subprocess.check_output(["git", *args], cwd=work, env=harness).decode().removesuffix("\n")
+    def git(root, *args):
+        return subprocess.check_output(["git", "-C", str(root), *args], env=harness)
 
-    git("init", "-q")
-    (work / ".git/info/exclude").write_text(".env.local\n")
-    (work / "outside.txt").write_text("unchanged")
-    git("add", "outside.txt")
-    refs = []
-    large = mode in ("large_diff", "large_preview", "at_limit", "over_limit")
-    multiline = mode in ("multiline", "altered")
-    incident = mode in ("incident_size", "incident_truncated")
-    paths = ["owned.txt", "other.txt", "third.txt"] if multiline else ["owned.txt"]
-    for value in ["first", "second"]:
-        body = (value + "\n") * (3400 if large else 1)
-        if mode in ("at_limit", "over_limit"):
-            # The Git header, signs and line endings add 113 bytes to two one-line files.
-            body = value[0] * (63_943 + (value == "second" or mode == "over_limit")) + "\n"
-        if mode in ("blank_context", "trimmed_context", "wrong_head_marker"):
-            body += "same context\n\n"
-        if mode == "trailing_space":
-            body += "same context  \n"
-        if mode == "crlf":
-            body = body.replace("\n", "\r\n")
-        if incident:
-            body = "start\n" + "".join(f"{i:03} {value}".ljust(40 if i < 245 else 39, ".") + "\n"
-                                       for i in range(298))
-        if multiline:
-            rows = [fr'item[{i:02}] = "{value} path C:\\db\\source with \"quotes\""' for i in range(39)]
-            body = "\ndata\n" + "\n".join(rows) + "\nend\n"
-        for path in paths:
-            (work / path).write_text(body)
-        git("add", *paths)
-        git("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", value)
-        refs.append(git("rev-parse", "HEAD"))
-    base, head = refs
-    source = work
-    git("worktree", "add", "-q", "--detach", str(tmp_path / "slice"), head)
-    (source / "owned.txt").write_text("unrelated parent work")
-    work = tmp_path / "slice"
-    patch = git("diff", f"{base}...{head}")
-    if mode in ("at_limit", "over_limit"):
-        assert len(patch.encode()) + 1 == 128_000 + (mode == "over_limit")
-    if multiline:
-        assert len(patch.splitlines()) == 258 and len(patch.encode()) + 1 == 13_605
-        assert patch.replace("\n \n", "\n\n", 1) != patch
-    if incident:
-        assert len(patch.splitlines()) == 602 and len(patch.encode()) + 1 == 25_050
-
-    def call(name, ident, **fields):
-        tool = {"type": "tool_use", "name": name, "id": ident, "input": fields}
-        return {"type": "assistant", "message": {"model": "claude-sonnet-5-5", "content": [tool]}}
-
-    command = f"git diff --no-ext-diff --no-textconv --no-color {base}...{head}"
-    expected = patch
-    if mode in ("blank_context", "trailing_space", "crlf", "trimmed_context", "wrong_head_marker"):
-        assert patch[-1].isspace()
-        command += " && git rev-parse HEAD"
-        expected = (patch.rstrip() if mode == "trimmed_context" else patch) + "\n"
-        expected += base if mode == "wrong_head_marker" else head
-    init = {"type": "system", "subtype": "init", "model": "claude-sonnet-5-5",
-            "slash_commands": [] if mode == "unavailable" else ["simplify"]}
-    read = call("Bash", "diff", command="git status" if mode == "other_command" else command)
-    stdout = {"empty": "", "other_diff": patch + "extra", "whitespace": patch + " ", "large_preview": patch[:2000],
-              "incident_truncated": patch[:-1], "altered": patch.replace("\n \n", "\n\n", 1)}.get(mode, expected)
-    result = {"type": "tool_result", "tool_use_id": "other" if mode == "unrelated_result" else "diff",
-              "is_error": mode == "failed_read", "content": stdout}
-    if mode == "model_preview":
-        result["content"] = "<persisted-output>PRIVATE-preview</persisted-output>"
-    if mode == "no_content":
-        del result["content"]
-    reply = {"type": "user", "tool_use_result": {"stdout": stdout, "interrupted": mode == "interrupted"},
-             "message": {"content": [result]}}
-    child = {"parent_tool_use_id": "PRIVATE-agent", "agent_id": "PRIVATE-task"}
-    records = [init, read, reply]
-    if mode == "reinit":
-        records.append(init)
-    if mode == "native_events":
-        # Claude owns task ordering, search commands and auto-mode report delivery.
-        start = {"type": "system", "subtype": "task_started", "task_id": child["agent_id"],
-                 "tool_use_id": child["parent_tool_use_id"]}
-        records.extend([start, call("Agent", "PRIVATE-agent", prompt="PRIVATE-prompt"), start,
-                        dict(call("Bash", "PRIVATE-read", command=command), **child),
-                        {"type": "user", **child, "message": {"content": [
-                            {"type": "tool_result", "tool_use_id": "PRIVATE-read", "content": patch}]}},
-                        dict(call("Bash", "PRIVATE-id", command="git status --short"), **child),
-                        dict(call("SubagentHandback", "PRIVATE-report", message="PRIVATE-text"), **child)])
-    if mode == "child_only":
-        read.update(child)
-    if mode in ("child_only", "child_result"):
-        reply.update(child)
-    if mode == "duplicate_result":
-        records.append(reply)
-    if mode == "no_calls":
-        read["message"]["content"] = []
-    if mode == "wrong_model":
-        read["message"]["model"] = "another-model"
-    if mode == "changed_model":
-        records.append({"type": "assistant", "message": {"model": "another-model", "content": []}})
-    if mode == "early_bash":
-        records.insert(2, call("Bash", "change", command="PRIVATE-command"))
-    if mode in ("early_edit", "multiline"):
-        records.insert(2 if mode == "early_edit" else 3, call("Edit", "change", file_path="owned.txt"))
-    if mode == "generic":
-        records.clear()
-    denial = {"tool_name": "mcp__PRIVATE-name" if mode == "private_denial" else "Agent",
-              "tool_input": {"prompt": patch}}
-    if mode != "missing_result":
-        records.append({"type": "result", "subtype": "success", "is_error": mode == "failed_result",
-                        "result": "All done", "permission_denials": [denial] if mode in ("denied", "private_denial") else []})
-    if mode == "nested_result":
-        records[-1].update(child)
-    if mode == "after_result":
-        records.append(init)
-    for item in records:
-        item["session_id"] = "native-test"
-    if mode == "no_result_sid":
-        del records[-1]["session_id"]
-    if mode == "missing_event_sid":
-        del records[-2]["session_id"]
-    if mode in ("foreign", "invalid_session"):
-        records[-2]["session_id"] = "PRIVATE-invalid/session" if mode == "invalid_session" else "different"
-    binary = Path(harness["PATH"].split(os.pathsep)[0]) / "claude"
-    binary.write_text(f"""#!{sys.executable}
-import os
-import sys
-if sys.argv[1:] == ["auth", "status"]:
-    sys.exit(0)
-if {mode == 'over_limit'}:
-    open(os.environ["WORKER_STARTED"], "w").close()
-if {mode == 'foreground'}:
-    assert os.environ["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
-prompt = sys.stdin.read()
-assert prompt.startswith('/simplify ') and 'No subagents' not in prompt
-assert {command!r} in prompt and 'owned.txt' in prompt
-assert '--append-subagent-system-prompt' not in sys.argv and '--allowedTools' not in sys.argv
-assert 'stream-json' in sys.argv and '--verbose' in sys.argv and 'sonnet' in sys.argv
-if {large}:
-    import json
-    window = json.loads(sys.argv[sys.argv.index('--settings') + 1])['bashOutputMaxChars']
-    assert 30000 < {len(patch.encode()) + 1} <= window <= 128000
-else:
-    assert '--settings' not in sys.argv
-assert sys.argv[sys.argv.index('--permission-prompts') + 1] == 'none'
+    git(source, "init", "-q")
+    (source / ".git/info/exclude").write_text("__pycache__/\n")
+    for name in ["owned.py", "outside", "gone"]:
+        (source / name).write_text("original = True\n")
+    git(source, "add", ".")
+    commit = ("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", "fixture")
+    git(source, *commit)
+    base = git(source, "rev-parse", "HEAD").decode().strip()
+    caller = tmp_path / "linked caller"
+    git(source, "worktree", "add", "-q", "--detach", str(caller), base)
+    content = "edited = True\n" * (12000 if mode == "large" else 1)
+    if mode == "whitespace":
+        content = "edited = True  \r\n\r\n"
+    (caller / "owned.py").write_bytes(content.encode())
+    (caller / "gone").unlink()
+    (caller / "added.py").write_text("new = True\n")
+    if mode == "dirty":
+        git(caller, "add", "-u")
+        (caller / "owned.py").write_text("unstaged = True\n")
+    else:
+        git(caller, "add", ".")
+        git(caller, *commit)
+    (caller / "private").write_text("excluded")
+    index = Path(git(caller, "rev-parse", "--absolute-git-dir").decode().strip()) / "index"
+    before = index.read_bytes(), git(caller, "rev-parse", "HEAD"), (caller / "owned.py").read_bytes()
+    common = dict(parent_sid=SID, parent_provider=parent, workspace_owned=True, cwd=str(caller))
+    rc, batch = cli(harness, "delegate.py", "prepare", "--request", "-", cwd=caller,
+                    payload=dict(common, count=1, untracked_paths=["added.py"] if mode == "dirty" else []))
+    assert rc == 0, batch
+    prepared, = batch["worktrees"]
+    work = Path(prepared["root"])
+    head = batch["base"]
+    patch = git(caller, "diff", base + "..." + head)
+    if mode == "large":
+        assert len(patch) > 150_208
+    worker = tmp_path / "bin" / provider
+    worker.write_text(f"""#!{sys.executable}
+import sys, os, json, hashlib, subprocess
 from pathlib import Path
-import subprocess
+if sys.argv[1:] in (["auth", "status"], ["login", "status"]):
+    sys.exit(0)
+Path(os.environ["WORKER_STARTED"]).touch()
+assert os.getcwd() == {str(work)!r}
+assert not Path("private").exists()
+assert sys.argv[sys.argv.index("--model") + 1] == {model!r}
+prompt = sys.stdin.read()
+assert 'git diff --' not in prompt and 'Bash' not in prompt and 'preserve behavior' in prompt
+for args in ([], ['HEAD']):
+    patch = subprocess.check_output(['git','diff',*args])
+    assert hashlib.sha256(patch).hexdigest() == {hashlib.sha256(patch).hexdigest()!r}
+assert not subprocess.check_output(['git', 'diff', '{head}'])
 mode = {mode!r}
-if mode in ('multiline', 'early_edit'):
-    Path('owned.txt').write_text('worker edit')
-if mode in ('outside', 'assume-unchanged', 'skip-worktree'):
-    if mode != 'outside':
-        subprocess.run(['git', 'update-index', '--' + mode, 'outside.txt'], check=True)
-    Path('outside.txt').write_text('worker edit')
-    if mode == 'outside':
-        subprocess.run(['git', 'add', 'outside.txt'], check=True)
-if mode in ('ignored', 'untracked'):
-    Path('.env.local' if mode == 'ignored' else 'new.txt').write_text('worker edit')
-if mode == 'changed_head':
-    subprocess.run(['git', 'checkout', '-q', '{base}'], check=True)
-print({chr(10).join(map(json.dumps, records))!r})
-sys.exit({int(mode == 'exit')})
+if mode != "no_edits":
+    Path('added.py').write_text('new = False')
+if mode == "restore":
+    Path("gone").write_text("restored")
+if mode == "staged_owned":
+    subprocess.run(["git", "add", "added.py"], check=True)
+if mode == "cache":
+    subprocess.run([sys.executable, '-m', 'py_compile', 'added.py'], check=True)
+    assert Path('__pycache__').is_dir()
+if mode == "untracked":
+    Path("unowned").touch()
+if mode in ("outside", "staged_outside", "skip-worktree", "assume-unchanged"):
+    if mode in ("skip-worktree", "assume-unchanged"):
+        subprocess.run(["git", "update-index", "--" + mode, "outside"], check=True)
+    Path("outside").write_text("changed")
+    if mode == "staged_outside":
+        subprocess.run(["git", "add", "outside"], check=True)
+if mode == "changed_head":
+    subprocess.run(["git", "update-ref", "HEAD", "{head}"], check=True)
+def emit(**event):
+    print(json.dumps(event))
+if {sol!r}:
+    assert "--sandbox" in sys.argv and "workspace-write" in sys.argv and "--json" in sys.argv
+    assert '/simplify' not in prompt and 'Simplify' in prompt
+    if mode != "sol_no_start":
+        emit(type="thread.started", thread_id="{SID}" if mode == "sol_parent" else "native-test")
+    if mode == "sol_wrong_model":
+        emit(type="turn.started", model="wrong")
+    if mode == "sol_foreign":
+        emit(type="turn.started", thread_id="different")
+    emit(type="item.completed", item=dict(type="agent_message", text="done"))
+    if mode != "sol_no_result":
+        emit(type="turn.failed" if mode == "sol_failure" else "turn.completed")
+else:
+    assert prompt.startswith("/simplify ") and "No subagents" not in prompt
+    assert "--verbose" in sys.argv and "stream-json" in sys.argv and "--settings" not in sys.argv
+    assert sys.argv[sys.argv.index("--permission-prompts")+1] == "none"
+    assert os.environ["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
+    sid = "native-test"
+    model = "other" if mode == "wrong_model" else "claude-sonnet-fixture"
+    init = dict(type="system", subtype="init", session_id=sid, model=model,
+                slash_commands=[] if mode == "unavailable" else ["simplify"])
+    emit(**init)
+    if mode == "reinit":
+        emit(**init)
+    # Native tools, including an Agent before any Bash result, belong to Claude.
+    if mode != "no_assistant":
+        emit(type="assistant", session_id=None if mode=="missing_event_sid" else sid,
+             message=dict(model="other" if mode=="changed_model" else model, content=[dict(type="tool_use",name="Agent")]))
+    for i in range(6):
+        emit(type="system", subtype="task_started", session_id=sid, task_id="task")
+    emit(type="assistant", parent_tool_use_id="child", session_id=sid, message=dict(content=[]))
+    if mode != "missing_result":
+        denial = dict(tool_name="Agent" if mode=="denied" else "mcp__PRIVATE-tool", tool_input="PRIVATE-input")
+        emit(type="result", session_id=dict(foreign="other",invalid_session="PRIVATE-/bad",no_result_sid=None).get(mode,sid),
+             subtype="success", is_error=mode=="failed_result", result="done",
+             permission_denials=[denial] if mode in ("denied","private_denial") else [],
+             parent_tool_use_id="child" if mode=="nested_result" else None)
+    if mode == "after_result":
+        emit(**init)
+sys.exit(int(mode=="exit"))
 """)
-    payload = dict(parent_sid=SID, parent_provider=parent, provider="claude", cwd=str(work),
-                   owned_paths=paths, task="Preserve output", workspace_owned=True, model="sonnet",
-                   native_simplify={"base": base, "head": head})
-    rc, report = cli(harness, "delegate.py", "run", "--request", "-", payload=payload)
-    if mode == "over_limit":
-        assert not Path(harness["WORKER_STARTED"]).exists()
-        assert rc == 1 and report["outcome"] == "blocked" and "job_id" not in report
-        assert "128000" in report["error"] and "smaller" in report["error"]
+    payload = dict(common, provider=provider, model=model, owned_paths=["owned.py", "gone", "added.py"],
+                   prepared=prepared, read_only=False, task="preserve behavior", simplify=dict(base=base, head=head))
+    if mode == "unprepared":
+        del payload["prepared"]
+        payload["cwd"] = str(work)
+    if mode == "wrong_pin":
+        payload["model"] = "gpt-6.2-sol"
+    if mode == "legacy":
+        payload["native_simplify"] = payload.pop("simplify")
+    if mode == "partial":
+        # Simulate a truncated local patch even though the pinned range and paths are correct.
+        shim = tmp_path / "bin/git"
+        shim.write_text(f"""#!{sys.executable}
+import os, sys, subprocess
+os.environ["PATH"] = os.environ["PATH"].split(os.pathsep, 1)[1]
+args = sys.argv[1:]
+if "diff" in args and all(arg.startswith("-") for arg in args[args.index("diff") + 1:]):
+    sys.stdout.buffer.write(subprocess.check_output(["git", *args])[:-30])
+else:
+    os.execvp("git", ["git", *args])
+""")
+        shim.chmod(0o700)
+    rc, report = cli(harness, "delegate.py", "run", "--request", "-", payload=payload, cwd=caller)
+    assert before == (index.read_bytes(), git(caller, "rev-parse", "HEAD"), (caller / "owned.py").read_bytes())
+    assert (caller / "added.py").read_text() == "new = True\n"
+    assert "PRIVATE-" not in str(report) and "diff --git" not in str(report)
+    if mode in ("unprepared", "wrong_pin", "partial", "legacy"):
+        assert rc == 1 and report["outcome"] == "blocked" and not Path(harness["WORKER_STARTED"]).exists()
+        if mode == "partial":
+            assert "exact local changes" in report["error"]
+        if mode == "legacy":
+            assert "prepare" in report["error"]
         return
-    assert report["cleanup"] == "complete"
-    assert (source / "owned.txt").read_text() == "unrelated parent work"
-    assert "diff --git" not in json.dumps(report)
-    assert "PRIVATE-" not in json.dumps(report)
-    if mode in ("success", "native_events", "large_diff", "multiline", "incident_size", "foreground", "at_limit",
-                "blank_context", "trailing_space", "crlf"):
+    assert report["cleanup"] == "complete", report
+    if mode in ("success", "no_edits", "same_claude", "sol", "same_codex", "grok", "large", "cache", "dirty",
+                "whitespace", "restore"):
         assert rc == 0 and report["outcome"] == "completed", report
-        assert report["native_simplify"] == {
-            "base": base, "head": head, "model": "claude-sonnet-5-5", "coordinator_input": "full_patch",
-            "diff_sha256": hashlib.sha256(patch.encode()).hexdigest(),
-        }
-        if mode == "multiline":
-            assert (work / "owned.txt").read_text() == "worker edit"
-            _, status = cli(harness, "delegate.py", "status", "--parent", SID)
-            assert "decision" not in status["delegations"][0]
-            assert cli(harness, "delegate.py", "settle", "--request", "-", payload={
-                "parent_sid": SID, "job_id": report["job_id"], "decision": "accepted", "evidence": "Checked fixture",
-            })[0] == 0
+        receipt = report["simplify"]
+        assert receipt["procedure"] == ("codex_cleanup" if sol else "claude_simplify")
+        assert receipt["requested_model"] == model
+        assert receipt.get("model") == (None if sol else "claude-sonnet-fixture")
+        assert receipt["base"] == base and receipt["head"] == head
+        assert git(work, "rev-parse", "HEAD").decode().strip() == head
+        assert receipt["ignored_files"] == int(mode == "cache")
+        assert receipt["diff_sha256"] == hashlib.sha256(patch).hexdigest()
+        edits = git(work, "diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", head)
+        assert receipt["edits_sha256"] == hashlib.sha256(edits).hexdigest()
+        assert git(work, "diff", "--binary") == edits
+        expected = [] if mode == "no_edits" else ["added.py"]
+        if mode == "restore":
+            expected.append("gone")
+        assert receipt["changed_paths"] == expected
+        if mode != "no_edits":
+            subprocess.run(["git", "apply", "--check"], cwd=caller, env=harness, input=edits, check=True)
+            assert b"new = False" in edits and b"__pycache__" not in edits
+        folder = Path(harness["HOME"]) / ".claudna" / "sessions" / SID / "delegation"
+        record = folder / (report["job_id"] + ".simplify")
+        assert json.loads(record.read_text())["coordination_cleared"] is True
+        if mode == "same_codex":
+            # Recover an interrupted terminal rename without relaunching the worker.
+            record.rename(record.with_suffix(".json"))
+            check = cli(harness, "delegate.py", "reconcile", "--dry-run")[1]
+            assert check["diagnostics"][0]["category"] == "receipt_pending"
+            cli(harness, "delegate.py", "reconcile")
+            assert record.exists()
+        decision = dict(parent_sid=SID, job_id=report["job_id"], decision="accepted", evidence="Checked fixture")
+        assert cli(harness, "delegate.py", "settle", "--request", "-", payload=decision)[0] == 0
+        assert cli(harness, "delegate.py", "reconcile")[1]["outcome"] == "idle"
     else:
-        assert rc == 1 and report["outcome"] != "completed" and "native_simplify" not in report
-        if mode in ("large_preview", "other_diff", "altered", "incident_truncated", "interrupted", "failed_read"):
-            assert "pinned diff not verified" in report["summary"]
-        if mode in ("model_preview", "no_content", "trimmed_context", "wrong_head_marker"):
-            assert "pinned diff not verified" in report["summary"]
-        if mode == "reinit":
-            assert "repeated" in report["summary"]
-        if mode == "denied":
-            assert report["permission_denials"] == [{"tool_name": "Agent"}]
-        if mode == "private_denial":
-            assert report["permission_denials"] == [{"tool_name": "unknown tool"}]
-        if mode in ("early_edit", "early_bash", "other_command"):
-            assert report["exit_code"] == 0 and "pinned Git diff" in report["summary"]
-        if mode == "early_edit":
-            assert (work / "owned.txt").read_text() == "worker edit"
-        if mode in ("outside", "untracked", "changed_head", "ignored", "assume-unchanged", "skip-worktree"):
-            assert report["exit_code"] == 0 and "workspace" in report["summary"]
+        assert rc == 1 and report["outcome"] != "completed" and "simplify" not in report
+        if mode == "sol_parent":
+            assert report["child_sid"] is None
+        if mode in ("outside", "staged_outside", "untracked", "changed_head", "skip-worktree", "assume-unchanged"):
+            assert "workspace" in report["summary"]
+        if mode in ("denied", "private_denial"):
+            assert report["permission_denials"] == [{"tool_name": "Agent" if mode == "denied" else "unknown tool"}]

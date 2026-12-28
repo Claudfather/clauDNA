@@ -40,7 +40,7 @@ def test_private_review_requires_pinned_inputs_and_never_confirms_or_posts(mode)
 def test_polish_loop_starts_after_native_cleanup_and_only_ship_can_land():
     polish = skill("polish")
     first, loop = polish.split("## Review loop", 1)
-    assert "native_simplify" in first and "sonnet" in first.lower()
+    assert "`simplify`" in first and "sonnet" in first.lower()
     assert "gpt-6.2-sol" in loop and "--private" in loop
     assert "/claudna:build --fold" in loop and "multi-pr" in loop
     assert "/simplify" not in loop

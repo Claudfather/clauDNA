@@ -45,18 +45,14 @@ Count each cycle once per original slice, including joint review. Restore settin
 
 Route each procedure independently. A successful general consult does not prove either procedure.
 
-| Coordinator | Sonnet cleanup | Fresh Sol 6.2 review |
-| --- | --- | --- |
-| Codex | Delegate to Claude Code | Native independent worker |
-| Claude Code | Native Sonnet `/simplify` | Delegate to Codex |
-| Grok Build Agents Window on This Mac | Delegate to Claude Code | Delegate to Codex |
+Use /claudna:delegate for isolated cleanup on every host. Prefer native Claude `/simplify` on Sonnet. If Claude is unavailable, use Codex Sol for an unpinned cleanup. For subsequent independent Sol review use a fresh native worker on Codex or delegate to Codex from Claude Code or Grok Build. A cleanup worker cannot approve its own edits.
 
 Use [private dispatch](../review-work/SKILL.md#private-reviewers-for-polish) for every review, including joint reviews. On a host without a required control, preserve the selected inputs and hand off the missing step. A verified cleanup survives a change of coordinator.
 
 ### One cleanup per slice
 
 1. Look up the original slice and accepted cleanup before starting. Reuse only on the same verified lineage with changes accounted for by owned review fixes. A substitution or unexplained rewrite needs reconciliation. A lost result needs readback, never an automatic repeat.
-2. For a new slice, identify its committed base-to-head diff and exact owned paths in a clean isolated worktree. Record the launch intent. From Codex or Grok Build use /claudna:delegate with `provider: claude`, `model: sonnet` and the explicit `native_simplify` object in [native evidence](../delegate/native-clis.md#simplification-capability). On Claude Code use native Sonnet `/simplify` for that exact range. Verify the served model, the full pinned diff received by the coordinator, successful completion and edit disposition. Leave internal review orchestration to Claude. Generic cleanup or an inline approximation cannot satisfy this request. Missing capabilities produce a resumable hold.
+2. For a new slice, record the exact tested head, merge base, owned paths and launch intent. Use [isolated cleanup](../delegate/SKILL.md#isolated-cleanup) with the `simplify` request. Check the [returned changes](../delegate/native-clis.md#simplification-capability) against that head. Honor explicit provider, procedure and evidence requirements. If they cannot be met, record a resumable hold.
 3. Pause other writers until exit. Inspect changes, including untracked files. Have the owning builder test and separately commit justified edits, then push to the same PR when authorized. An empty accepted edit set needs no commit. For regressions fix forward or reverse only owned edits and reverify. Preserve unrelated work. Settle the native job with actual evidence and persist the receipt.
 
 ## Review loop

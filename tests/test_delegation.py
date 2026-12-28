@@ -830,14 +830,14 @@ def test_active_coordination_file_is_a_minimal_pointer_to_durable_payload(store,
     observe = d._observe
     seen = {}
 
-    def inspect_before_launch(command, request, simplify):
+    def inspect_before_launch(command, request):
         index = json.loads((store.root / "delegation" / "active.json").read_text())
         assert set(index) == {"version", "jobs"} and index["version"] == 2
         active, = index["jobs"]
         payload = store.session(request.parent_sid).paths.delegation_record(active["job_id"])
         state = json.loads(payload.read_text())
         seen.update(active=active, state=state)
-        return observe(command, request, simplify)
+        return observe(command, request)
 
     monkeypatch.setattr(d, "_observe", inspect_before_launch)
     result = d.run_job(job[0], store)
@@ -1039,9 +1039,9 @@ def test_simultaneous_admission_and_exit(store, job, monkeypatch, mode):
     worker(monkeypatch)
     observe = d._observe
 
-    def overlapping(command, request, simplify):
+    def overlapping(command, request):
         running.wait(timeout=10)  # Each successful worker stays live until the other request is accounted for.
-        return observe(command, request, simplify)
+        return observe(command, request)
 
     def launch(request):
         start.wait(timeout=10)
@@ -1708,11 +1708,11 @@ def test_native_simplification_rejects_before_launch(job, store, blocked_request
     else:
         git("checkout", "-q", "--detach")
     req = replace(request, parent_sid="owner", parent_provider="codex", provider="claude", cwd=str(work),
-                  model="sonnet", native_simplify={"base": base, "head": head})
+                  model="sonnet", simplify={"base": base, "head": head})
     changes = {
-        "empty": {"native_simplify": {"base": head, "head": head}},
-        "stale": {"native_simplify": {"base": base, "head": base}},
-        "mismatch": {"native_simplify": {"base": "HEAD~1", "head": head}},
+        "empty": {"simplify": {"base": head, "head": head}},
+        "stale": {"simplify": {"base": base, "head": base}},
+        "mismatch": {"simplify": {"base": "HEAD~1", "head": head}},
         "provider": {"provider": "codex", "parent_provider": "claude", "parent_sid": "parent"},
         "model": {"model": "other"},
         "read_only": {"read_only": True},
