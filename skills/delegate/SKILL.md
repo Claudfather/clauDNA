@@ -65,7 +65,7 @@ For example, Grok Build can send an unpinned consult to Claude when Codex has ex
 Use one worker, even when the caller uses the same provider. Prefer Claude Code on Sonnet with native `/simplify`. When Claude is unavailable before submission, use Codex on Sol (`gpt-6.2-sol`) for equivalent cleanup if authorized. Honor an explicit model, provider or procedure. A request for Claude’s native command requires Claude. Never switch workers after submission.
 
 1. Verify the parent and permissions as above. On Codex or Grok Build use `preflight --simplify` with the host flags from Step 2. Add `--provider claude` or `--provider codex` for a pin. Use the returned provider and model. On Claude Code confirm the parent and use `claude` with `sonnet` unless Codex was selected.
-2. [Prepare one checkout](native-clis.md#parallel-edits) from the caller, even when the caller is a worktree. For Step 4 include that `prepared` receipt and `"simplify":{"base":"<approved merge base>","head":"<prepared base>"}`. Own exactly the paths in this range. Describe the behavior to preserve. Leave tool calls and review orchestration to the worker.
+2. [Prepare one checkout](native-clis.md#parallel-edits) from the caller, even when the caller is a worktree. For Step 4 include that `prepared` receipt and `"simplify":{"base":"<approved merge base>","head":"<prepared base>"}`. Own exactly the paths in this range. Claude gets only `/simplify`. Keep the behavior to preserve and the checks in the parent’s brief. Codex receives the task directly.
 3. Follow the [return procedure](native-clis.md#simplification-capability) and Steps 5–7. Verify and test accepted edits in the original checkout. An explicit independent review remains separate.
 
 ## Host input transport

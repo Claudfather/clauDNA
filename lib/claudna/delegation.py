@@ -96,16 +96,22 @@ def native_command(request: Request) -> list[str]:
             command += ["--tools", "Read,Glob,Grep"]
     if request.model:
         command += ["--model", request.model]
-    return command + (["-"] if request.provider == "codex" else [])
+    if request.provider == "codex":
+        command.append("-")
+    elif request.simplify is not None:
+        command.append("/simplify")
+    return command
 
 
 def worker_prompt(request: Request) -> str:
+    """Text sent on stdin. Native /simplify takes its scope from the worktree."""
+    if request.simplify is not None and request.provider == "claude":
+        return ""
     limits = ("commits, pushes, deployments, external messages, detached processes or dependency installs. "
               "Preserve project policy and others' work. Report actual results; do not self-certify acceptance.")
     if request.simplify is not None:
-        action = ("/simplify" if request.provider == "claude" else
-                  "Simplify the changes for clarity, reuse and efficiency without changing behavior. No subagents.")
-        return (f"{action} Review the local changes in this worktree. Edit only {json.dumps(request.owned_paths)}. "
+        return ("Simplify the changes for clarity, reuse and efficiency without changing behavior. No subagents. "
+                f"Review the local changes in this worktree. Edit only {json.dumps(request.owned_paths)}. "
                 f"Leave edits unstaged. No {limits}\n{request.task}")
     return f"Bounded task. Own only: {', '.join(request.owned_paths)}. No subagents, {limits}\n{request.task}"
 
@@ -130,18 +136,19 @@ class NativeObservation:
             return
         if kind == "system" and record.get("subtype") == "init":
             model, commands = record.get("model"), record.get("slash_commands")
-            if self.initial_model:
-                raise ValueError("repeated native initialization during Simplify")
-            if not isinstance(model, str) or not model.startswith("claude-sonnet-"):
+            if (not isinstance(model, str) or not model.startswith("claude-sonnet-")
+                    or self.initial_model not in (None, model)):
                 raise ValueError("expected Sonnet for native Simplify")
             if not isinstance(commands, list) or "simplify" not in commands:
                 raise ValueError("native /simplify command unavailable")
             self.initial_model = model
+            self.completed = False
         elif kind == "assistant":
             message = record.get("message")
             if not isinstance(message, dict) or not self.initial_model or message.get("model") != self.initial_model:
                 raise ValueError("unexpected model")
             self.model = self.initial_model
+            self.completed = False
         elif kind == "result" and not self.model:
             raise ValueError("missing Sonnet response")
 
@@ -153,14 +160,14 @@ class NativeObservation:
             kind = record.get("type")
             sid = record.get("thread_id") if kind == "thread.started" else None
             if self.simplify:
-                if self.completed or self.failed:
-                    raise ValueError("event after native result")
                 if self.provider == "claude":
                     sid = record.get("session_id")
                     if sid is None and kind in ("system", "assistant", "user", "result"):
                         raise ValueError("missing native simplification identity")
                     self._claude_cleanup(record)
                 else:
+                    if self.completed or self.failed:
+                        raise ValueError("event after native result")
                     if kind == "thread.started" and (not sid or self.sid):
                         raise ValueError("invalid cleanup thread start")
                     if kind != "thread.started" and (not self.sid or record.get("thread_id", self.sid) != self.sid):
@@ -172,18 +179,20 @@ class NativeObservation:
             if self.provider == "claude" and kind == "result":
                 sid = record.get("session_id")
                 self.completed = record.get("subtype") == "success" and record.get("is_error") is False
-                self.failed = not self.completed
+                # Background work can produce several results in one Claude session.
+                # Keep the final response without losing earlier failures or denials.
+                self.failed = self.failed or not self.completed
                 self.response = record.get("result", "")
                 denials = record.get("permission_denials")
                 if (not isinstance(denials, list) or any(not isinstance(d, dict) for d in denials)
-                        or len(json.dumps(denials).encode()) > RESPONSE_LIMIT):
+                        or len(json.dumps(self.permission_denials + denials).encode()) > RESPONSE_LIMIT):
                     raise ValueError("invalid or oversized permission-denial metadata")
                 if self.simplify:
                     # Keep prompts, arguments and private connector names out of diagnostics.
                     names = (d.get("tool_name", d.get("tool")) for d in denials)
                     known = ("Agent", "Bash", "Read", "Glob", "Grep", "Edit", "Write")
                     denials = [{"tool_name": name if name in known else "unknown tool"} for name in names]
-                self.permission_denials = redact_strings(denials)
+                self.permission_denials.extend(redact_strings(denials))
             if self.provider == "codex":
                 if kind == "turn.completed":
                     self.completed = True
@@ -1205,9 +1214,6 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
     deadline = time.monotonic() + request.deadline_seconds
     try:
         env = {**os.environ, CHILD_ENV: "1"}
-        if request.simplify is not None and request.provider == "claude":
-            # Background completions can open extra turns with their own init/result events.
-            env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
         prompt = worker_prompt(request).encode()
         process = subprocess.Popen(command, cwd=request.cwd, env=env,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

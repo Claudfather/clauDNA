@@ -784,7 +784,7 @@ def test_simplify_selection_before_submission(harness, tmp_path, unavailable, pi
     "sol_no_result", "sol_wrong_model", "sol_foreign", "sol_parent", "denied", "private_denial", "failed_result",
     "missing_result", "no_assistant", "unavailable", "wrong_model", "staged_owned", "restore",
     "changed_model", "exit", "foreign", "invalid_session", "missing_event_sid", "no_result_sid", "nested_result",
-    "after_result", "reinit", "outside", "untracked", "staged_outside", "changed_head", "skip-worktree",
+    "after_result", "reinit", "background", "outside", "untracked", "staged_outside", "changed_head", "skip-worktree",
     "assume-unchanged", "cache", "large", "whitespace", "dirty", "unprepared", "wrong_pin", "partial", "legacy",
 ])
 def test_simplify_returns_only_worker_changes(harness, tmp_path, mode, request):
@@ -792,6 +792,8 @@ def test_simplify_returns_only_worker_changes(harness, tmp_path, mode, request):
     provider = "codex" if sol else "claude"
     model = "gpt-6.2-sol" if sol else "sonnet"
     parent = "claude" if mode in ("same_claude", "sol") else "codex"
+    if mode == "same_claude":
+        harness["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
     if mode == "grok":
         request.getfixturevalue("grok")
         parent = "grok-build"
@@ -851,7 +853,6 @@ assert os.getcwd() == {str(work)!r}
 assert not Path("private").exists()
 assert sys.argv[sys.argv.index("--model") + 1] == {model!r}
 prompt = sys.stdin.read()
-assert 'git diff --' not in prompt and 'Bash' not in prompt and 'preserve behavior' in prompt
 for args in ([], ['HEAD']):
     patch = subprocess.check_output(['git','diff',*args])
     assert hashlib.sha256(patch).hexdigest() == {hashlib.sha256(patch).hexdigest()!r}
@@ -883,6 +884,7 @@ def emit(**event):
 if {sol!r}:
     assert "--sandbox" in sys.argv and "workspace-write" in sys.argv and "--json" in sys.argv
     assert '/simplify' not in prompt and 'Simplify' in prompt
+    assert 'git diff --' not in prompt and 'Bash' not in prompt and 'preserve behavior' in prompt
     if mode != "sol_no_start":
         emit(type="thread.started", thread_id="{SID}" if mode == "sol_parent" else "native-test")
     if mode == "sol_wrong_model":
@@ -893,17 +895,16 @@ if {sol!r}:
     if mode != "sol_no_result":
         emit(type="turn.failed" if mode == "sol_failure" else "turn.completed")
 else:
-    assert prompt.startswith("/simplify ") and "No subagents" not in prompt
+    assert sys.argv[-1] == "/simplify" and prompt == ""
+    assert "preserve behavior" not in str(sys.argv) and "added.py" not in str(sys.argv)
     assert "--verbose" in sys.argv and "stream-json" in sys.argv and "--settings" not in sys.argv
     assert sys.argv[sys.argv.index("--permission-prompts")+1] == "none"
-    assert os.environ["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
+    assert os.environ.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS") == ("1" if mode=="same_claude" else None)
     sid = "native-test"
     model = "other" if mode == "wrong_model" else "claude-sonnet-fixture"
     init = dict(type="system", subtype="init", session_id=sid, model=model,
                 slash_commands=[] if mode == "unavailable" else ["simplify"])
     emit(**init)
-    if mode == "reinit":
-        emit(**init)
     # Native tools, including an Agent before any Bash result, belong to Claude.
     if mode != "no_assistant":
         emit(type="assistant", session_id=None if mode=="missing_event_sid" else sid,
@@ -911,6 +912,12 @@ else:
     for i in range(6):
         emit(type="system", subtype="task_started", session_id=sid, task_id="task")
     emit(type="assistant", parent_tool_use_id="child", session_id=sid, message=dict(content=[]))
+    if mode == "reinit":
+        emit(**dict(init, model="claude-sonnet-different"))
+    if mode == "background":
+        emit(**init)
+        emit(type="result", session_id=sid, subtype="success", is_error=False, result="early", permission_denials=[])
+        emit(**init)
     if mode != "missing_result":
         denial = dict(tool_name="Agent" if mode=="denied" else "mcp__PRIVATE-tool", tool_input="PRIVATE-input")
         emit(type="result", session_id=dict(foreign="other",invalid_session="PRIVATE-/bad",no_result_sid=None).get(mode,sid),
@@ -919,6 +926,8 @@ else:
              parent_tool_use_id="child" if mode=="nested_result" else None)
     if mode == "after_result":
         emit(**init)
+    if mode in ("denied", "failed_result", "background"):
+        emit(type="result", session_id=sid, subtype="success", is_error=False, result="final", permission_denials=[])
 sys.exit(int(mode=="exit"))
 """)
     payload = dict(common, provider=provider, model=model, owned_paths=["owned.py", "gone", "added.py"],
@@ -956,8 +965,10 @@ else:
         return
     assert report["cleanup"] == "complete", report
     if mode in ("success", "no_edits", "same_claude", "sol", "same_codex", "grok", "large", "cache", "dirty",
-                "whitespace", "restore"):
+                "whitespace", "restore", "background"):
         assert rc == 0 and report["outcome"] == "completed", report
+        if mode == "background":
+            assert report["summary"] == "final"
         receipt = report["simplify"]
         assert receipt["procedure"] == ("codex_cleanup" if sol else "claude_simplify")
         assert receipt["requested_model"] == model
