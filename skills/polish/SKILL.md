@@ -51,7 +51,7 @@ Use [private dispatch](../review-work/SKILL.md#private-reviewers-for-polish) for
 
 ### One cleanup per slice
 
-1. Look up the original slice and accepted cleanup before starting. Reuse only on the same verified lineage with changes accounted for by owned review fixes. A substitution or unexplained rewrite needs reconciliation. A lost result needs readback, never an automatic repeat.
+1. Look up the original slice and accepted cleanup before starting. Reuse only on the same verified lineage with changes accounted for by owned review fixes. A substitution or unexplained rewrite needs reconciliation. Recover a lost result from the saved run output. If unavailable, preserve the checkout and hold acceptance. Never repeat automatically.
 2. For a new slice, record the exact tested head, merge base, owned paths and launch intent. Use [isolated cleanup](../delegate/SKILL.md#isolated-cleanup) with the `simplify` request. Check the [returned changes](../delegate/native-clis.md#simplification-capability) against that head. Honor explicit provider, procedure and evidence requirements. If they cannot be met, record a resumable hold.
 3. Pause other writers until exit. Inspect changes, including untracked files. Have the owning builder test and separately commit justified edits, then push to the same PR when authorized. An empty accepted edit set needs no commit. For regressions fix forward or reverse only owned edits and reverify. Preserve unrelated work. Settle the native job with actual evidence and persist the receipt.
 

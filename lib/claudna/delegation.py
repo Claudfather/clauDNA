@@ -78,7 +78,7 @@ class Result:
     simplify: dict | None = None
 
 
-def native_command(request: Request) -> list[str]:
+def native_command(request: Request, session_id: str | None = None) -> list[str]:
     if request.provider not in AGENT_CLIS:
         raise DelegationError("unsupported native provider")
     binary = shutil.which(request.provider)
@@ -92,6 +92,8 @@ def native_command(request: Request) -> list[str]:
                    "--permission-prompts", "none"]
         if stream:
             command += ["--verbose", "--no-session-persistence"]
+            if session_id:
+                command += ["--session-id", session_id]
         if request.read_only:
             command += ["--tools", "Read,Glob,Grep"]
     if request.model:
@@ -310,8 +312,8 @@ def _codex_host_conflict() -> bool:
 
 def preflight(store: SessionStore, host: str, provider: str | None = None, *, simplify: bool = False) -> dict:
     """Read-only readiness check. Grok's task-specific choice stays with the coordinator."""
-    if host not in ("codex", "grok-build") or (provider is not None and (
-            (host != "grok-build" and not simplify) or provider not in AGENT_CLIS)):
+    if (host not in SESSION_PROVIDERS or (host == "claude" and not simplify)
+            or (provider is not None and (provider not in AGENT_CLIS or (host != "grok-build" and not simplify)))):
         raise DelegationError("unsupported preflight pairing")
     if os.environ.get("CLAUDNA_SESSION_STORE") == "0":
         return {"outcome": "blocked", "reason": "session_store_disabled"}
@@ -321,14 +323,18 @@ def preflight(store: SessionStore, host: str, provider: str | None = None, *, si
         if host == "grok-build":
             sid = _grok_parent(store).sid
         else:
-            ids = _codex_ids()
+            if host == "claude":
+                ids = {sid for key in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID") if (sid := os.environ.get(key))}
+                conflict = _codex_ids() or _grok_shell() or os.environ.get("GROK_SESSION_ID")
+            else:
+                ids, conflict = _codex_ids(), _codex_host_conflict()
             if not ids:
                 return {"outcome": "blocked", "reason": "missing_native_identity"}
-            if len(ids) != 1 or _codex_host_conflict():
+            if len(ids) != 1 or conflict:
                 return {"outcome": "blocked", "reason": "conflicting_native_identity"}
             sid, = ids
             validate_sid(sid)
-            _parent(store, sid, "codex")
+            _parent(store, sid, host)
     except InvalidSessionId:
         return {"outcome": "blocked", "reason": "invalid_native_identity"}
     except ParentUnavailable as exc:
@@ -434,7 +440,8 @@ def _review_changes(cwd: str) -> set[str]:
 
 
 def _patch(cwd: str, *args: str) -> bytes:
-    text = _git(cwd, "diff", "--no-ext-diff", "--no-textconv", "--no-color", *args)
+    text = _git(cwd, "diff", "--no-ext-diff", "--no-textconv", "--no-color",
+                "--src-prefix=a/", "--dst-prefix=b/", *args)
     return os.fsencode(text + "\n") if text else b""
 
 
@@ -443,11 +450,30 @@ def _local_changes(request: Request) -> str:
     refs, cwd = request.simplify, request.cwd
     if request.prepared is None:
         raise DelegationError("native cleanup requires a disposable checkout from Delegate prepare")
+    if request.provider == "claude":
+        source = Path(request.prepared["source"])
+        # Claude shares the primary checkout's local settings, but also reads
+        # any worktree-specific settings in the directory it starts from.
+        for name in ("settings.json", "settings.local.json"):
+            if name == "settings.local.json" and source == _primary_worktree(str(source)):
+                continue
+            policy, prepared = source / ".claude" / name, Path(cwd) / ".claude" / name
+            try:
+                policy.lstat()
+            except FileNotFoundError:
+                continue
+            if (policy.is_symlink() or not policy.is_file() or not prepared.is_file()
+                    or policy.read_bytes() != prepared.read_bytes()):
+                raise DelegationError(f"Claude cleanup cannot preserve .claude/{name} from the caller")
     patch = _patch(cwd, refs["base"] + "..." + refs["head"])
     # Move only this detached HEAD and index. -N keeps newly added files in plain git diff.
     _git(cwd, "reset", "--mixed", "-N", "--quiet", refs["base"])
-    if not patch or _patch(cwd) != patch or _patch(cwd, "HEAD") != patch or _patch(cwd, refs["head"]):
-        raise DelegationError("could not reproduce the exact local changes in the prepared checkout")
+    try:
+        if not patch or _patch(cwd) != patch or _patch(cwd, "HEAD") != patch or _patch(cwd, refs["head"]):
+            raise DelegationError("could not reproduce the exact local changes in the prepared checkout")
+    except DelegationError:
+        _git(cwd, "reset", "--mixed", "--quiet", refs["head"])
+        raise
     return hashlib.sha256(patch).hexdigest()
 
 
@@ -575,10 +601,14 @@ def _checkpoint(source: str, untracked_paths: list[str]) -> tuple[str, str]:
     return head, base
 
 
-def _worktree_parent(source: str) -> Path:
+def _primary_worktree(source: str) -> Path:
     # A linked checkout may already be under <main>-worktrees.
     listing = _git(source, "worktree", "list", "--porcelain", "-z")
-    primary = Path(listing.partition("\0")[0].removeprefix("worktree "))
+    return Path(listing.partition("\0")[0].removeprefix("worktree "))
+
+
+def _worktree_parent(source: str) -> Path:
+    primary = _primary_worktree(source)
     directory = primary.with_name(primary.name + "-worktrees")
     if not directory.is_absolute() or directory.is_symlink() or directory.resolve().is_relative_to(Path(source)):
         raise DelegationError("unsafe sibling worktree directory")
@@ -1331,7 +1361,9 @@ def run_job(request: Request, store: SessionStore) -> Result:
             base = _baseline(request)
             if request.prepared is not None and request.prepared["base"] != base:
                 raise DelegationError("prepared worktree changed its checkpoint")
-            command = native_command(request)
+            # A nested headless Claude can otherwise inherit its parent's session.
+            session_id = str(uuid.uuid4()) if request.parent_provider == request.provider == "claude" else None
+            command = native_command(request, session_id) if session_id else native_command(request)
             if request.parent_provider == "grok-build":
                 problem = _worker_problem(request.provider)
                 if problem:
@@ -1371,7 +1403,11 @@ def run_job(request: Request, store: SessionStore) -> Result:
             return Result(job_id, summary=issue["reason"], cleanup="needs_attention", coordination=issue)
         receipt = None
         if digest:
-            if request.provider == request.parent_provider and observed.sid == request.parent_sid:
+            if session_id and observed.sid and observed.sid != session_id:
+                observed.sid = None
+                observed.invalid = True
+                observed.protocol_problem = "unexpected Claude cleanup session"
+            elif request.provider == request.parent_provider and observed.sid == request.parent_sid:
                 observed.sid = None
                 observed.invalid = True
                 observed.protocol_problem = "cleanup worker reused its parent identity"
@@ -1382,9 +1418,20 @@ def run_job(request: Request, store: SessionStore) -> Result:
                 except (ValueError, OSError):
                     observed.protocol_problem = "workspace changed revision or exceeded owned paths"
             if not receipt:
+                if observed.protocol_problem:
+                    reason = observed.protocol_problem
+                elif observed.cancelled or timed_out:
+                    reason = "worker cancelled" if observed.cancelled else "worker timed out"
+                elif observed.permission_denials:
+                    reason = "permission denied"
+                elif observed.failed:
+                    reason = "worker reported failure"
+                elif exit_code is None:
+                    reason = "worker could not start"
+                else:
+                    reason = f"worker exited {exit_code}" if exit_code else "missing completion"
                 observed.failed = True
-                reason = observed.protocol_problem or "missing evidence or denied action"
-                observed.response = f"Cleanup unverified ({reason}). Reconcile the existing job."
+                observed.response = f"Cleanup unverified ({reason}). Inspect the existing job and prepared worktree."
         state.update(exit_code=exit_code, child_sid=observed.sid, phase="finished",
                      permission_denials=len(observed.permission_denials))
         state["outcome"] = ("cancelled" if observed.cancelled else "timeout" if timed_out else
@@ -1455,7 +1502,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root")
     parser.add_argument("--request", choices=("-",))
     parser.add_argument("--parent")
-    parser.add_argument("--host", choices=("codex", "grok-build"))
+    parser.add_argument("--host", choices=SESSION_PROVIDERS)
     parser.add_argument("--provider", choices=AGENT_CLIS, help="Restrict worker selection before submission")
     parser.add_argument("--simplify", action="store_true", help="Select a cleanup worker in preflight")
     parser.add_argument("--dry-run", action="store_true", help="Inspect reconciliation without changing state")

@@ -66,18 +66,18 @@ Use the [quoted JSON transport](SKILL.md#host-input-transport) with `"parent_pro
 
 ## Simplification capability
 
-Select an authorized worker before submitting. From Codex use `preflight --simplify`. From Grok Build add `--host grok-build`. This checks local CLI and login availability, preferring Sonnet on Claude Code and otherwise selecting Sol on Codex. A provider pin checks only that provider. From Claude Code confirm the parent as usual and select Sonnet unless the request specifies Codex. Stop on missing authorization or unavailable required capabilities. Never repeat an uncertain or failed submission.
+Select an authorized worker before submitting. Use `preflight --simplify`. Add `--host claude` on Claude Code or `--host grok-build` on Grok Build. This checks local CLI and login availability, preferring Sonnet on Claude Code and otherwise selecting Sol on Codex. A provider pin checks only that provider. Stop on a parent identity mismatch, missing authorization or unavailable required capabilities. Never repeat an uncertain or failed submission.
 
 **Input.** Use [prepare](#parallel-edits) with `count: 1`. Keep the caller’s root as `cwd`. Pass the returned worktree object as `prepared` and its `base` as `simplify.head`. For outstanding local work alone use the caller’s original HEAD as `simplify.base`. For a committed slice use its approved merge base and verify the prepared snapshot equals the requested tip. Exclude unrelated work before preparation. Set `read_only: false` and include both names of a rename. Keep the temporary worktree exclusive.
 
-**Run.** Delegate presents the selected range as ordinary local changes and compares the complete Git diff to the pinned range before launch. Claude receives only `/simplify` on Sonnet and inherits the caller’s background settings. The worktree defines the scope. The parent uses `task` to review the result. Codex receives the cleanup assignment on `gpt-6.2-sol`. A slash command embedded in a generic task cannot select this route.
+**Run.** Delegate presents the selected range as ordinary local changes and compares the complete Git diff to the pinned range before launch. Claude receives only `/simplify` on Sonnet and inherits the caller’s background settings. Claude-to-Claude cleanup requests a fresh session ID. If the prepared worktree would lose a caller-specific Claude settings file, stop and report the missing policy. Keep private settings out of the patch. The parent uses `task` to review the result. Codex receives the cleanup assignment on `gpt-6.2-sol`. A slash command embedded in a generic task cannot select this route.
 
 **Return.** Require a completed job, a matching `simplify` receipt and no denied required actions. Check `procedure`, `requested_model`, observed `model` when available, the two revisions and the input `diff_sha256`. Claude must report Sonnet and command availability. Codex may only expose the requested model. These checks establish what was available in the worktree. They cannot attest what the model read or which internal reviews ran.
 
-On success the prepared checkout is back at the input snapshot with only the proposed edits outstanding. Save the following output privately, outside both checkouts. Match its SHA-256 to `edits_sha256` and inspect `changed_paths`. An empty result is valid.
+Save the returned JSON privately. On success the prepared checkout is back at the input snapshot with only the proposed edits outstanding. Save the following output privately, outside both checkouts. Match its SHA-256 to `edits_sha256` and inspect `changed_paths`. An empty result is valid.
 
 ```bash
-git -C "$prepared_root" diff --no-ext-diff --no-textconv --no-color --binary "$snapshot" -- > "$patch"
+git -C "$prepared_root" diff --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ --binary "$snapshot" -- > "$patch"
 ```
 
 Verify the original checkout still matches the selected input. Check `git apply --check` from the original root before applying the reviewed patch there. Preserve its index and other work. Test the result and record the parent decision. Never copy a directory or include ignored artifacts. The receipt reports their count in `ignored_files`. After verified integration, reverse only the saved, unchanged worker edits in the temporary checkout and remove the verified task-created worktree when clean. Inspect any remaining artifacts first. Preserve edits and report the path on conflicts, failure or uncertainty. Never automatically retry.
@@ -102,7 +102,7 @@ The launcher locks `<state>/delegation/.lock` to check and update the private `a
 
 Actual exit, parent acceptance and cleanup are separate observations in the existing lifecycle log. Provider-qualified delegation child links do not alter `/clear` chains or invent native-only child transcript directories. Late lifecycle results do not reopen a closed parent. Normal cleanup and reconciliation use one finalizer/lock, independent of harvest settings. No worker state is inferred from PID absence, file age or elapsed time.
 
-After confirmed exit and pointer removal, the helper retains Simplify jobs as `<job>.simplify` and other Grok jobs as `<job>.receipt`. Older launchers can resume their own work without interpreting these jobs. For `receipt_pending` or interrupted cleanup, run `reconcile` with the package that launched the job. Preserve both the lifecycle log and the receipt.
+After confirmed exit and pointer removal, the helper retains lifecycle records for Simplify jobs as `<job>.simplify` and other Grok jobs as `<job>.receipt`. Use the launching package to settle and reconcile these jobs. Only the original run output contains the Simplify receipt with the model and patch hashes. If that output cannot be recovered, hold acceptance, preserve the checkout and report the missing receipt. Never resubmit the job automatically.
 
 The CLI handles Ctrl-C, SIGTERM and SIGHUP by cancelling and reaping its worker before terminal cleanup. SIGKILL or another abrupt death without observed exit leaves the affected worktree protected. The host's process timeout must exceed the worker deadline. Settlement uses the existing parent session lock. Its decision and evidence remain independent of cleanup.
 

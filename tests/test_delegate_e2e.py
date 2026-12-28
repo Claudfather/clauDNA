@@ -754,12 +754,15 @@ def test_grok_direct_run_respects_identity_and_pins(grok, tmp_path, override):
     assert not (Path(grok["HOME"]) / ".claudna/sessions").exists()
 
 
+@pytest.mark.parametrize("host", ["codex", "claude"])
 @pytest.mark.parametrize("unavailable,pin,expected", [
     ("", None, "claude"), ("missing", None, "codex"), ("signed_out", None, "codex"),
     ("", "codex", "codex"), ("missing", "claude", None), ("both", None, None),
 ])
-def test_simplify_selection_before_submission(harness, tmp_path, unavailable, pin, expected):
-    capture_parent(harness)
+def test_simplify_selection_before_submission(harness, tmp_path, host, unavailable, pin, expected):
+    if host == "claude":
+        harness = claude_shell(harness, SID)
+    capture_parent(harness, host)
     harness["STATUS_CALLS"] = str(tmp_path / "calls")
     if unavailable in ("missing", "both"):
         (tmp_path / "bin" / "claude").unlink()
@@ -768,10 +771,11 @@ def test_simplify_selection_before_submission(harness, tmp_path, unavailable, pi
     if unavailable == "signed_out":
         harness["SIGNED_OUT"] = "claude"
     args = ["--provider", pin] if pin else []
-    rc, info = cli(harness, "delegate.py", "preflight", "--simplify", *args)
+    rc, info = cli(harness, "delegate.py", "preflight", "--simplify", "--host", host, *args)
     assert "private login details" not in str(info)
     assert rc == int(not expected)
     if expected:
+        assert (info["parent_provider"], info["parent_sid"]) == (host, SID)
         assert info["provider"] == expected
         assert info["model"] == ("sonnet" if expected == "claude" else "gpt-6.2-sol")
     else:
@@ -780,7 +784,8 @@ def test_simplify_selection_before_submission(harness, tmp_path, unavailable, pi
 
 
 @pytest.mark.parametrize("mode", [
-    "success", "no_edits", "same_claude", "grok", "sol", "same_codex", "sol_failure", "sol_no_start",
+    "success", "no_edits", "same_claude", "claude_foreign", "grok", "sol", "same_codex", "sol_failure", "sol_no_start",
+    "mnemonicPrefix", "noPrefix", "linked_policy", "shared_policy",
     "sol_no_result", "sol_wrong_model", "sol_foreign", "sol_parent", "denied", "private_denial", "failed_result",
     "missing_result", "no_assistant", "unavailable", "wrong_model", "staged_owned", "restore",
     "changed_model", "exit", "foreign", "invalid_session", "missing_event_sid", "no_result_sid", "nested_result",
@@ -791,7 +796,7 @@ def test_simplify_returns_only_worker_changes(harness, tmp_path, mode, request):
     sol = mode.startswith("sol") or mode == "same_codex"
     provider = "codex" if sol else "claude"
     model = "gpt-6.2-sol" if sol else "sonnet"
-    parent = "claude" if mode in ("same_claude", "sol") else "codex"
+    parent = "claude" if mode in ("same_claude", "claude_foreign", "sol") else "codex"
     if mode == "same_claude":
         harness["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
     if mode == "grok":
@@ -808,6 +813,8 @@ def test_simplify_returns_only_worker_changes(harness, tmp_path, mode, request):
         return subprocess.check_output(["git", "-C", str(root), *args], env=harness)
 
     git(source, "init", "-q")
+    if mode in ("mnemonicPrefix", "noPrefix"):
+        git(source, "config", "diff." + mode, "true")
     (source / ".git/info/exclude").write_text("__pycache__/\n")
     for name in ["owned.py", "outside", "gone"]:
         (source / name).write_text("original = True\n")
@@ -830,6 +837,12 @@ def test_simplify_returns_only_worker_changes(harness, tmp_path, mode, request):
         git(caller, "add", ".")
         git(caller, *commit)
     (caller / "private").write_text("excluded")
+    if mode in ("linked_policy", "shared_policy"):
+        policy = "settings.local.json" if mode == "linked_policy" else "settings.json"
+        (caller / ".claude").mkdir()
+        (caller / ".claude" / policy).write_text('{"permissions":{"deny":["Read(PRIVATE-file)"]}}')
+        with (source / ".git/info/exclude").open("a") as exclude:
+            exclude.write(".claude/\n")
     index = Path(git(caller, "rev-parse", "--absolute-git-dir").decode().strip()) / "index"
     before = index.read_bytes(), git(caller, "rev-parse", "HEAD"), (caller / "owned.py").read_bytes()
     common = dict(parent_sid=SID, parent_provider=parent, workspace_owned=True, cwd=str(caller))
@@ -839,7 +852,8 @@ def test_simplify_returns_only_worker_changes(harness, tmp_path, mode, request):
     prepared, = batch["worktrees"]
     work = Path(prepared["root"])
     head = batch["base"]
-    patch = git(caller, "diff", base + "..." + head)
+    prefixes = ["--src-prefix=a/", "--dst-prefix=b/"]
+    patch = git(caller, "diff", *prefixes, base + "..." + head)
     if mode == "large":
         assert len(patch) > 150_208
     worker = tmp_path / "bin" / provider
@@ -854,7 +868,7 @@ assert not Path("private").exists()
 assert sys.argv[sys.argv.index("--model") + 1] == {model!r}
 prompt = sys.stdin.read()
 for args in ([], ['HEAD']):
-    patch = subprocess.check_output(['git','diff',*args])
+    patch = subprocess.check_output(['git','diff',*{prefixes!r},*args])
     assert hashlib.sha256(patch).hexdigest() == {hashlib.sha256(patch).hexdigest()!r}
 assert not subprocess.check_output(['git', 'diff', '{head}'])
 mode = {mode!r}
@@ -893,7 +907,10 @@ if {sol!r}:
         emit(type="turn.started", thread_id="different")
     emit(type="item.completed", item=dict(type="agent_message", text="done"))
     if mode != "sol_no_result":
-        emit(type="turn.failed" if mode == "sol_failure" else "turn.completed")
+        if mode == "sol_failure":
+            emit(type="turn.failed", error=dict(message="PRIVATE-error"))
+        else:
+            emit(type="turn.completed")
 else:
     assert sys.argv[-1] == "/simplify" and prompt == ""
     assert "preserve behavior" not in str(sys.argv) and "added.py" not in str(sys.argv)
@@ -901,6 +918,13 @@ else:
     assert sys.argv[sys.argv.index("--permission-prompts")+1] == "none"
     assert os.environ.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS") == ("1" if mode=="same_claude" else None)
     sid = "native-test"
+    if mode in ("same_claude", "claude_foreign"):
+        import uuid
+        sid = sys.argv[sys.argv.index("--session-id") + 1] if "--session-id" in sys.argv else os.environ["CLAUDE_SESSION_ID"]
+        if mode == "claude_foreign":
+            sid = str(uuid.uuid4())
+        elif "--session-id" in sys.argv:
+            assert uuid.UUID(sid).version == 4 and sid != os.environ["CLAUDE_SESSION_ID"]
     model = "other" if mode == "wrong_model" else "claude-sonnet-fixture"
     init = dict(type="system", subtype="init", session_id=sid, model=model,
                 slash_commands=[] if mode == "unavailable" else ["simplify"])
@@ -956,16 +980,20 @@ else:
     assert before == (index.read_bytes(), git(caller, "rev-parse", "HEAD"), (caller / "owned.py").read_bytes())
     assert (caller / "added.py").read_text() == "new = True\n"
     assert "PRIVATE-" not in str(report) and "diff --git" not in str(report)
-    if mode in ("unprepared", "wrong_pin", "partial", "legacy"):
+    if mode in ("unprepared", "wrong_pin", "partial", "legacy", "linked_policy", "shared_policy"):
         assert rc == 1 and report["outcome"] == "blocked" and not Path(harness["WORKER_STARTED"]).exists()
         if mode == "partial":
             assert "exact local changes" in report["error"]
+            assert git(work, "rev-parse", "HEAD").decode().strip() == head
+            assert not git(work, "status", "--porcelain")
+        if mode in ("linked_policy", "shared_policy"):
+            assert policy in report["error"]
         if mode == "legacy":
             assert "prepare" in report["error"]
         return
     assert report["cleanup"] == "complete", report
     if mode in ("success", "no_edits", "same_claude", "sol", "same_codex", "grok", "large", "cache", "dirty",
-                "whitespace", "restore", "background"):
+                "whitespace", "restore", "background", "mnemonicPrefix", "noPrefix"):
         assert rc == 0 and report["outcome"] == "completed", report
         if mode == "background":
             assert report["summary"] == "final"
@@ -977,9 +1005,9 @@ else:
         assert git(work, "rev-parse", "HEAD").decode().strip() == head
         assert receipt["ignored_files"] == int(mode == "cache")
         assert receipt["diff_sha256"] == hashlib.sha256(patch).hexdigest()
-        edits = git(work, "diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", head)
+        edits = git(work, "diff", *prefixes, "--binary", "--no-ext-diff", "--no-textconv", "--no-color", head)
         assert receipt["edits_sha256"] == hashlib.sha256(edits).hexdigest()
-        assert git(work, "diff", "--binary") == edits
+        assert git(work, "diff", *prefixes, "--binary") == edits
         expected = [] if mode == "no_edits" else ["added.py"]
         if mode == "restore":
             expected.append("gone")
@@ -1002,8 +1030,12 @@ else:
         assert cli(harness, "delegate.py", "reconcile")[1]["outcome"] == "idle"
     else:
         assert rc == 1 and report["outcome"] != "completed" and "simplify" not in report
-        if mode == "sol_parent":
+        if mode in ("sol_parent", "claude_foreign"):
             assert report["child_sid"] is None
+        if mode == "sol_failure":
+            assert "worker reported failure" in report["summary"]
+        if mode == "missing_result":
+            assert "missing completion" in report["summary"]
         if mode in ("outside", "staged_outside", "untracked", "changed_head", "skip-worktree", "assume-unchanged"):
             assert "workspace" in report["summary"]
         if mode in ("denied", "private_denial"):
