@@ -1719,6 +1719,8 @@ def test_native_simplification_rejects_before_launch(job, store, blocked_request
         "paths": {"owned_paths": ["missing.txt"]},
         "space": {}, "primary": {}, "attached": {}, "divergent": {}, "ignored": {}, "hidden": {},
     }
-    if bad != "provider":
+    if bad == "provider":
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "parent")
+    else:
         monkeypatch.setenv("CODEX_THREAD_ID", "owner")
     assert "native" in blocked_request(replace(req, **changes[bad])).lower()
