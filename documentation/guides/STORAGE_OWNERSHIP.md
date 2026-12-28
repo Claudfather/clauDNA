@@ -228,9 +228,12 @@ version-2 `active.json` index (up to 1 MiB) lists version-1 pointers containing
 canonical Git worktree, device, inode and access mode. The launcher locks that
 record before publishing its pointer and keeps the lock while the worker runs.
 Only live read-only jobs can share a worktree. A lost launcher leaves its worktree
-protected. On observed exit the launcher writes the compatible version-1
-terminal record and removes only that job from the index. The last removal
-clears the index. Older launchers fail closed on a populated version-2 index.
+protected. On observed exit the launcher writes a version-1 terminal record
+and removes only that job from the index. The last removal clears the index.
+Simplify records include a field that older launchers cannot interpret. The
+`.simplify` suffix keeps those records out of their scan after cleanup. Use the
+launching package to reconcile and settle the job. Older launchers fail closed
+on a populated version-2 index.
 Existing single pointers retain their original recovery rules.
 Legacy full records are recognized read-only without migration. Unresolved or
 unknown legacy slots are retained; known-terminal legacy coordination keeps its

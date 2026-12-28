@@ -1708,17 +1708,19 @@ def test_native_simplification_rejects_before_launch(job, store, blocked_request
     else:
         git("checkout", "-q", "--detach")
     req = replace(request, parent_sid="owner", parent_provider="codex", provider="claude", cwd=str(work),
-                  model="sonnet", native_simplify={"base": base, "head": head})
+                  model="sonnet", simplify={"base": base, "head": head})
     changes = {
-        "empty": {"native_simplify": {"base": head, "head": head}},
-        "stale": {"native_simplify": {"base": base, "head": base}},
-        "mismatch": {"native_simplify": {"base": "HEAD~1", "head": head}},
+        "empty": {"simplify": {"base": head, "head": head}},
+        "stale": {"simplify": {"base": base, "head": base}},
+        "mismatch": {"simplify": {"base": "HEAD~1", "head": head}},
         "provider": {"provider": "codex", "parent_provider": "claude", "parent_sid": "parent"},
         "model": {"model": "other"},
         "read_only": {"read_only": True},
         "paths": {"owned_paths": ["missing.txt"]},
         "space": {}, "primary": {}, "attached": {}, "divergent": {}, "ignored": {}, "hidden": {},
     }
-    if bad != "provider":
+    if bad == "provider":
+        monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "parent")
+    else:
         monkeypatch.setenv("CODEX_THREAD_ID", "owner")
     assert "native" in blocked_request(replace(req, **changes[bad])).lower()
