@@ -785,7 +785,7 @@ def test_simplify_selection_before_submission(harness, tmp_path, host, unavailab
 
 @pytest.mark.parametrize("mode", [
     "success", "no_edits", "same_claude", "claude_foreign", "grok", "sol", "same_codex", "sol_failure", "sol_no_start",
-    "mnemonicPrefix", "noPrefix", "linked_policy", "shared_policy",
+    "mnemonicPrefix", "noPrefix", "zero_context", "linked_policy", "shared_policy", "stale_parent", "oversized",
     "sol_no_result", "sol_wrong_model", "sol_foreign", "sol_parent", "denied", "private_denial", "failed_result",
     "missing_result", "no_assistant", "unavailable", "wrong_model", "staged_owned", "restore",
     "changed_model", "exit", "foreign", "invalid_session", "missing_event_sid", "no_result_sid", "nested_result",
@@ -796,7 +796,7 @@ def test_simplify_returns_only_worker_changes(harness, tmp_path, mode, request):
     sol = mode.startswith("sol") or mode == "same_codex"
     provider = "codex" if sol else "claude"
     model = "gpt-6.2-sol" if sol else "sonnet"
-    parent = "claude" if mode in ("same_claude", "claude_foreign", "sol") else "codex"
+    parent = "claude" if mode in ("same_claude", "claude_foreign", "sol", "stale_parent") else "codex"
     if mode == "same_claude":
         harness["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
     if mode == "grok":
@@ -815,12 +815,17 @@ def test_simplify_returns_only_worker_changes(harness, tmp_path, mode, request):
     git(source, "init", "-q")
     if mode in ("mnemonicPrefix", "noPrefix"):
         git(source, "config", "diff." + mode, "true")
+    if mode == "zero_context":
+        git(source, "config", "diff.context", "0")
     (source / ".git/info/exclude").write_text("__pycache__/\n")
     for name in ["owned.py", "outside", "gone"]:
         (source / name).write_text("original = True\n")
     git(source, "add", ".")
     commit = ("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", "fixture")
     git(source, *commit)
+    if mode == "restore":
+        with (source / ".git/info/exclude").open("a") as exclude:
+            exclude.write("gone\n")
     base = git(source, "rev-parse", "HEAD").decode().strip()
     caller = tmp_path / "linked caller"
     git(source, "worktree", "add", "-q", "--detach", str(caller), base)
@@ -829,7 +834,8 @@ def test_simplify_returns_only_worker_changes(harness, tmp_path, mode, request):
         content = "edited = True  \r\n\r\n"
     (caller / "owned.py").write_bytes(content.encode())
     (caller / "gone").unlink()
-    (caller / "added.py").write_text("new = True\n")
+    added = "a = 1\nnew = True\nb = 2\n" if mode == "zero_context" else "new = True\n"
+    (caller / "added.py").write_text(added)
     if mode == "dirty":
         git(caller, "add", "-u")
         (caller / "owned.py").write_text("unstaged = True\n")
@@ -846,14 +852,18 @@ def test_simplify_returns_only_worker_changes(harness, tmp_path, mode, request):
     index = Path(git(caller, "rev-parse", "--absolute-git-dir").decode().strip()) / "index"
     before = index.read_bytes(), git(caller, "rev-parse", "HEAD"), (caller / "owned.py").read_bytes()
     common = dict(parent_sid=SID, parent_provider=parent, workspace_owned=True, cwd=str(caller))
+    if mode == "stale_parent":
+        harness["STATUS_CALLS"] = str(tmp_path / "calls")
+        rc, info = cli(harness, "delegate.py", "preflight", "--host", "claude", "--simplify")
+        assert rc == 0 and info["parent_sid"] == SID, info
     rc, batch = cli(harness, "delegate.py", "prepare", "--request", "-", cwd=caller,
                     payload=dict(common, count=1, untracked_paths=["added.py"] if mode == "dirty" else []))
     assert rc == 0, batch
     prepared, = batch["worktrees"]
     work = Path(prepared["root"])
     head = batch["base"]
-    prefixes = ["--src-prefix=a/", "--dst-prefix=b/"]
-    patch = git(caller, "diff", *prefixes, base + "..." + head)
+    diff_options = ["--src-prefix=a/", "--dst-prefix=b/", "--unified=3"]
+    patch = git(caller, "diff", *diff_options, base + "..." + head)
     if mode == "large":
         assert len(patch) > 150_208
     worker = tmp_path / "bin" / provider
@@ -868,12 +878,12 @@ assert not Path("private").exists()
 assert sys.argv[sys.argv.index("--model") + 1] == {model!r}
 prompt = sys.stdin.read()
 for args in ([], ['HEAD']):
-    patch = subprocess.check_output(['git','diff',*{prefixes!r},*args])
+    patch = subprocess.check_output(['git','diff',*{diff_options!r},*args])
     assert hashlib.sha256(patch).hexdigest() == {hashlib.sha256(patch).hexdigest()!r}
 assert not subprocess.check_output(['git', 'diff', '{head}'])
 mode = {mode!r}
 if mode != "no_edits":
-    Path('added.py').write_text('new = False')
+    Path('added.py').write_text({added.replace("True", "False")!r} if mode == "zero_context" else "new = False")
 if mode == "restore":
     Path("gone").write_text("restored")
 if mode == "staged_owned":
@@ -929,6 +939,8 @@ else:
     init = dict(type="system", subtype="init", session_id=sid, model=model,
                 slash_commands=[] if mode == "unavailable" else ["simplify"])
     emit(**init)
+    if mode == "oversized":
+        emit(type="system", session_id=sid, data="PRIVATE-payload" * 80000)
     # Native tools, including an Agent before any Bash result, belong to Claude.
     if mode != "no_assistant":
         emit(type="assistant", session_id=None if mode=="missing_event_sid" else sid,
@@ -976,11 +988,13 @@ else:
     os.execvp("git", ["git", *args])
 """)
         shim.chmod(0o700)
+    if mode == "stale_parent":
+        harness["CLAUDE_SESSION_ID"] = "another-native-session"
     rc, report = cli(harness, "delegate.py", "run", "--request", "-", payload=payload, cwd=caller)
     assert before == (index.read_bytes(), git(caller, "rev-parse", "HEAD"), (caller / "owned.py").read_bytes())
-    assert (caller / "added.py").read_text() == "new = True\n"
+    assert (caller / "added.py").read_text() == added
     assert "PRIVATE-" not in str(report) and "diff --git" not in str(report)
-    if mode in ("unprepared", "wrong_pin", "partial", "legacy", "linked_policy", "shared_policy"):
+    if mode in ("unprepared", "wrong_pin", "partial", "legacy", "linked_policy", "shared_policy", "stale_parent"):
         assert rc == 1 and report["outcome"] == "blocked" and not Path(harness["WORKER_STARTED"]).exists()
         if mode == "partial":
             assert "exact local changes" in report["error"]
@@ -993,7 +1007,7 @@ else:
         return
     assert report["cleanup"] == "complete", report
     if mode in ("success", "no_edits", "same_claude", "sol", "same_codex", "grok", "large", "cache", "dirty",
-                "whitespace", "restore", "background", "mnemonicPrefix", "noPrefix"):
+                "whitespace", "restore", "background", "mnemonicPrefix", "noPrefix", "zero_context"):
         assert rc == 0 and report["outcome"] == "completed", report
         if mode == "background":
             assert report["summary"] == "final"
@@ -1005,9 +1019,9 @@ else:
         assert git(work, "rev-parse", "HEAD").decode().strip() == head
         assert receipt["ignored_files"] == int(mode == "cache")
         assert receipt["diff_sha256"] == hashlib.sha256(patch).hexdigest()
-        edits = git(work, "diff", *prefixes, "--binary", "--no-ext-diff", "--no-textconv", "--no-color", head)
+        edits = git(work, "diff", *diff_options, "--binary", "--no-ext-diff", "--no-textconv", "--no-color", head)
         assert receipt["edits_sha256"] == hashlib.sha256(edits).hexdigest()
-        assert git(work, "diff", *prefixes, "--binary") == edits
+        assert git(work, "diff", *diff_options, "--binary") == edits
         expected = [] if mode == "no_edits" else ["added.py"]
         if mode == "restore":
             expected.append("gone")
@@ -1036,6 +1050,8 @@ else:
             assert "worker reported failure" in report["summary"]
         if mode == "missing_result":
             assert "missing completion" in report["summary"]
+        if mode == "oversized":
+            assert "event exceeds" in report["summary"]
         if mode in ("outside", "staged_outside", "untracked", "changed_head", "skip-worktree", "assume-unchanged"):
             assert "workspace" in report["summary"]
         if mode in ("denied", "private_denial"):

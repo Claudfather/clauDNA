@@ -301,6 +301,10 @@ def _codex_ids() -> set[str]:
     return {sid for name in ("CODEX_THREAD_ID", "CODEX_SESSION_ID") if (sid := os.environ.get(name))}
 
 
+def _claude_ids() -> set[str]:
+    return {sid for name in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID") if (sid := os.environ.get(name))}
+
+
 def _grok_shell() -> bool:
     return os.environ.get("CURSOR_AGENT") == "1" and bool(os.environ.get("CURSOR_CONVERSATION_ID"))
 
@@ -324,7 +328,7 @@ def preflight(store: SessionStore, host: str, provider: str | None = None, *, si
             sid = _grok_parent(store).sid
         else:
             if host == "claude":
-                ids = {sid for key in ("CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID") if (sid := os.environ.get(key))}
+                ids = _claude_ids()
                 conflict = _codex_ids() or _grok_shell() or os.environ.get("GROK_SESSION_ID")
             else:
                 ids, conflict = _codex_ids(), _codex_host_conflict()
@@ -441,7 +445,7 @@ def _review_changes(cwd: str) -> set[str]:
 
 def _patch(cwd: str, *args: str) -> bytes:
     text = _git(cwd, "diff", "--no-ext-diff", "--no-textconv", "--no-color",
-                "--src-prefix=a/", "--dst-prefix=b/", *args)
+                "--src-prefix=a/", "--dst-prefix=b/", "--unified=3", *args)
     return os.fsencode(text + "\n") if text else b""
 
 
@@ -501,7 +505,8 @@ def _cleanup_result(request: Request, digest: str, model: str | None) -> dict:
     _git(cwd, "reset", "--mixed", "--quiet", refs["head"])
     if restored:
         # A restored deletion would otherwise disappear from the diff as untracked.
-        _git(cwd, "--literal-pathspecs", "add", "-N", "--", *restored.split("\0")[:-1])
+        # These exact owned paths were tracked at the base even if now ignored.
+        _git(cwd, "--literal-pathspecs", "add", "-f", "-N", "--", *restored.split("\0")[:-1])
     if _patch(cwd, "--binary") != edits:
         raise DelegationError("workspace changed during cleanup handoff")
     return {**refs, "procedure": "claude_simplify" if request.provider == "claude" else "codex_cleanup",
@@ -1289,6 +1294,8 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
                                 buffer += part
                                 if len(buffer) > RECORD_LIMIT:
                                     observation.invalid, dropping, buffer = True, True, b""
+                                    if observation.simplify and not observation.protocol_problem:
+                                        observation.protocol_problem = "native event exceeds the size limit"
                             if ended:
                                 if not dropping and buffer.strip():
                                     observation.read(buffer)
@@ -1318,13 +1325,17 @@ def _observe(command: list[str], request: Request) -> tuple[int | None, NativeOb
     return exit_code, observation, timed_out, redact_text(tail.decode(errors="replace"))
 
 
-def _check_shell(parent_sid: str, parent_provider: str) -> None:
+def _check_shell(parent_sid: str, parent_provider: str, *, simplify: bool = False) -> None:
     if _grok_shell() and parent_provider != "grok-build":
         raise DelegationError("a Grok Build agent must use its own conversation")
     codex_parent = parent_provider == "codex"
     expected = {parent_sid} if codex_parent else set()
     if _codex_ids() != expected or (codex_parent and _codex_host_conflict()):
         raise DelegationError("request does not match the current Codex identity")
+    if parent_provider == "claude":
+        ids = _claude_ids()
+        if (simplify or ids) and (ids != {parent_sid} or os.environ.get("GROK_SESSION_ID")):
+            raise DelegationError("request does not match the current Claude identity")
 
 
 def _coordination_root(store: SessionStore) -> Path:
@@ -1337,7 +1348,7 @@ def _coordination_root(store: SessionStore) -> Path:
 def run_job(request: Request, store: SessionStore) -> Result:
     # Check shell identity before recovery can change history. A matching caller
     # can still finish pending cleanup when launching new jobs is disabled.
-    _check_shell(request.parent_sid, request.parent_provider)
+    _check_shell(request.parent_sid, request.parent_provider, simplify=request.simplify is not None)
     root = _coordination_root(store)
     path = root / "active.json"
     with ExitStack() as owner:

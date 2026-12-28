@@ -77,7 +77,7 @@ Select an authorized worker before submitting. Use `preflight --simplify`. Add `
 Save the returned JSON privately. On success the prepared checkout is back at the input snapshot with only the proposed edits outstanding. Save the following output privately, outside both checkouts. Match its SHA-256 to `edits_sha256` and inspect `changed_paths`. An empty result is valid.
 
 ```bash
-git -C "$prepared_root" diff --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ --binary "$snapshot" -- > "$patch"
+git -C "$prepared_root" diff --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ --unified=3 --binary "$snapshot" -- > "$patch"
 ```
 
 Verify the original checkout still matches the selected input. Check `git apply --check` from the original root before applying the reviewed patch there. Preserve its index and other work. Test the result and record the parent decision. Never copy a directory or include ignored artifacts. The receipt reports their count in `ignored_files`. After verified integration, reverse only the saved, unchanged worker edits in the temporary checkout and remove the verified task-created worktree when clean. Inspect any remaining artifacts first. Preserve edits and report the path on conflicts, failure or uncertainty. Never automatically retry.
