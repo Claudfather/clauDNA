@@ -25,6 +25,7 @@ The reaper runs in memory on handoff preparation and resume reads (`/claudna:ses
 | `Decisions` | Item timestamp > 30d old | soft — see "LLM judgment" below; default to drop if no current signal |
 | `Decisions` | Referenced verbatim by a current Next Step | never auto-drop (overrides the TTL soft rule) |
 | `Next Steps` | Commit message since last handoff references the step as done | hard drop, move to Activity with the commit timestamp |
+| `Next Steps` | An `Activity` item with the same or a later time, or the current conversation, says that the step is done. On a handoff, the Activity this session adds counts too | hard drop. Keep the step while any part of it is open, reworded to that part. When only the conversation says so, add an Activity item for it |
 | `Next Steps` | Plan phase referenced is now `✅ COMPLETE`, unless the item is a documentation flag that handoff step 4 rebuilds (its text after the timestamp starts with `Archive (documentation-standard §6):` or `Set terminal statuses (documentation-standard §6):`) | hard drop |
 | `Next Steps` | Pure timestamp | never drop by TTL alone |
 | Any of `Activity` / `Decisions` / `Open Questions` / `Next Steps` | Section exceeds 10 bullets after other rules apply | drop oldest-first until ≤ 10 bullets remain (capacity cap, regardless of TTL) |

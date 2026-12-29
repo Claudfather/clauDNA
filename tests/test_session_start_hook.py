@@ -272,6 +272,15 @@ class TestSessionStartHook:
         assert "- which section?\n- which fixture?" in out
         assert all(text not in out for text in ("finished step", "resolved question", "unrelated activity"))
 
+    def test_a_finished_step_can_retire_without_a_commit_here(self):
+        """Work done in another checkout never reaches this directory's git log (#394)."""
+        skills = Path(__file__).resolve().parent.parent / "skills"
+        rules = (skills / "_shared/reaper-rules.md").read_text(encoding="utf-8")
+        steps = [line for line in rules.splitlines() if line.startswith("| `Next Steps` |")]
+        assert any("`Activity` item" in line and "is done" in line and "hard drop" in line for line in steps)
+        merge = (skills / "session/handoff.md").read_text(encoding="utf-8").split("### 6. Merge")[1]
+        assert "drop each Next Step that the merged Activity records as done" in merge.split("### 7.")[0]
+
     def test_legacy_section_labels_and_issue_lines_keep_the_newest_bullets(self, tmp_path):
         directory = tmp_path / ".claude"
         directory.mkdir()
