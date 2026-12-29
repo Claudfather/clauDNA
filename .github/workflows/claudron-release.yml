@@ -85,6 +85,7 @@ jobs:
           printf '%s\n' "$TAG" > contracts/claudron.ref
           make deps-contract
           python3 scripts/sync_claudron_contract.py --ref "$TAG"
+          python3 scripts/generate_package_support.py
           python3 scripts/claudron_bump.py changelog "$TAG"
           git switch -c "${{ steps.branch.outputs.name }}"
           git -c user.name="github-actions[bot]" -c user.email="41898299+github-actions[bot]@users.noreply.github.com" \

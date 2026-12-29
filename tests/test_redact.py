@@ -200,6 +200,22 @@ class TestCliFileMode:
         assert FAKE["aws_access_key_id"] not in b.read_text()
 
 
+    def test_names_only_the_files_it_changed(self, tmp_path):
+        clean, dirty = tmp_path / "title.txt", tmp_path / "body.md"
+        clean.write_text("fix: keep the date\n")
+        dirty.write_text(f"key {FAKE['github_pat']}\n")
+        command = [sys.executable, str(REDACT_PY), str(clean), str(dirty)]
+        first = subprocess.run(command, capture_output=True, text=True, check=True)
+        assert first.stdout == f"redact.py: {dirty}: masked\n"
+        assert subprocess.run(command, capture_output=True, text=True, check=True).stdout == ""
+
+    def test_a_missing_file_fails(self, tmp_path):
+        proc = subprocess.run(
+            [sys.executable, str(REDACT_PY), str(tmp_path / "none.md")], capture_output=True, text=True, check=False
+        )
+        assert proc.returncode == 1 and "not redacted" in proc.stderr
+
+
 class TestConnectionStrings:
     """DB/service URLs with embedded credentials — the neon `query` verb's
     DATABASE_URL is the primary neon credential and slips every prefix rule."""
@@ -389,6 +405,24 @@ class TestCurrentShapes:
     def test_a_begin_line_quoted_with_no_key_after_it_is_left_alone(self):
         text = 'F2: it opens with "-----BEGIN ' + 'RSA PRIVATE KEY-----" and stops\nF3: README typo'
         assert redact_text(text) == text
+
+    @pytest.mark.parametrize("indent", ["", "    "])
+    def test_a_quoted_begin_line_keeps_the_text_before_a_later_key(self, indent):
+        begin, end = "-----BEGIN " + "RSA PRIVATE KEY-----", "-----END " + "RSA PRIVATE KEY-----"
+        key = "+aB3/" * 12
+        block = "\n".join(indent + line for line in (begin, key, end))
+        prose = f"F2: the file starts with `{begin}`\nF3: README typo\nF4: dead link\n"
+        out = redact_text(prose + block + "\nF5: old name")
+        assert out.startswith(prose) and out.endswith("F5: old name")
+        assert key not in out and MASK in out
+
+    @pytest.mark.parametrize("prefix", ["  ", "> "])
+    def test_a_cut_off_indented_or_quoted_key_before_a_whole_one_is_masked(self, prefix):
+        begin, end = "-----BEGIN " + "RSA PRIVATE KEY-----", "-----END " + "RSA PRIVATE KEY-----"
+        first, second = "+aB3/" * 12, "/Xy9+" * 12
+        out = redact_text(f"{prefix}{begin}\n{prefix}{first}\nF3: README typo\n{begin}\n{second}\n{end}")
+        assert first not in out and second not in out
+        assert "\nF3: README typo\n" in out
 
     def test_a_cut_off_encrypted_block_is_masked_through_its_headers(self):
         # Proc-Type/DEK-Info headers and the blank line after them must not stop
