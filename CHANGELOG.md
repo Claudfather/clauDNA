@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Fixed
 - **An unattended handoff takes about 40 percent less time.** `/claudna:session handoff --auto` reads one short file and saves first. It no longer reads the interactive instructions and the guides they point to, looks up pull requests or searches plans. It writes `State` without `open_prs` and `in_flight_branches`, leaves clean-up by age to `resume`, and adds documentation flags only without `--auto`. On Claude Code the skill now states this session's ID. In a small made-up project the time from request to saved file fell from 22.5 to 13.0 seconds (median of three). (#311)
+- **A save keeps what your host wrote into the handoff.** A handoff or checkpoint used to replace a session's own handoff file without the block that a host such as Claudlobby had put there, and stopped refreshing `.claude/session.md` once that file held one. Both files now get the new handoff and keep every such block unchanged at the end. (#402)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
