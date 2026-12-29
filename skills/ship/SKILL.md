@@ -68,7 +68,9 @@ Example: `feat: add product search functionality`
       - `## Summary` — what changed and why
       - `## Test plan` — testing done
       - `## Notes for reviewers` — anything reviewers should look at closely (risky areas, deliberate omissions, follow-ups); omit only when there's genuinely nothing to call out
-11. Include the shared evidence decision and reason in the PR verification note.
+11. Include the shared evidence decision and reason in the PR verification note,
+    written into the body file before the check in step 10. A later edit of the PR
+    text goes through the same check first.
     For selected media only, embed native attachment links and provenance/results,
     then verify the saved PR's rendering and, for video, playback per
     `../_shared/visual-evidence.md`. Do not claim delivered media from links alone

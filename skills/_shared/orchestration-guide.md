@@ -270,7 +270,7 @@ Run it over any research or findings file that captured command output before th
 Run the same command on every file whose text goes to GitHub or another place outside this computer: titles, bodies, edits, reviews and comments. Run it on the exact file that will be sent, after the last change to it.
 
 - **It fails or is not found:** post nothing, and say that the check could not run.
-- **It prints `masked` for a file:** a secret may have been in the text. Show the masked lines, never the value, and post only after the person says yes. With nobody to ask (`--auto`, headless), stop and report `blocked`.
+- **It prints `masked` for a file:** a secret may have been in the text. Show the masked lines, never the value, and post only after the person says yes. A second run on the same file prints nothing; the yes is still needed. With nobody to ask (`--auto`, headless), stop and report `blocked`.
 - **Exit 0 and no output:** post.
 
 ---

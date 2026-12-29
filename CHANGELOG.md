@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Security
-- **Text is checked for secrets before it is posted.** `/claudna:publish`, `ship`, `file-github-issue`, `ironclad`, `review-work`, plan updates and worktree agents run the bundled check on the exact titles, bodies and comments that go to GitHub. If something was masked you see it and decide. With `--auto` nothing is posted. If the check cannot run, nothing is posted either, and the skill says so. (#519, #239)
+- **Text is checked for secrets before it is posted.** `/claudna:publish`, `ship`, `file-github-issue`, `ironclad`, `review-work`, plan updates and worktree agents run the bundled check on the exact titles, bodies and comments that go to GitHub or Notion. If something was masked you see it and decide. With `--auto` nothing is posted. If the check cannot run, nothing is posted either, and the skill says so. (#519, #239)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes

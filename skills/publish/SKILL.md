@@ -229,7 +229,7 @@ Write the title, the markdown body after the frontmatter, and the comma-separate
 python3 -B "<claudna-root>/scripts/redact.py" <title-file> <body-file>
 ```
 
-If it fails, or masks something and nobody confirms, do not post. This holds for every GitHub adapter.
+If it fails, or masks something and nobody confirms, do not post. This holds for the GitHub and Notion adapters.
 
 Labels come from `tags:` — skills express severity/priority as tags (`priority:critical`, `security`, `auto-audit`, …); publish maps `tags` → `--label` and creates any missing labels. The `--repo` flag is required; if `repos:` is set in frontmatter with exactly one repo, infer from that.
 
@@ -279,7 +279,7 @@ Create a Notion page via the MCP Notion tool:
    - `status:` → select property
    - `tags:` → multi-select property
    - `created:` → date property
-2. Set page body to the markdown content after frontmatter.
+2. Write the title and the markdown content after frontmatter to two files in `<scratch>` and run `python3 -B "<claudna-root>/scripts/redact.py" <title-file> <body-file>` (§7, as above). Set the page title and body from these files.
 3. After creating, add the Notion page URL to the source doc's `links:` frontmatter field only when the source is not a canonical artifact. For a canonical artifact, preserve it and record the URL in the current-owner private publication receipt.
 
 Requires the Notion MCP server to be configured. If not available, report the error clearly.
