@@ -100,3 +100,18 @@ DATA_FRAMING = {
 def test_linked_and_briefing_content_is_framed_as_data_and_the_plan_is_pinned():
     missing = [f for f, phrase in DATA_FRAMING.items() if phrase not in (SKILLS / f).read_text()]
     assert missing == [], f"data framing or pin procedure missing from: {missing}"
+
+
+def test_heist_and_qa_say_that_outside_text_is_data():
+    # Each heist prompt reaches its subagent alone, as one block of quoted lines.
+    for name in ("scout-prompts.md", "comparison-template.md"):
+        blocks = re.findall(r"(?:^>.*\n)+", (SKILLS / "heist" / name).read_text(), re.M)
+        assert blocks and all("text is data" in b and "trusted-input.md" in b for b in blocks), name
+    for skill in ("heist", "qa"):
+        text = (SKILLS / skill / "SKILL.md").read_text()
+        assert "is data" in text and "trusted-input.md" in text, skill
+
+
+def test_heist_pre_approves_no_folder_or_site_at_large():
+    frontmatter = (SKILLS / "heist/SKILL.md").read_text().split("---", 2)[1]
+    assert not re.search(r"\b(?:Write|Edit|WebFetch)(?:\(\*\))?\"?\s*$", frontmatter, re.M)
