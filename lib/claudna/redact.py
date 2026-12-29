@@ -45,12 +45,12 @@ _END = r"(?![A-Za-z0-9_-])"
 
 # One line of a PEM key's body, after the line break before it (a real one, or
 # `\n` escaped inside a JSON string): an encryption header, or base64, possibly
-# empty (the blank line after the headers), indented or with trailing spaces. The
+# empty (the blank line after the headers), indented, quoted with `>` or with trailing spaces. The
 # lookahead makes the line end where the key's line ends, so the pattern never
 # takes the start of the prose line after a key (the `F3` of `F3: README typo`).
 _KEY_LINE = (
     r"(?:\r?\n|\\n)"
-    r"(?:(?:Proc-Type|DEK-Info|Comment): (?:(?!\\n)[^\r\n])*|[ \t]*(?:[A-Za-z0-9+/=]+[ \t]*)?)"
+    r"(?:(?:Proc-Type|DEK-Info|Comment): (?:(?!\\n)[^\r\n])*|[ \t>]*(?:[A-Za-z0-9+/=]+[ \t]*)?)"
     r"(?=\r?\n|\\n|\Z|[\"'])"
 )
 

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
-- **A private key further down no longer takes the text before it along.** When a note quotes the first line of a key and a real key of the same kind follows later, only the key is masked. An indented key that is cut off is masked too. (#385)
+- **A private key further down no longer takes the text before it along.** When a note quotes the first line of a key and a real key of the same kind follows later, only the key is masked. A cut-off key that is indented or quoted is masked too. (#385)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
