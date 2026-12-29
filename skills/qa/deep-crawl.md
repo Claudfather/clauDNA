@@ -67,7 +67,7 @@ python3 -B "<claudna-root>/scripts/crawl_page.py" console "<scratch>/jobs/job-00
 
 ## Interaction testing (standard)
 
-With `--auto`, skip the button click test and all of the deep testing below unless the site runs on this computer ("Autonomous Mode" in `SKILL.md`).
+With `--auto`, skip the button click test (step 3) and everything under "Deep interactive testing" unless the site runs on this computer ("Autonomous Mode" in `SKILL.md`).
 
 For each route, use Playwright to:
 

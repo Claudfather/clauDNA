@@ -255,7 +255,7 @@ When `--auto` is set:
 }
 ```
 
-- `outcome` is `completed` on success, `blocked` if base URL is unreachable, no routes were discovered or the browser cannot start.
+- `outcome` is `completed` on success, `partial` when `--deep` was asked for and left out (item 2), `blocked` if base URL is unreachable, no routes were discovered or the browser cannot start.
 - `--deep` mode produces additional artifacts; if `--deep` was used, add `deep_findings: N` to artifacts.
 
 `--auto` and `--deep` can be combined: `--auto --deep --local` runs a full interactive crawl with canonical artifact output, no human in the loop. Issue filing additionally requires explicit `--output github`.
