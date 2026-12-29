@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **No more false "orphaned file" warnings.** The check now counts a file that any other file of the same skill names, by path or link, not only what `SKILL.md` names in backticks ([#509](https://github.com/Claudfather/clauDNA/issues/509)).
 - **`review-work` can read a pull request with more than 300 files.** `gh pr diff` refuses those; the skill now says to read the diff from git, and what the file list leaves out if there is no clone ([#547](https://github.com/Claudfather/clauDNA/issues/547)).
+- **`ship` and `worktree` say merge for a branch that is already pushed.** A rebase there ended in a refused push ([#607](https://github.com/Claudfather/clauDNA/issues/607)).
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes

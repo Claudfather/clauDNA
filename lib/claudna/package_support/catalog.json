@@ -908,7 +908,7 @@
     "skills/_shared/documentation-standard.md": "74220b079783b9e2c2bacd9c35bb3c09290d5acd6c1f8c37465c2971c3df647f",
     "skills/_shared/infra-cli-contract.md": "820e5db70c7b6da88cc97fa0fadf7b4013130f25c881c24e2c10347be1b935db",
     "skills/_shared/orchestration-guide.md": "c66c17509d699e569b6278fa27ca1dfdddbff20533a9b19410294147a3098141",
-    "skills/_shared/output-guide.md": "6b85adcd806ea24ef289b82a9c30d26e9d8af85534b7c48535764789c0a61914",
+    "skills/_shared/output-guide.md": "eb43d61b96db708d1dd7e010af9397824e5084da4a4e9143f88642369580a174",
     "skills/_shared/planning-standard.md": "e3d019f188ff24e6c21428c6b696aa2242eb811b2db0f5e9064747a9a1869d8d",
     "skills/_shared/pre-handoff-checklist.md": "aeef1c5ebfe82592b384fb7a9e21f531b7fea1c2d9cf35682e710e055f036345",
     "skills/_shared/reaper-rules.md": "b75b063e8b31781a922c0d20878b1e00cf18ba96b3a73a446d6b991f4e570b44",
@@ -1036,7 +1036,7 @@
     "skills/review-work/SKILL.md": "fe06d7a6691d86f0c5dceab1f7b6e673654df88ae0a87c2b08326b094410b411",
     "skills/review-work/changes.md": "f3ac2041c25960bf129010c3006bf494fc9731f8334f24c21401bf68850be1a7",
     "skills/review-work/multi-pr.md": "cbc52aaf6baaea123a53de9fa0666d4f591830bebd63976c4488e5b781705d68",
-    "skills/review-work/pr.md": "32556528a4c24c9c85a176c0407271023a3d9851849bb6a62801a40acce77fec",
+    "skills/review-work/pr.md": "be8bd76602f84bc51d994e00e43498431a76640438be0443ff6d157f1b5904f2",
     "skills/review-work/red-flags-and-rationalizations.md": "ba512b5cb77462011b5d20682ecdeeaf09cfde3a0355689a7ce1103b80ef2fc7",
     "skills/review-work/referee.md": "fcc891396ec1bc908ade3feb23ba10ba4b72cd8005adc9377aaf013ec64c08f6",
     "skills/review-work/review-dimensions.md": "8a6b226c279f829040998b94db78ae9fd17e5e784b3e6d8329706946bbb343e2",
@@ -1049,7 +1049,7 @@
     "skills/session/name.md": "edcc36e4c9c1409a745aa21fb46e37296ba3c14a298bd645702420faa1e810b9",
     "skills/session/resume.md": "cd9230f8634eae3ae58a8bd5d33cda3afd2ddca6c30369cfb4102fd9767abb34",
     "skills/session/templates.md": "1ded25e5074bf6d8a738d08e1c4504bb0fa13e223396ceaf0318f4edad5a3317",
-    "skills/ship/SKILL.md": "ae225ff6651779fd9303b35bf22479a063042f7df9de6459e5cef2d66bd61888",
+    "skills/ship/SKILL.md": "5504b2e8eeb0dfacd27aec32b6bf0f900a9a3b6845dc60f55338c195acae6a82",
     "skills/skill-scaffold/SKILL.md": "8b1e355533f37d73903a912fd20b59807d72416490e2219ad9417620e3d1e6b0",
     "skills/sync-branches/SKILL.md": "ee239925a37a71936497a6043b3c15e605037e9838baa37c319e25953f66aa04",
     "skills/synthesize/SKILL.md": "fb7231b650dc715d9e9c679093ef497605893e99d75b407854426d27db6e654e",
@@ -1060,9 +1060,9 @@
     "skills/vercel/status.md": "f8e68bd8240de7a26a888fccfb1e79f1a9a344db44e3a752ed31175e9d924c14",
     "skills/verify-completion/SKILL.md": "8ead1f37e9e0ee45cd317d75146b632eb94bc5d8f7d56cd5818aaedf1b778226",
     "skills/weigh-development-paths/SKILL.md": "75cc4f2cb50bc2cc9d00ebac9c6dea55eff222c26fd4fd33148d9f23df8eba04",
-    "skills/worktree/SKILL.md": "309aee1089836793582bf6a568481164a0af6062ba2a60df475a4a1b96019753",
+    "skills/worktree/SKILL.md": "283275e8ff34f805feb1055f57aa8dc6b855476b4756ecaaf956d748e2d96184",
     "skills/worktree/bootstrap-commands.md": "0bb43b2a49fb014977b7ed4af77b01bcb8e5599225af27950eb5fc0184d7f3ae",
-    "skills/worktree/common-pitfalls.md": "2382fe69ae365b4a6bfb42973125fd0d1c4e450b8f6756cffb9c91175a52f431",
+    "skills/worktree/common-pitfalls.md": "fb45ffacae7284a96245f6ddd349c0819fbc2b98fab591074ecdb1f483ed9524",
     "skills/worktree/subagent-prompt-template.md": "b4da9f9f2ed3fbb192a31e15b3bb95cbd1ebbae220df40b2d2e68f4c013e4879"
   }
 }

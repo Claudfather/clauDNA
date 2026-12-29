@@ -15,7 +15,7 @@ requires:
 Choose one mode. The default opens a PR. Only explicit merge mode can land an existing PR.
 
 - **Commit mode** — stage and commit locally, push if tracked. No PR. (`/claudna:ship commit`, or say "commit"/"quick commit")
-- **PR mode** (default) — rebase onto the base branch, verify, review the diff, commit, push, open a PR. (`/claudna:ship`, `/claudna:ship pr`, or say "ship")
+- **PR mode** (default) — merge the newest base branch in, verify, review the diff, commit, push, open a PR. (`/claudna:ship`, `/claudna:ship pr`, or say "ship")
 
 - **Merge mode** — `/claudna:ship merge <PR>` with a current Polish handoff. Go directly to Merge mode.
 
@@ -55,7 +55,7 @@ Example: `feat: add product search functionality`
 
 1. Run `git status` to see what files have changed.
 2. Run `git diff` to review the changes.
-3. **Detect the base branch** (usually `main`, fall back to `master`). Fetch and merge/rebase `origin/<base>` into the current branch. Resolve conflicts — never discard work.
+3. **Detect the base branch** (usually `main`, fall back to `master`). Fetch and merge `origin/<base>` into the current branch; rebase instead only if the branch was never pushed, or if the project's own rules ask for it. Resolve conflicts — never discard work.
 4. Run `/claudna:verify-completion`'s discipline against the full test suite, lint, and types. Must pass fully — no "most tests pass" rationalizations.
 5. Review the diff via `/claudna:review-work changes` — catches structural issues, unintended side effects, and safety problems before a human reviewer sees them.
 6. Bump version and update CHANGELOG, if the project uses them — check the project's own CLAUDE.md for its convention. Skip silently if the project doesn't version this way.
@@ -106,7 +106,7 @@ If you catch yourself thinking any of these, STOP — you are about to commit or
 - Staging with `git add -A` without first running `git status` — Step 1/2 exist for a reason. You need to know what's about to be committed. Untracked files, modified configs, and accidental changes all get swept in by `-A`.
 - Writing a commit message before reading the diff — The message describes the change. You can't describe what you haven't read.
 - Using "misc" or "various" in the commit message — These words mean you're committing unrelated changes together. Split them into separate commits.
-- "The parent branch will still be current" — always fetch fresh state before rebasing in PR mode; don't trust a base branch you checked earlier in the session.
+- "The parent branch will still be current" — always fetch fresh state before you update the branch in PR mode; don't trust a base branch you checked earlier in the session.
 
 ## Common Rationalizations
 
