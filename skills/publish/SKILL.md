@@ -223,13 +223,13 @@ gh issue create \
   --label "$(cat <labels-file>)"
 ```
 
-Write the title, the markdown body after the frontmatter, and the comma-separated labels to those three files, in `<scratch>`, with the Write tool first. Text in them never goes into the command itself. Then, before `gh issue create`, check what goes out for secrets (`../_shared/orchestration-guide.md` §7, "Before text is posted"):
+Write the title, the markdown body after the frontmatter, and the comma-separated labels to those three files, in `<scratch>`, with the Write tool first. Text in them never goes into the command itself. Then check them for secrets (`../_shared/orchestration-guide.md` §7, "Before text is posted"):
 
 ```bash
 python3 -B "<claudna-root>/scripts/redact.py" <title-file> <body-file>
 ```
 
-If it fails, or masks something and nobody confirms, do not post.
+If it fails, or masks something and nobody confirms, do not post. This holds for every GitHub adapter.
 
 Labels come from `tags:` — skills express severity/priority as tags (`priority:critical`, `security`, `auto-audit`, …); publish maps `tags` → `--label` and creates any missing labels. The `--repo` flag is required; if `repos:` is set in frontmatter with exactly one repo, infer from that.
 
@@ -237,7 +237,7 @@ After creating:
 1. Add the issue URL to the source doc's `links:` frontmatter field only when the source is not a canonical artifact. For a canonical artifact, preserve it and record the URL in the current-owner private publication receipt.
 2. Report the issue URL.
 
-**In-place update (`--update <issue#|url>`).** When the caller names an existing issue — a re-forged plan body, an epic gaining its phase-issues table, a corrected audit — replace that issue's body instead of creating anything. Run `python3 -B "<claudna-root>/scripts/redact.py" <rendered-body-file>` first, under the same rule as for a new issue:
+**In-place update (`--update <issue#|url>`).** When the caller names an existing issue — a re-forged plan body, an epic gaining its phase-issues table, a corrected audit — replace that issue's body instead of creating anything. Run `python3 -B "<claudna-root>/scripts/redact.py" <rendered-body-file>` first (§7, as above):
 
 ```bash
 gh issue edit <number> --repo <owner>/<repo> --body-file <rendered-body-file>
@@ -247,7 +247,7 @@ Rules: dedup is skipped (the target is explicit); the title is never changed (`g
 
 ### Adapter: github-pr
 
-Format the doc as a PR description body. Write the formatted text to a file in `<scratch>` with the Write tool, for the caller to pass as `gh pr create --body-file <file>`. Run `python3 -B "<claudna-root>/scripts/redact.py" <file>` on it under the same rule as for a new issue, and hand over nothing if that fails:
+Format the doc as a PR description body. Write the formatted text to a file in `<scratch>` with the Write tool, for the caller to pass as `gh pr create --body-file <file>`. Run `python3 -B "<claudna-root>/scripts/redact.py" <file>` on it (§7, as above) before you hand it over:
 
 ```
 ## Summary

@@ -175,7 +175,7 @@ Max file size: the Contents API hard-limits at 100MB. For files over ~1MB the AP
    TITLEFILE="<scratch>/issue-title.txt"
    LABELFILE="<scratch>/issue-labels.txt"
    ```
-   Write the title into `$TITLEFILE` the same way, and the effective labels, comma-separated, into `$LABELFILE`. The title and labels never go into the command itself. Then run `python3 -B "<claudna-root>/scripts/redact.py" "$TITLEFILE" "$TMPFILE"` once more. If it fails, or masks something that the preview did not show as masked, do not file: go back to step 5.
+   Write the title into `$TITLEFILE` the same way, and the effective labels, comma-separated, into `$LABELFILE`. The title and labels never go into the command itself. Then run `python3 -B "<claudna-root>/scripts/redact.py" "$TITLEFILE" "$TMPFILE"` once more: this is the text that goes out. If it fails or masks anything, do not file; go back to step 5.
 2. Retain the exact substituted, confirmed body under the preflighted `<artifacts>/issues/<issue-slug>/issue.md` without overwriting an unrelated file with private modes. Verify its hash matches `$TMPFILE` before filing, and preserve it on every outcome. Recheck the preflighted private receipt destination before issuing the create. Then file the issue with the effective label set from step 3:
    ```sh
    gh issue create \
