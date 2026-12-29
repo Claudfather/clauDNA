@@ -67,5 +67,5 @@ For the selected verb, read ONLY its depth file in this skill directory and foll
 - **Atomic writes:** submit the complete v2 content to `session-store handoff-write`; do not create shell temp files or use `mv`.
 - **Capture-off:** `CLAUDNA_SESSION_STORE=0` disables background checkpointing. An explicit user-requested manual handoff may still persist with verified native identity; it does not initialize lifecycle state. Artifact-only cross-session discovery requires explicit public-context opt-in.
 - **No compound commands:** separate parallel tool calls; `allowed-tools` patterns match simple commands only.
-- **`--auto` is silent:** no questions, reaper as the only pruning mechanism, and a §10.C structured result (per `../_shared/orchestration-guide.md`) as the final output — `"skill": "session"` with `"mode"` inside `artifacts`.
+- **`--auto` is silent:** no questions, no pruning by hand (the reaper on `resume`, the rules in `handoff-auto.md` on `handoff`), and a §10.C structured result (per `../_shared/orchestration-guide.md`) as the final output — `"skill": "session"` with `"mode"` inside `artifacts`.
 - **Speed over thoroughness:** resume under 30 seconds; handoff under 60 with `--auto`; checkpoint faster than both.

@@ -53,10 +53,12 @@ HANDOFF
 ```
 
 - **Open work comes first.** Every step still to do and every unanswered question goes in, with the file, branch or number that the next session needs. Keep Activity and Decisions to what it cannot see in Git.
-- New bullets get the time from step 1 and go after the older ones. One line each, at most 10 in a section; past that, drop the oldest. Leave out an empty section.
+- New bullets get the time from step 1 and go after the older ones. One line each, at most 10 in a section. Past that, drop the oldest Activity and Decisions, but join open questions or steps that belong together: open work is never dropped for room. Leave out an empty section.
 - Keep the file's bullets as they are, with their times. Drop one only when this conversation shows that the step is done or the question is answered. The next `resume` does the full clean-up.
 - `State` is written new each time. Do not look up pull requests, branches or plans for it.
 - Keep a `## Workflow Evidence (session-owned)` section unchanged, directly after the header. Only when this session has an interrupted workflow whose record is not in the file yet, add it as [workflow continuity](../_shared/workflow-continuity.md) says.
+
+This is a requested handoff, so it is saved with session capture off too: do not add `--background`.
 
 If the command refuses the document, correct what it names and send it once more. Never write the file another way, and never run `continuity publish` after it.
 
