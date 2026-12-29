@@ -265,6 +265,14 @@ python3 -B "<claudna-root>/scripts/redact.py" <findings-file>
 
 Run it over any research or findings file that captured command output before that file is returned or published. What the redactor masks is exactly what `tests/test_redact.py` tests, one case per shape: vendor-prefixed keys, a value named by its context (a secret-named assignment, a secret flag, an auth header, `curl -u user:password`, a URL password), PEM private keys, and long mixed-case tokens. It leaves git SHAs, UUIDs, and `file:line` references intact, so a bare UUID-shaped or lowercase-hex token with nothing naming it passes through. It is idempotent — a redundant pass is harmless.
 
+#### Before text is posted
+
+Run the same command on every file whose text goes to GitHub or another place outside this computer: titles, bodies, edits, reviews and comments. Run it on the exact file that will be sent, after the last change to it.
+
+- **It fails or is not found:** post nothing, and say that the check could not run.
+- **It prints `masked` for a file:** a secret may have been in the text. Show the masked lines, never the value, and post only after the person says yes. A second run on the same file prints nothing; the yes is still needed. With nobody to ask (`--auto`, headless), stop and report `blocked`.
+- **Exit 0 and no output:** post.
+
 ---
 
 ## 8. Archive Convention

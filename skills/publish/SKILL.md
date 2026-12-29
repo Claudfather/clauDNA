@@ -223,7 +223,13 @@ gh issue create \
   --label "$(cat <labels-file>)"
 ```
 
-Write the title, the markdown body after the frontmatter, and the comma-separated labels to those three files, in `<scratch>`, with the Write tool first. Text in them never goes into the command itself.
+Write the title, the markdown body after the frontmatter, and the comma-separated labels to those three files, in `<scratch>`, with the Write tool first. Text in them never goes into the command itself. Then check them for secrets (`../_shared/orchestration-guide.md` §7, "Before text is posted"):
+
+```bash
+python3 -B "<claudna-root>/scripts/redact.py" <title-file> <body-file>
+```
+
+If it fails, or masks something and nobody confirms, do not post. This holds for the GitHub and Notion adapters.
 
 Labels come from `tags:` — skills express severity/priority as tags (`priority:critical`, `security`, `auto-audit`, …); publish maps `tags` → `--label` and creates any missing labels. The `--repo` flag is required; if `repos:` is set in frontmatter with exactly one repo, infer from that.
 
@@ -231,7 +237,7 @@ After creating:
 1. Add the issue URL to the source doc's `links:` frontmatter field only when the source is not a canonical artifact. For a canonical artifact, preserve it and record the URL in the current-owner private publication receipt.
 2. Report the issue URL.
 
-**In-place update (`--update <issue#|url>`).** When the caller names an existing issue — a re-forged plan body, an epic gaining its phase-issues table, a corrected audit — replace that issue's body instead of creating anything:
+**In-place update (`--update <issue#|url>`).** When the caller names an existing issue — a re-forged plan body, an epic gaining its phase-issues table, a corrected audit — replace that issue's body instead of creating anything. Run `python3 -B "<claudna-root>/scripts/redact.py" <rendered-body-file>` first (§7, as above):
 
 ```bash
 gh issue edit <number> --repo <owner>/<repo> --body-file <rendered-body-file>
@@ -241,7 +247,7 @@ Rules: dedup is skipped (the target is explicit); the title is never changed (`g
 
 ### Adapter: github-pr
 
-Format the doc as a PR description body. Write the formatted text to a file in `<scratch>` with the Write tool, for the caller to pass as `gh pr create --body-file <file>`:
+Format the doc as a PR description body. Write the formatted text to a file in `<scratch>` with the Write tool, for the caller to pass as `gh pr create --body-file <file>`. Run `python3 -B "<claudna-root>/scripts/redact.py" <file>` on it (§7, as above) before you hand it over:
 
 ```
 ## Summary
@@ -273,7 +279,7 @@ Create a Notion page via the MCP Notion tool:
    - `status:` → select property
    - `tags:` → multi-select property
    - `created:` → date property
-2. Set page body to the markdown content after frontmatter.
+2. Write the title and the markdown content after frontmatter to two files in `<scratch>` and run `python3 -B "<claudna-root>/scripts/redact.py" <title-file> <body-file>` (§7, as above). Set the page title and body from these files.
 3. After creating, add the Notion page URL to the source doc's `links:` frontmatter field only when the source is not a canonical artifact. For a canonical artifact, preserve it and record the URL in the current-owner private publication receipt.
 
 Requires the Notion MCP server to be configured. If not available, report the error clearly.
@@ -300,7 +306,7 @@ No changes made.
 
 ## Rules
 
-- **Never modify the doc body.** Only the documented frontmatter updates are allowed for noncanonical sources. Canonical artifacts remain immutable during publication; record returned links in the private receipt.
+- **Never modify the doc body.** The secret check masks only the copy in `<scratch>` that goes out, never the source. Only the documented frontmatter updates are allowed for noncanonical sources. Canonical artifacts remain immutable during publication; record returned links in the private receipt.
 - **Validate before publishing.** Invalid frontmatter or a missing body skeleton = no publish.
 - **One source of truth.** The markdown file is authoritative. Published outputs (issues, Notion pages) are copies — they may go stale.
 - **Report what you did.** After every publish, output: destination, URL/path, and any frontmatter updates made.

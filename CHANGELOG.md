@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **A private key further down no longer takes the text before it along.** When a note quotes the first line of a key and a real key of the same kind follows later, only the key is masked. A cut-off key that is indented or quoted is masked too. (#385)
 
+### Security
+- **Text is checked for secrets before it is posted.** `/claudna:publish`, `ship`, `file-github-issue`, `ironclad`, `review-work`, plan updates and worktree agents run the bundled check on the exact titles, bodies and comments that go to GitHub or Notion. If something was masked you see it and decide. With `--auto` nothing is posted. If the check cannot run, nothing is posted either, and the skill says so. (#519, #239)
+
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
 - **Delegate cleanup uses a prepared worktree.** Use `prepare` and `simplify` in place of `native_simplify`. Claude gets only `/simplify` and keeps its background settings. The receipt identifies the input diff and proposed edits.

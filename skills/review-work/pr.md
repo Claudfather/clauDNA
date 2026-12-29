@@ -90,7 +90,7 @@ Present findings from Critical to Low with evidence and concrete fixes. Include 
 
 For `--private` return the verified report to the caller and stop before any prompt or posting.
 
-Ask user: **"Want me to post this review to the PR?"** Options: post as-is, edit first, or keep local. Write the review text to `<review-file>`, a file in `<scratch>` (`../_shared/orchestration-guide.md` §1), with the Write tool, then run `gh pr review <number>` with `--approve`, `--request-changes`, or `--comment`, and `--body-file <review-file>`. Post each file-level comment with `gh api repos/<owner>/<repo>/pulls/<number>/comments --input <comment-file>`, where `<comment-file>` is the comment as JSON (`body`, `commit_id`, `path`, `line`) written to `<scratch>` with the Write tool. Confirm when posted.
+Ask user: **"Want me to post this review to the PR?"** Options: post as-is, edit first, or keep local. Write the review text to `<review-file>`, a file in `<scratch>` (`../_shared/orchestration-guide.md` §1), with the Write tool, then run `gh pr review <number>` with `--approve`, `--request-changes`, or `--comment`, and `--body-file <review-file>`. Post each file-level comment with `gh api repos/<owner>/<repo>/pulls/<number>/comments --input <comment-file>`, where `<comment-file>` is the comment as JSON (`body`, `commit_id`, `path`, `line`) written to `<scratch>` with the Write tool. Before posting, run `python3 -B "<claudna-root>/scripts/redact.py"` on each of these files (`<claudna-root>` per `../_shared/claudna-root.md`). If it fails, or masks something and the user does not confirm, do not post (`../_shared/orchestration-guide.md` §7, "Before text is posted"). Confirm when posted.
 
 ## Notes
 

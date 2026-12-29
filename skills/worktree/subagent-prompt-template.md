@@ -1,6 +1,6 @@
 # Subagent Prompt Template
 
-Use this template for each Task tool call when launching subagents into worktrees.
+Use this template for each Task tool call when launching subagents into worktrees. Before you send it, replace `<claudna-root>` with the plugin's absolute root, per `../_shared/claudna-root.md`.
 
 ```
 WORKTREE: /absolute/path/to/repo-worktrees/<branch>
@@ -35,6 +35,6 @@ For Python: use `./venv/bin/python` and `./venv/bin/pytest` directly — never `
 1. Run tests to verify your changes work
 2. Commit your changes with a descriptive message
 3. Push the branch: git push -u origin <branch-name>
-4. Create a PR: write the title and body to files under the supplied `<SCRATCH>` path, then run gh pr create --base main --title "$(cat <title-file>)" --body-file <body-file>. Never create an OS-temp or guessed directory, and never put the title or body into the command itself. Keep canonical task reports and plans under `<ARTIFACTS>` on every outcome.
+4. Create a PR: write the title and body to files under the supplied `<SCRATCH>` path. Run python3 -B "<claudna-root>/scripts/redact.py" <title-file> <body-file> on them: if it fails or prints "masked", do not create the PR and report that instead. Otherwise run gh pr create --base main --title "$(cat <title-file>)" --body-file <body-file>. Never create an OS-temp or guessed directory, and never put the title or body into the command itself. Keep canonical task reports and plans under `<ARTIFACTS>` on every outcome.
 5. Report back: the PR URL and a summary of what was done
 ```
