@@ -884,7 +884,7 @@
     "plugin-hooks/hooks.json": "e812da49eb9ecb8c1ad4f5e192fd2b8db1a6f72fd8fd2153f3c37d919d26997c",
     "plugin-hooks/lib/state-dir.sh": "8a6d25fdf080b344da646c54cabbbf9cb676d0b17300d1740b26765ad3f1c0d5",
     "plugin-hooks/notify.sh": "1436435cc4ac1d6ada5eca53f4e87584fffdcf637e6429db056d0b49a0cdb4a2",
-    "plugin-hooks/precompact-reflect.sh": "1663f6c91f74aee9703ddfda53eaf6caf3836481f8dc059a2bca8d0856770c9f",
+    "plugin-hooks/precompact-reflect.sh": "f1e2aaf72a36ec0225bca640ba535a7066bb0e9c0623ab28671613a70bc8f92f",
     "plugin-hooks/pretooluse-permissions.sh": "0c4a04d3e9e26566d020ef412cd11cdce5e13cc543f96dddfaf07826e4bb22ae",
     "plugin-hooks/session-start.sh": "8d1699f8330003de6f09ddd6ae6d505f18f8d0d4ce1b91d15b07b265979a9149",
     "plugin-hooks/session-store.sh": "55cba4de8aebea9ac440976d4a889f933f84fb7811b300fa0edfb1f842a0b16a",

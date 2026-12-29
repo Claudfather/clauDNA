@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- **The reminder before `/compact` says how to go on.** It read as if `/claudna:capture` had to run first, which does not help without a vault. It now says in one sentence that the next `/compact` goes through either way, and which setting turns the reminder off. (#308)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
