@@ -336,18 +336,61 @@ def test_invalid_first_handoff_creates_no_owner_or_publication(store, workspace,
     assert not store.session("first").paths.dir.exists()
 
 
+REFERENCES = (b"<!-- claudlobby first-adoption canonical references begin -->\r\n"
+              b'{"task": "fixture"}\r\n<!-- claudlobby first-adoption canonical references end -->\r\n')
+# The byte 0xFF is not UTF-8: a block is kept whatever it holds.
+NOTE = b"<!-- site note begin -->\n- kept as it is \xff \n<!-- site note end -->\n"
+
+
 @pytest.mark.parametrize("options", [(), ("--no-publish",)], ids=["handoff", "checkpoint"])
-def test_legacy_copy_refuses_to_drop_host_references(store, workspace, monkeypatch, capsys, options):
+def test_a_save_keeps_the_blocks_others_wrote_in_both_files(store, workspace, monkeypatch, capsys, options):
+    """The model leaves the blocks out of what it sends; the files keep their own, the last one last."""
+    handle = opened(store, "current", workspace)
     legacy = workspace / ".claude" / "session.md"
     legacy.parent.mkdir()
-    previous = (b"old capture\n<!-- claudlobby first-adoption canonical references begin -->\r\n"
-                b'{"task": "fixture"}\r\n<!-- claudlobby first-adoption canonical references end -->\r\n')
-    legacy.write_bytes(previous)
+    legacy.write_bytes(b"old capture\n" + NOTE + b"## Next Steps\n- old step\n" + REFERENCES)
+    handle.paths.handoff.write_bytes(handoff(workspace, "first save").encode() + NOTE)
+
+    for note in ("new capture", "a later capture"):  # the second save must not stack them
+        code, result = write(store, monkeypatch, capsys, handle.sid, workspace, note, *options)
+        assert code == 0 and result["legacy_copy"]["status"] == "written"
+        assert legacy.read_bytes() == handoff(workspace, note).encode() + NOTE + REFERENCES
+        assert handle.paths.handoff.read_bytes() == handoff(workspace, note).encode() + NOTE
+
+
+def test_a_block_sent_back_changed_gives_way_to_the_one_in_the_file(workspace):
+    new = handoff(workspace, "new").encode()
+    sent = new + NOTE.replace(b"kept", b"edited") + b"## Decisions\n- one\n"
+    assert continuity._keep_foreign_blocks(b"old\n" + NOTE, sent) == new + b"## Decisions\n- one\n" + NOTE
+
+
+def test_a_marker_without_its_pair_is_not_a_block_and_hides_none(workspace):
+    sent = handoff(workspace, "new").encode()
+    lone = b"<!-- other begin -->\ntext\n"
+    assert continuity._keep_foreign_blocks(lone, sent) == sent
+    assert continuity._keep_foreign_blocks(lone + NOTE, sent) == sent + NOTE
+
+
+def test_a_block_that_fills_the_file_never_refuses_the_save(store, workspace, monkeypatch, capsys):
+    """The session's own handoff is saved with it; the copy reports that it could not follow."""
     handle = opened(store, "current", workspace)
-    code, result = write(store, monkeypatch, capsys, handle.sid, workspace, "new capture", *options)
-    assert code == 0 and handle.paths.handoff.read_text() == handoff(workspace, "new capture")
-    assert result["legacy_copy"]["status"] == "failed"
-    assert legacy.read_bytes() == previous
+    legacy = workspace / ".claude" / "session.md"
+    legacy.parent.mkdir()
+    big = NOTE.replace(b"as it is", b"x" * (continuity.HANDOFF_LIMIT - len(NOTE)))
+    legacy.write_bytes(big)
+    handle.paths.handoff.write_bytes(big)
+    code, result = write(store, monkeypatch, capsys, handle.sid, workspace, "new")
+    assert code == 0 and handle.paths.handoff.read_bytes() == handoff(workspace, "new").encode() + big
+    assert result["legacy_copy"]["status"] == "failed" and legacy.read_bytes() == big
+
+
+def test_the_copy_never_adds_host_references_that_the_file_does_not_hold(workspace):
+    legacy = workspace / ".claude" / "session.md"
+    legacy.parent.mkdir()
+    legacy.write_text("old capture\n")
+    result = continuity.write_legacy_copy(handoff(workspace, "new") + REFERENCES.decode(),
+                                          origin={"cwd": str(workspace)}, env={})
+    assert result["status"] == "failed" and legacy.read_text() == "old capture\n"
 
 
 def test_copy_accepts_an_unchanged_final_reference_block_and_refuses_ambiguous_markers(workspace):

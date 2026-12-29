@@ -126,7 +126,7 @@ if [ -f "$HANDOFF" ]; then
     recent_bullets() {
         awk -v section="$1" -v limit="$2" '
             $0 ~ ("^#+ *" section) { active = 1; next }
-            /^#+ / { active = 0; next }
+            /^#+ / || /^<!-- .+ begin -->/ { active = 0; next } # the block of a host ends the file, and is no bullet list
             active && /^- / { lines[count++ % limit] = $0 }
             END { for (i = 1; i <= limit && i <= count; i++) print lines[(count - i) % limit] }
         ' "$HANDOFF" 2>/dev/null || true

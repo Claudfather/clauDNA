@@ -134,15 +134,18 @@ latest recorded working directory or a directory in the same verified Git
 worktree. The recorded repository name alone cannot identify a worktree.
 An absent or unverified origin, including a capture-off session without
 lifecycle records, skips the copy and leaves the session-owned write intact.
-The copy is the same bytes, written atomically, and only over an existing
+The copy is the same handoff, written atomically, and only over an existing
 regular file in a real `<cwd>/.claude/` directory. It never creates the file or
 the directory, because a repository can track `.claude/` without ignoring
 `session.md`; it never follows a symlink at either, and never fails the
 session-owned write. Handoffs with the
 [session-owned workflow evidence section](../../skills/session/templates.md#format-rules)
 stay in the session store. A private session's handoff without that section
-remains eligible within its project. An existing host-owned canonical references
-block must remain byte-for-byte identical at the end of the copy. A host refresh
+remains eligible within its project. A block between `<!-- <name> begin -->` and
+`<!-- <name> end -->` lines belongs to the host. Both the copy and the
+session-owned write keep those of the file they replace, byte for byte and in
+their order, at the end of the new one. The copy never adds or changes the host's
+canonical references. A host refresh
 envelope, ambiguous markers, or a file too large to inspect causes the copy to
 report `failed` and preserves the existing file. The check inspects the current
 file before the atomic replacement. A host write between those operations can

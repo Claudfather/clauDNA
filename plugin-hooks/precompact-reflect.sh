@@ -4,7 +4,7 @@
 #
 # On the first compaction attempt per session, blocks compaction and instructs
 # Claude to run /claudna:capture first (a bare capture distills the session).
-# On the second attempt (after capture has run), allows compaction to proceed.
+# On the second attempt, allows compaction to proceed, captured or not.
 #
 # Capture-prompt defer:
 # Claudron's engine also ships a PreCompact prompt. Exactly one participant may
@@ -168,7 +168,8 @@ MARKER_DIR="${SESSION_DIR}/hooks"
 MARKER="${MARKER_DIR}/reflected"
 
 if [ -f "$MARKER" ]; then
-    # Capture already ran this session — allow compaction
+    # The reminder was given once — allow compaction, whether or not a capture ran.
+    # Without a vault a capture may have nowhere to save, so it is never a condition.
     rm -f "$MARKER"
     exit 0
 fi
@@ -177,4 +178,4 @@ fi
 # new (noclobber); if it cannot be, fail open rather than block every compaction.
 mkdir -p -m 700 "$MARKER_DIR" 2>/dev/null || exit 0
 ( set -C; : > "$MARKER" ) 2>/dev/null || exit 0
-printf '{"decision":"block","reason":"Run /claudna:capture to distill session learnings before compacting. Then run /compact again."}\n'
+printf '{"decision":"block","reason":"Run /claudna:capture to distill session learnings before compacting, or skip it: the next /compact in this session goes through either way, and CLAUDNA_PRECOMPACT_REFLECT=0 turns this reminder off."}\n'
