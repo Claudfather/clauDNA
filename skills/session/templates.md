@@ -31,6 +31,8 @@ in_flight_branches:
 - <ISO-8601 UTC> — <what the next session should start with>
 ```
 
+`handoff-auto.md` repeats this format so that an unattended handoff needs one file. Change both together.
+
 ## Format rules
 
 - Every bullet under Activity / Decisions / Open Questions / Next Steps starts with an ISO-8601 UTC timestamp followed by ` — ` (em-dash with spaces). The reaper parses on this format.
