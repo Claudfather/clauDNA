@@ -21,7 +21,7 @@ def test_the_unattended_handoff_needs_no_other_file_and_no_network():
 
 
 def test_the_document_it_shows_is_one_the_writer_accepts():
-    document = AUTO.split("<<'HANDOFF'\n")[1].split("HANDOFF\n")[0]
+    document = AUTO.split("```markdown\n")[1].split("```\n")[0]
     document = document.replace("<absolute path to the session working directory>", "/work")
     document = document.replace("<the time from step 1>", "2026-12-29T12:00:00Z")
     fields, evidence = _validate_handoff(document)

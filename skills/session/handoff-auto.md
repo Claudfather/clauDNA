@@ -14,6 +14,7 @@ In one message, as separate parallel calls:
 - `git stash list`
 - `date -u +%Y-%m-%dT%H:%M:%SZ`
 - `session-store paths --session <native-sid> --host <host> --kind handoff`
+- `session-store scratch --session <native-sid> --host <host> --label handoff`, which prints a new folder of this session
 
 A call that fails, such as `git` outside a repository, leaves its field out. Do not repeat it.
 
@@ -23,10 +24,15 @@ Read the path that `paths` printed. If there is no such file, this is the first 
 
 ### 3. Write
 
-Compose the whole document from the conversation and the file you just read, and send it in one command:
+Compose the whole document from the conversation and the file you just read. In one message, first write it with the Write tool to `<scratch>/handoff.md`, in the folder that `scratch` printed, then save it:
 
 ```sh
-session-store handoff-write --session <native-sid> --host <host> --json <<'HANDOFF'
+session-store handoff-write --session <native-sid> --host <host> --json < <scratch>/handoff.md
+```
+
+The document:
+
+```markdown
 ---
 cwd: <absolute path to the session working directory>
 last_updated: <the time from step 1>
@@ -49,7 +55,6 @@ stashes: <count>
 
 ## Next Steps
 - <ISO-8601 UTC> — <what is still to do>
-HANDOFF
 ```
 
 - **Open work comes first.** Every step still to do and every unanswered question goes in, with the file, branch or number that the next session needs. Keep Activity and Decisions to what it cannot see in Git.
@@ -60,7 +65,7 @@ HANDOFF
 
 This is a requested handoff, so it is saved with session capture off too: do not add `--background`.
 
-If the command refuses the document, correct what it names and send it once more. Never write the file another way, and never run `continuity publish` after it.
+If the command refuses the document, correct what it names in that file and save once more. Never write the handoff itself with another tool, and never run `continuity publish` after it.
 
 ### 4. Report
 
