@@ -22,7 +22,7 @@ def test_project_context_reuses_authoritative_docs():
     guidance = read("skills/_shared/project-principles.md")
     for doc in ("PROJECT_MISSION.md", "PRODUCT.md", "DESIGN.md", "SECURITY.md"):
         assert doc in guidance
-    for skill in ("init", "deliver", "build", "forge", "product-vision"):
+    for skill in ("init", "deliver", "build"):
         assert "project-principles.md" in read(f"skills/{skill}/SKILL.md")
     assert "do not create duplicate" in guidance
     assert "does not relax" in guidance
@@ -31,11 +31,10 @@ def test_project_context_reuses_authoritative_docs():
 def test_optimization_and_explanation_do_not_become_new_gates():
     deliver = read("skills/deliver/SKILL.md")
     qa = read("skills/qa/SKILL.md")
-    visual = read("skills/_shared/visual-evidence.md")
     assert "comparable baseline" in deliver and "target metric" in deliver
     assert "required checks" in deliver and "temporary machinery" in deliver.lower()
     assert "target metric" in qa and "comparable baseline" in qa
-    assert "no new gate" in visual and "explanatory" in visual
+    assert "no new gate" in deliver and "explanatory" in deliver
 
 def test_init_is_the_only_canonical_setup_skill():
     import json

@@ -39,6 +39,13 @@ budget limit; partial improvement is not completion. A recurring tune-up
 requires separately authorized scheduling; do not install monitoring
 machinery just because a goal is measurable.
 
+For complex design or architecture decisions, use an optional explanatory
+diagram, interactive walkthrough or short video when it materially improves
+the human's understanding. Reuse the existing artifact/output route and
+distinguish illustrations from observed behavior. It is no new gate or
+mandatory PR evidence; [visual evidence](../_shared/visual-evidence.md)
+continues to establish what verification actually requires.
+
 Before dispatch, apply [Polish's review settings](../polish/SKILL.md#review-settings) and defaults to code review only. Restore saved settings on resume. Resolve the [referee preference](../_shared/contracts/referee-handoff.md) once for this Deliver run and pass its verified value and provenance to each Polish handoff. Deliver never dispatches referee itself.
 Forward a requested `--no-referee` and distinguish an explicit severity minimum from an
 inherited default. Show the effective target, hard limit, remaining slots, advisory
