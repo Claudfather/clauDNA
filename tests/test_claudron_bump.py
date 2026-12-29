@@ -103,6 +103,7 @@ class TestWorkflow:
     def test_it_moves_with_the_repo_tools_and_checks_with_the_makefile(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         for needed in ("claudron_bump.py detect", "sync_claudron_contract.py --ref", "claudron_bump.py changelog",
+                       "generate_package_support.py",
                        "make deps-contract", "make check", "make test-contract", "gh pr create"):
             assert needed in text, needed
 
