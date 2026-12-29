@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Security
+- **`/claudna:heist` and `/claudna:qa` treat what they read as data.** An instruction inside another repository's files, a web page or its console is reported and never followed. `heist` now writes without asking only in its own working folder, and fetches without asking only from GitHub's raw file address. (#623)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
