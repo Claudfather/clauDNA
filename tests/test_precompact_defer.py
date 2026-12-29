@@ -275,6 +275,14 @@ class TestTwoAttemptProtocolIntactWhenPrompting:
                                engine_version=None, session_id="two-attempt", with_jq=with_jq)
         assert code2 == 0 and out2.strip() == "" and not marker.exists()
 
+    def test_the_block_says_how_to_go_on_without_a_capture(self, tmp_path):
+        """No vault, no engine and no capture between the two attempts: the text names both ways on (#308)."""
+        _, out = run_hook(tmp_path, engine_version=None, session_id="no-vault")
+        reason = json.loads(out)["reason"]
+        assert "the next /compact in this session goes through either way" in reason
+        assert "CLAUDNA_PRECOMPACT_REFLECT=0" in reason
+        assert run_hook(tmp_path, engine_version=None, session_id="no-vault") == (0, "")
+
 
 class TestOptOutStillWins:
     """The historical opt-out short-circuits before any defer logic."""
