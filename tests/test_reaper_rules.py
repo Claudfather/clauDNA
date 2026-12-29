@@ -12,4 +12,4 @@ def test_an_open_question_goes_only_when_answered_or_its_own_subject_is_closed()
     assert len(drops) == 2
     assert drops[0].startswith("The question is answered")
     assert drops[1].startswith("The question's own subject") and "In doubt, keep it" in drops[1]
-    assert any("14d" in rule and action.startswith("never drop by age") for _, rule, action in rows)
+    assert any("14d" in rule and action == "never drop by age" for _, rule, action in rows)

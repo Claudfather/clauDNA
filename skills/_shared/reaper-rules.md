@@ -20,7 +20,7 @@ The reaper runs in memory on handoff preparation and resume reads (`/claudna:ses
 | `Workflow Evidence (session-owned)` | One active record outside the four reaped lists | Preserve the selected locator while the action outcome is unknown |
 | `Activity` | Item timestamp > 7d old | hard drop |
 | `Activity` | Item references a PR/branch that no longer exists | hard drop |
-| `Open Questions` | Item timestamp > 14d old | never drop by age; keep with one `(stale-flagged YYYY-MM-DD)` suffix |
+| `Open Questions` | Item timestamp > 14d old | never drop by age |
 | `Open Questions` | The question is answered, by the handoff itself or by the live scan | drop |
 | `Open Questions` | The question's own subject, the one thing it asks about, is a PR that is now closed or merged, or a plan phase that is now complete. A PR or phase named as context, as an example or as a place to send the answer is not the subject. In doubt, keep it | drop |
 | `Decisions` | Item timestamp > 30d old | soft — see "LLM judgment" below; default to drop if no current signal |
