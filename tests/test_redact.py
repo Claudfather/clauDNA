@@ -200,6 +200,22 @@ class TestCliFileMode:
         assert FAKE["aws_access_key_id"] not in b.read_text()
 
 
+    def test_names_only_the_files_it_changed(self, tmp_path):
+        clean, dirty = tmp_path / "title.txt", tmp_path / "body.md"
+        clean.write_text("fix: keep the date\n")
+        dirty.write_text(f"key {FAKE['github_pat']}\n")
+        command = [sys.executable, str(REDACT_PY), str(clean), str(dirty)]
+        first = subprocess.run(command, capture_output=True, text=True, check=True)
+        assert first.stdout == f"redact.py: {dirty}: masked\n"
+        assert subprocess.run(command, capture_output=True, text=True, check=True).stdout == ""
+
+    def test_a_missing_file_fails(self, tmp_path):
+        proc = subprocess.run(
+            [sys.executable, str(REDACT_PY), str(tmp_path / "none.md")], capture_output=True, text=True, check=False
+        )
+        assert proc.returncode == 1 and "not redacted" in proc.stderr
+
+
 class TestConnectionStrings:
     """DB/service URLs with embedded credentials — the neon `query` verb's
     DATABASE_URL is the primary neon credential and slips every prefix rule."""

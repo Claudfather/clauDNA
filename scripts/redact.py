@@ -33,6 +33,7 @@ def main() -> int:
     reported and the rest are still redacted, and the exit status is non-zero
     if any failed. A file that is not valid UTF-8 is still redacted, its other
     bytes kept as they were. A symlink is refused rather than written through.
+    A file that changed is named on stdout, so a caller knows before it posts it.
     """
     paths = sys.argv[1:]
     if not paths:
@@ -45,7 +46,10 @@ def main() -> int:
             if target.is_symlink():
                 raise OSError("a symlink; not writing through it")
             text = target.read_text(encoding="utf-8", errors="surrogateescape")
-            target.write_text(redact_text(text), encoding="utf-8", errors="surrogateescape")
+            clean = redact_text(text)
+            target.write_text(clean, encoding="utf-8", errors="surrogateescape")
+            if clean != text:
+                print(f"redact.py: {path}: masked")
         except OSError as exc:
             failed += 1
             print(f"redact.py: {path}: not redacted ({exc.strerror or exc})", file=sys.stderr)
