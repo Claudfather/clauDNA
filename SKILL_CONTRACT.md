@@ -15,7 +15,7 @@ Every skill lives under `skills/<name>/`. The directory contents:
 | `SKILL.md` | **Yes** | The skill itself — frontmatter + procedural body |
 | `<topic>.md` | Optional | Supporting reference files referenced from `SKILL.md` (e.g. `subagent-prompts.md`, `audit-checklist.md`, `severity-categories.md`) |
 | `help.md` | Optional | What the skill answers to `--help` (§3.1) |
-| `references/` | Optional | Subdirectory for grouped reference material (used by `init-project`) |
+| `references/` | Optional | Subdirectory for grouped reference material (used by `init`) |
 
 Hard rules:
 - The directory **name** is the skill's slash-command name (e.g. `/product-vision` lives at `skills/product-vision/`).

@@ -54,7 +54,7 @@ Optional, in any order:
 1. **Recommended `settings.json` tweaks** — permissions, statusLine, sandbox config. See [SETUP_GUIDE §3](./SETUP_GUIDE.md#3-bootstrapping-claudesettingsjson).
 2. **Snowflake setup** — only if you use the Snowflake skills. See [SETUP_GUIDE §5](./SETUP_GUIDE.md#5-snowflake-key-pair-authentication).
 3. **Shell aliases** — power-user worktree commands. See [SETUP_GUIDE §6](./SETUP_GUIDE.md#6-shell-configuration).
-4. **Project setup** — in any project, run `/claudna:init-project` to generate `CLAUDE.md` and `CHANGELOG.md`.
+4. **Project setup** — in any project, run `/claudna:init` to generate project instructions and `CHANGELOG.md`. To inspect personal instructions across hosts, run `/claudna:init global show both`.
 
 ### Headless / CI / Docker
 
@@ -171,7 +171,7 @@ uses the two selected files. It leaves them unchanged and starts no new investig
 |-------|-------------|
 | `/find-skills` | Discover and install new agent skills |
 | `/heist` | Raid a GitHub repo, or a local folder or file, for skills, config patterns, and novel approaches |
-| `/init-project` | Set up CLAUDE.md, CHANGELOG.md, and .claude/ for a new or existing project |
+| `/init` | Set up project instructions or manage explicit global developer preferences |
 | `/file-github-issue` | File a GitHub issue from a screenshot + short description |
 | `/github-activity-report` | GitHub activity stats (PRs, commits, contributors) over a time window |
 | `/using-claudna` | Orient in the skill set + Installation Health diagnostic (replaces the old skill-health diagnostic) |
@@ -242,7 +242,7 @@ Claude Code manages its plugin cache and update lifecycle. Use the [host lifecyc
 
 ## Project Template
 
-`project-template/` provides starter project instructions and `.claude/` settings. These are packaged setup resources; enabling the plugin does not apply them to your project. Copy them manually or use `/claudna:init-project`:
+`project-template/` provides starter project instructions and `.claude/` settings. These are packaged setup resources; enabling the plugin does not apply them to your project. Copy them manually or use `/claudna:init`:
 
 | File | Purpose |
 |------|---------|

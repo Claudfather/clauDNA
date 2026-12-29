@@ -8,7 +8,7 @@ Generated internal plans/reports default to the current native session's private
 
 ## 1. Directory Layout
 
-Every repo initialized with `/claudna:init-project` has this structure:
+Every repo initialized with `/claudna:init` has this structure:
 
 ```
 <repo-root>/
@@ -175,7 +175,7 @@ grep -rL "^status:" documentation/archive/ --include="*.md"
 
 ## 9. PROJECT_MISSION.md
 
-Lives at repo root (not in `documentation/`). Contains a one-paragraph mission statement: what this project does, who it's for, what success looks like. Read by `/claudna:product-vision` to anchor ideation. Created by `/claudna:init-project`, refined by `/mission`.
+Lives at repo root (not in `documentation/`). Contains a one-paragraph mission statement: what this project does, who it's for, what success looks like. Read by `/claudna:product-vision` to anchor ideation. Created by `/claudna:init`, refined by `/mission`.
 
 ## 10. The Two Documentation Planes
 
@@ -197,7 +197,7 @@ Consumers find the shared-docs root through two doors, env first:
 1. **Env override**, by mode — not a precedence chain: engine present ⇒ `CLAUDRON_VAULT_PATH`; no engine ⇒ `SHARED_DOCS_PATH` (raw tree). User-managed; no clauDNA skill ever sets env vars.
    - `CLAUDRON_VAULT_PATH` is **Claudron's** name, owned by [its `documentation/specs/CLI_CONTRACT.md` §Environment](https://github.com/Claudfather/Claudron/blob/main/documentation/specs/CLI_CONTRACT.md#environment) — how the engine resolves a vault is not restated here or downstream; changing it is a PR against that repo.
    - **`CLAUDRON_VAULT` (no `_PATH`) was removed** in Claudron 0.3.0. Neither the engine nor clauDNA reads it; honoring it would resolve a different vault than the engine does. Tell users to rename it.
-2. **CLAUDE.md section:** a section headed exactly `## Shared Documentation`. `/claudna:init-project`'s shared-docs seam step is the sole producer; `/claudna:recall` and `/claudna:index` parse it.
+2. **CLAUDE.md section:** a section headed exactly `## Shared Documentation`. `/claudna:init`'s shared-docs seam step is the sole producer; `/claudna:recall` and `/claudna:index` parse it.
 
 The section format is parseable, not prose:
 

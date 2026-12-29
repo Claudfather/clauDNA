@@ -52,7 +52,7 @@ On a stale head, changed scope, reserved decision, unverifiable report or unrela
 
 ## Engineering Philosophy
 
-Read `engineering-principles.md` in this skill directory. Every decision during review and implementation is filtered through those principles (first principles, simple design, modularity, clean implementation, separation of concerns). Code that doesn't meet them doesn't merge.
+Read the applicable [project principles](../_shared/project-principles.md) and `engineering-principles.md` in this skill directory. Every decision during review and implementation is filtered through those principles (first principles, simple design, modularity, clean implementation, separation of concerns). Code that doesn't meet them doesn't merge.
 
 ## Command Execution Rules
 

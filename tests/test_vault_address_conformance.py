@@ -290,7 +290,7 @@ class TestGateRejectsARestatedLadder:
         assert _errors(tmp_path) == []
 
     def test_names_on_separate_lines_are_not_a_restatement(self, tmp_path: Path):
-        """`init-project` checks each var in its own operational step. Naming
+        """`init` checks each var in its own operational step. Naming
         both across a file is normal; enumerating them as an order is not."""
         errs = _errors(
             tmp_path,

@@ -59,7 +59,7 @@ def test_selected_routes_do_not_require_the_excluded_scaffold_on_codex():
 
 def test_host_specific_memory_and_project_targets_are_explicit():
     assert 'On Codex' in read('skills/recall/SKILL.md')
-    text = read('skills/init-project/SKILL.md')
+    text = read('skills/init/SKILL.md')
     assert 'AGENTS.md' in text and 'preserve' in text
     assert 'CLAUDNA_STATE_DIR' in read('skills/audit/repo-health/repo-health.md')
     assert 'actual loaded' in read('agents/neon-analyst.md')

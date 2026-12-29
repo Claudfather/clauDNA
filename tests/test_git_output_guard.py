@@ -263,7 +263,7 @@ def _skill_grants(skill: str) -> list[str]:
     return skill_checks._parse_allowed_tools_entries(parsed[0].get("allowed-tools"))
 
 
-@pytest.mark.parametrize("skill", ["heist", "development-retro", "qa", "init-project"])
+@pytest.mark.parametrize("skill", ["heist", "development-retro", "qa", "init"])
 def test_a_skill_grants_git_log_and_diff_only_in_a_form_its_steps_run(skill):
     """None of these skills' steps runs git log or git diff with arguments of its own choosing."""
     loose = [g for g in _skill_grants(skill) if re.fullmatch(r"Bash\(git (diff|log|show) \*\)", g)]
@@ -271,5 +271,5 @@ def test_a_skill_grants_git_log_and_diff_only_in_a_form_its_steps_run(skill):
 
 
 def test_init_project_grants_the_git_log_its_steps_name():
-    assert "Bash(git log --oneline)" in _skill_grants("init-project")
-    assert "git log --oneline" in (_ROOT / "skills" / "init-project" / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[2]
+    assert "Bash(git log --oneline)" in _skill_grants("init")
+    assert "git log --oneline" in (_ROOT / "skills" / "init" / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[2]

@@ -1,21 +1,58 @@
 ---
-name: init-project
+name: init
 user-invocable: true
 disable-model-invocation: true
-description: "Use when setting up a new project or adding shared project instructions (CLAUDE.md or AGENTS.md), CHANGELOG.md and documentation to an existing project."
+description: "Use when initializing project instructions or managing personal developer preferences across Claude Code and Codex. Replaces /init-project."
+argument-hint: "[project | global [show|update|sync] [claude|codex|both]]"
 allowed-tools: Read(*), Write(*), Edit(*), Glob(*), Grep(*), Bash(git log --oneline), Bash(git tag *), Bash(ls *), Bash(mkdir *), Bash(command -v *), Bash(claudron status *)
 requires:
   - cli: claudron
     reason: "Optional — Step 6.5 vault detection only; every ladder branch degrades when absent and announces it with the standard notice in ../_shared/claudron-engine.md §3.1 (this is a soft dependency, not a functional requirement)"
 ---
 
-# Initialize Project
+# Initialize
 
 > **Codex:** Read `../_shared/codex-tools.md` before following this skill. Apply its tool, root and dispatch mappings throughout.
 
 Set up a project with standard clauDNA configuration: `CLAUDE.md`, `CHANGELOG.md`, `PROJECT_MISSION.md`, the `documentation/` planning structure, and the shared-docs seam (a `## Shared Documentation` section in CLAUDE.md — Step 6.5). Works for both new repos and existing projects that lack these files.
 
 The files this user explicitly asks to initialize (`AGENTS.md`/`CLAUDE.md`, `CHANGELOG.md`, `PROJECT_MISSION.md`, setup templates, and the requested project scaffold) remain project-owned outputs at the selected project root. Follow `../_shared/orchestration-guide.md` §1 only for private intermediate research or a generated status report; do not relocate project instructions/config or user-authored files into session artifacts. If a status report is requested, persist its sanitized copy under `<artifacts>`; missing/conflicting/unverified native identity or permission denial means omit that persistence, with no cwd/operation fallback. No session-only report means no session allocation.
+
+## Global developer preferences
+
+Select this branch only when the user explicitly chooses `global` or asks to
+manage their personal developer instructions. The default project invocation
+remains unchanged; an explicit `project` also selects it. In global mode,
+skip the project procedure (including Git, vault and project scaffolding).
+
+- `global show` (or `global` alone) is read-only: identify which host(s) the user
+  wants to manage and read only their actual user instruction files. Default
+  to the current supported host; `both` explicitly includes both. On Cursor or
+  an unknown host, require a Claude Code or Codex target rather than editing
+  unrelated instructions. The normal paths are
+  `~/.claude/CLAUDE.md` (Claude Code) and `~/.codex/AGENTS.md` (Codex); honor a
+  configured host home when verified. Report missing files and useful
+  differences without exposing unrelated private content.
+- `global update`: interpret the user's requested behavioral change, identify
+  the intended host(s), and preserve unrelated existing instructions. Add or
+  replace only the authorized passage. Create a minimal file if absent and
+  authorized. If a conflict changes the meaning of an existing rule, ask once.
+- `global sync both`: compare the two hosts, identify matching and
+  host-specific passages, then propose a minimal reconciliation of shared
+  preferences. Do not copy the whole file blindly; require explicit approval
+  of the source and destinations before writing; reuse an explicit choice in
+  the current request without asking again. Preserve host-specific rules.
+  There is no third copy, new settings store, or automatic synchronization.
+- Resolve and verify each target before editing. Do not follow an unexpected
+  symlink or alter managed instruction files. Do not modify permissions,
+  sandbox rules, tool grants, provider accounts, keys, hooks, plugin settings,
+  or runtime/session-store configuration. Never publish personal instructions
+  to a repository or shared vault. A blocked host is reported, not bypassed.
+- Re-read the exact targets after authorized edits; report the actual changes,
+  any retained differences, and the need for a new host session to load them.
+  A file update is not proof that an already-running session consumed it.
+  Keep global instruction files user-owned, outside the repository.
+  For operational plugin switches, use the existing configuration guide.
 
 ## Codex project target
 
@@ -77,6 +114,11 @@ Project Assessment
 If everything already exists, tell the user and ask if they want to align any of it to the clauDNA template. If none exist, proceed to Step 2. If some exist, note which will be created vs. skipped.
 
 ### Step 2: Gather Project Context
+
+Consult [project principles](../_shared/project-principles.md). Identify existing
+product, design and threat-model guidance and its owning path. Offer only
+missing, useful project guidance within the requested scope; leave unknown
+business/security choices explicit, and do not scaffold empty duplicates.
 
 Ask the user these questions (skip any that are obvious from Step 1):
 
@@ -187,7 +229,7 @@ Cross-project knowledge lives here — see /claudna:recall.
 
 Detection is read-only (`claudron status` is safe to run). **Print-not-execute for anything mutating:** never run `claudron init`, `claudron migrate`, or any other writing claudron command — show the command and let the user run it.
 
-**(b) claudron present, no vault.** `claudron` is on PATH but no vault resolves (no env var, and `claudron status` exits non-zero with a stderr message — it never emits JSON on the no-vault path). Emit the standard degradation notice (`../_shared/claudron-engine.md` §3.1 — the `/claudna:init-project` row, `present-no-vault` wording), then print the remedy — do not run it, and do **not** scaffold a raw tree (it would shadow the vault the user is about to create):
+**(b) claudron present, no vault.** `claudron` is on PATH but no vault resolves (no env var, and `claudron status` exits non-zero with a stderr message — it never emits JSON on the no-vault path). Emit the standard degradation notice (`../_shared/claudron-engine.md` §3.1 — the `/claudna:init` row, `present-no-vault` wording), then print the remedy — do not run it, and do **not** scaffold a raw tree (it would shadow the vault the user is about to create):
 
 ```
 claudron is installed but no vault is initialized. Run:
@@ -196,13 +238,13 @@ claudron is installed but no vault is initialized. Run:
 
 (the path is where your vault will live — pick your own; if the command is
 rejected, the CLI has moved — `claudron --help` shows the current form) then
-re-invoke /claudna:init-project — Step 6.5 will detect the vault and write
+re-invoke /claudna:init — Step 6.5 will detect the vault and write
 the CLAUDE.md section.
 ```
 
 Offer to re-run this step's detection once the user has initialized.
 
-**(c) No claudron.** Emit the standard degradation notice (`../_shared/claudron-engine.md` §3.1 — the `/claudna:init-project` row, `absent` wording) so the user knows a vault was looked for and not found, rather than inferring it from being offered a raw tree. Then offer the minimal raw-tree scaffold. Ask where the shared root should live, defaulting to the **stable absolute `~/shared`** — never a cwd-relative sibling like `../shared`, which fragments the store per parent directory. If the user picks a path *inside this repo*, warn once before proceeding: shared docs are cross-project by doctrine (documentation-standard §10) — an in-repo root silently scopes them to this repo. On yes:
+**(c) No claudron.** Emit the standard degradation notice (`../_shared/claudron-engine.md` §3.1 — the `/claudna:init` row, `absent` wording) so the user knows a vault was looked for and not found, rather than inferring it from being offered a raw tree. Then offer the minimal raw-tree scaffold. Ask where the shared root should live, defaulting to the **stable absolute `~/shared`** — never a cwd-relative sibling like `../shared`, which fragments the store per parent directory. If the user picks a path *inside this repo*, warn once before proceeding: shared docs are cross-project by doctrine (documentation-standard §10) — an in-repo root silently scopes them to this repo. On yes:
 
 1. Create `<root>/knowledge/<repo-name>/`, `<root>/planning/active/`, and `<root>/decisions/` (`mkdir -p`).
 2. Invoke `/claudna:index <root> --recursive` to write the stub INDEX.md files — index is the sole INDEX.md writer; don't write them by hand.
@@ -215,7 +257,7 @@ Offer to re-run this step's detection once the user has initialized.
 Cross-project knowledge lives here — see /claudna:recall.
 ```
 
-The scaffold is the only write this skill makes outside the project, and only at the path the user chose. If the user declines, skip the seam entirely and point at SETUP_GUIDE's "Claudron Integration" section for setting it up later.
+In project mode, the scaffold is the only write this skill makes outside the project, and only at the path the user chose. If the user declines, skip the seam entirely and point at SETUP_GUIDE's "Claudron Integration" section for setting it up later.
 
 ### Step 7: Verify & Confirm
 

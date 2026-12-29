@@ -25,7 +25,7 @@ plugin-hooks/                   → Hook scripts + declarative hook config (rena
   codex-hooks.json              → Codex store + startup wiring; store explicitly selects --host codex
   hooks.json                    → Declarative hook wiring (referenced from .claude-plugin/plugin.json; loaded on plugin enable)
   *.sh                          → Hook scripts referenced from hooks.json via ${CLAUDE_PLUGIN_ROOT}/plugin-hooks/
-project-template/               → Optional project setup resources; applied manually or by init-project
+project-template/               → Optional project setup resources; applied manually or by init
 shell/                          → Optional shell integration; user installs it manually
 snowflake/                      → Optional SnowSQL connection template; user configures it manually
 contracts/                      → Vendored copy of Claudron's `contract --json` (claudron.json) + the release it came from (claudron.ref); CONTRIBUTING § The Claudron contract

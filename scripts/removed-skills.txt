@@ -97,3 +97,5 @@ quick-commit
 # /visual-crawl consolidates into /qa (adds test-and-fix, report-only, canary,
 # benchmark, browse, cookie-setup modes; crawl mode is visual-crawl, carried over).
 visual-crawl
+# /init owns project setup and explicit global developer preferences.
+init-project

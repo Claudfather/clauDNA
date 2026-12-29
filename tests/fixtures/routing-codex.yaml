@@ -82,9 +82,9 @@
       "expect": "index"
     },
     {
-      "id": "coverage-init-project",
+      "id": "coverage-init",
       "utterance": "Initialize shared instructions and changelog for this new project.",
-      "expect": "init-project"
+      "expect": "init"
     },
     {
       "id": "coverage-investigate-app",

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Breaking Changes
+- **Initialize through one command.** The clauDNA project initializer is now `/claudna:init project` (or `/claudna:init`); select `global` to manage personal developer preferences. The old init-project skill is retired, with no compatibility shim.
+
+### Added
+- **Global developer preferences and outcome-driven delivery.** Initialize or reconcile explicitly selected host instructions without touching permissions, project files or vault data; reuse project product/design/security guidance, set measurable goal baselines, and offer explanatory artifacts only when useful.
+
 ### Changed
 - **Moves to Claudron v0.13.0.** `contracts/claudron.ref` names v0.13.0, and output-guide §3 and the setup guide's session-loop link follow. `contracts/claudron.json` is unchanged.
 - **Lint and the Python 3.9 tests cover more.** `make lint` now includes `plugin-hooks/`, and `make test-runtime` runs five more test files ([#508](https://github.com/Claudfather/clauDNA/issues/508)).
