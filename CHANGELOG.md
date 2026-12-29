@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- **Moves to Claudron v0.13.0.** `contracts/claudron.ref` names v0.13.0, and output-guide §3 and the setup guide's session-loop link follow. `contracts/claudron.json` is unchanged.
+- **Lint and the Python 3.9 tests cover more.** `make lint` now includes `plugin-hooks/`, and `make test-runtime` runs five more test files ([#508](https://github.com/Claudfather/clauDNA/issues/508)).
+
 ### Fixed
 - **An unattended handoff takes about a quarter less time.** `/claudna:session handoff --auto` reads one short file and saves first. It no longer reads the interactive instructions and the guides they point to, looks up pull requests or searches plans. It writes `State` without `open_prs` and `in_flight_branches`, leaves clean-up by age to `resume`, and adds documentation flags only without `--auto`. On Claude Code the skill now states this session's ID. In a small made-up project the time from request to saved file fell from 22.5 to 16.4 seconds (median of three). (#311)
 - **A save keeps what your host wrote into the handoff.** A handoff or checkpoint used to replace a session's own handoff file without the block that a host such as Claudlobby had put there, and stopped refreshing `.claude/session.md` once that file held one. Both files now get the new handoff and keep every such block unchanged at the end. (#402)
@@ -13,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An open question stays until it is answered.** Cleaning up a handoff dropped a question that only mentioned a merged pull request, or that was two weeks old. A question now goes only when it is answered or when the thing it asks about is closed; its age no longer matters. The limit of ten per section still applies. (#425)
 - **The reminder before `/compact` says how to go on.** It read as if `/claudna:capture` had to run first, which does not help without a vault. It now says in one sentence that the next `/compact` goes through either way, and which setting turns the reminder off. (#308)
 - **A private key further down no longer takes the text before it along.** When a note quotes the first line of a key and a real key of the same kind follows later, only the key is masked. A cut-off key that is indented or quoted is masked too. (#385)
+- **No more false "orphaned file" warnings.** The check now counts a file that any other file of the same skill names, by path or link, not only what `SKILL.md` names in backticks ([#509](https://github.com/Claudfather/clauDNA/issues/509)).
+- **`review-work` can read a pull request with more than 300 files.** `gh pr diff` refuses those; the skill now says to read the diff from git, and what the file list leaves out if there is no clone ([#547](https://github.com/Claudfather/clauDNA/issues/547)).
+- **`ship` and `worktree` say merge for a branch that is already pushed.** A rebase there ended in a refused push ([#607](https://github.com/Claudfather/clauDNA/issues/607)).
 
 ### Security
 - **Text is checked for secrets before it is posted.** `/claudna:publish`, `ship`, `file-github-issue`, `ironclad`, `review-work`, plan updates and worktree agents run the bundled check on the exact titles, bodies and comments that go to GitHub or Notion. If something was masked you see it and decide. With `--auto` nothing is posted. If the check cannot run, nothing is posted either, and the skill says so. (#519, #239)

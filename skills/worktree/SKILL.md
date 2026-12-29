@@ -72,7 +72,7 @@ If a branch remains checked out in a preserved worktree, omit branch deletion in
 
 1. For each authorized, clean, task-created scratch checkout, remove its recorded absolute path with `git worktree remove <path>`; prune only stale metadata afterward.
 2. Merge eligible reviewed PRs sequentially using the authorized method; use `--delete-branch` only when that branch is owned and no preserved checkout needs it.
-3. Rebase or update remaining branches only within their assigned ownership and merge topology; verify the resulting diff before any authorized push.
+3. Merge the updated base into the remaining branches, only within their assigned ownership and merge topology; verify the resulting diff before any authorized push.
 4. Return to the intended owned checkout. Preserve others' branches and working changes.
 
 ## Verb: prune
