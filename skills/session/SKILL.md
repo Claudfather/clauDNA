@@ -43,14 +43,14 @@ Arguments to dispatch (first token = verb, the rest belong to the verb): $ARGUME
 | Verb | When | Auto | Depth |
 |------|------|------|-------|
 | `resume` | Start of a new session — read the handoff, reap, scan live state, brief | yes | `resume.md` |
-| `handoff` | End of a session — capture, reap, write the handoff | yes | `handoff.md` |
+| `handoff` | End of a session — capture, reap, write the handoff | yes | `handoff.md`; with `--auto`, `handoff-auto.md` instead |
 | `checkpoint` | Mid-session save — append new items, no reaping, no ceremony | yes | `checkpoint.md` |
 | `name` | Label the session for `/resume` discovery | no | `name.md` |
 | `list`, `show`, `timeline`, `failures` | Look back at what the session store recorded: past sessions, one session's events, recurring tool failures | yes | `history.md` |
 
 For the selected verb, read ONLY its depth file in this skill directory and follow it exactly — never load another verb's depth.
 
-[`templates.md`](./templates.md) is the one exception, because it is not a verb depth: it holds the v2 content format, reaper rules, migration notes, and narrow source-level stable surface. Load it alongside the verb's depth file whenever a verb reads or writes continuity.
+[`templates.md`](./templates.md) is the one exception, because it is not a verb depth: it holds the v2 content format, reaper rules, migration notes, and narrow source-level stable surface. Load it alongside the verb's depth file whenever a verb reads or writes continuity. `handoff --auto` skips it: its depth file holds the format.
 
 **No verb token → deterministic inference only (F2, epic #165), rules checked in order — first match wins:**
 - Fresh session (little prior conversation) and a unique scoped handoff resolves → `resume` (checked first: the read-only mode wins any tie).
@@ -60,7 +60,7 @@ For the selected verb, read ONLY its depth file in this skill directory and foll
 
 ## Shared conventions
 
-- **Identity:** use the actual native SID and host from a qualified host surface. Never derive one from cwd, time, or an operation ID. Missing or conflicting identity means no continuity write.
+- **Identity:** use the actual native SID and host from a qualified host surface. On Claude Code the host is `claude` and this session's ID is `${CLAUDE_SESSION_ID}`; if that still reads as a placeholder, the host did not fill it in, and it is not an ID. Never derive one from cwd, time, or an operation ID. Missing or conflicting identity means no continuity write.
 - **Ownership:** write only `R/sessions/<current-native-sid>/handoff.md`; predecessors remain immutable. Resolve scoped pointers without selecting “latest”. For a compatibility window the runtime also refreshes an existing `<cwd>/.claude/session.md` when the compatibility conditions permit ([`templates.md`](./templates.md), Stable surface).
 - **CLI:** `session-store` below is shorthand for `python3 -B "<loaded-package>/lib/claudna/session_store"`; append the documented verb and arguments to that executable. Follow `documentation/guides/STORAGE_OWNERSHIP.md` for the effective root and ownership contract.
 - **Permissions:** the frontmatter pre-approves reads only: the exact `git`, `grep` and `date` commands the steps run, a few read-only prefixes, `Read` and `Glob`. It grants no write tool, no `mv` or `mkdir`, and no generic Python pre-approval. The one writer is the session-store CLI, which runs under the host's ordinary command and destination permission controls for that exact loaded helper. If permission is denied or unavailable, report partial persistence with `handoff_path: null`; retain existing content and never change global grants or substitute another writer. Native interactive and `--auto` permission acceptance remain separate qualification gates.
