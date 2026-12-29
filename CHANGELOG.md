@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Security
+- **`/claudna:qa crawl --auto` only looks at a deployed site.** Without a person there, it clicks buttons, fills forms and chats only on a site that runs on this computer. On any other site it takes screenshots and checks the console and links, and says what it left out. For clicks on a deployed site, run the crawl without `--auto`. (#357)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
