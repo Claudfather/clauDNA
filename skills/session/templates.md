@@ -41,7 +41,7 @@ in_flight_branches:
   SHA-256. Ordinary section limits and reaper rules do not apply. Preserve it
   while the selected action is unresolved, following
   [workflow continuity](../_shared/workflow-continuity.md).
-- A bullet may carry a `(stale-flagged YYYY-MM-DD)` suffix added by the reaper. On the next pass, if the soft-drop conditions still hold, the bullet is dropped.
+- A bullet may carry a `(stale-flagged YYYY-MM-DD)` suffix added by the reaper. On the next pass, if the soft-drop conditions still hold, the bullet is dropped. An Open Questions bullet is never dropped for its age.
 - A bullet may carry a `[pin]` suffix added by the user to opt out of soft drops.
 - Maximum 10 bullets per section. If a section grows past 10, the reaper drops oldest-first regardless of TTL.
 

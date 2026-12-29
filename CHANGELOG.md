@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- **An open question stays until it is answered.** Cleaning up a handoff dropped a question that only mentioned a merged pull request, or that was two weeks old. A question now goes only when it is answered or when the thing it asks about is closed; an old one is marked as old and kept. The limit of ten per section still applies. (#425)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
