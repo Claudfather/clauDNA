@@ -40,7 +40,7 @@ Parse `$ARGUMENTS` at invocation:
 
 ### Step 1: Project Mission Check
 
-Look for `PROJECT_MISSION.md` in the repo root. This file contains the project's north star — what it's trying to become, who it serves, and what success looks like.
+Consult the applicable [project principles](../_shared/project-principles.md) before proposing new capabilities. Look for `PROJECT_MISSION.md` in the repo root. This file contains the project's north star — what it's trying to become, who it serves, and what success looks like.
 
 - **If found:** Read it. Use it to score and prioritize ideas in later phases.
 - **If not found:** Note this. You'll propose one at the end based on what you discover.

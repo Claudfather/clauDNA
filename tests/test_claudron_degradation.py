@@ -27,7 +27,7 @@ CONSUMER_FILES = {
     "capture": ["capture/SKILL.md"],
     "claudron": ["claudron/lookup.md", "claudron/status.md", "claudron/doctor.md"],
     "index": ["index/SKILL.md"],
-    "init-project": ["init-project/SKILL.md"],
+    "init": ["init/SKILL.md"],
     "publish": ["publish/SKILL.md"],
     "recall": ["recall/SKILL.md"],
 }

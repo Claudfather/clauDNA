@@ -16,6 +16,14 @@ costly evidence that adequately proves the change:
 | Interaction, motion or state transitions that screenshots cannot adequately demonstrate | A short video of that behavior |
 
 Backend/data-only work uses command, request or test evidence without media.
+
+For complex design or architecture discussions, an optional explanatory
+diagram, interactive walkthrough or short video can help a human understand
+tradeoffs or system behavior. Use the existing artifact/output route when
+requested or materially useful; explain what is illustrative versus observed.
+It is no new gate, not mandatory PR evidence, and not a substitute for
+verification. Reuse existing diagrams and evidence when sufficient; avoid
+generating media for routine changes.
 Judge concrete failure risk and what needs proving, not line count or perceived
 complexity. Higher risk strengthens behavioral verification; it does not by itself
 require video. Honor explicit user or repository evidence requirements.

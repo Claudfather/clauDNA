@@ -98,7 +98,7 @@ Every branch in every consumer that finds Claudron missing or unusable emits **t
 | `/claudna:publish --to vault` | `writing the raw tree; run /claudna:index` |
 | `/claudna:recall` | `scanning the raw tree's INDEX.md instead` |
 | `/claudna:index` | `treating the target as a raw tree, since engine-managed roots cannot be confirmed` |
-| `/claudna:init-project` (Step 6.5) | `offering a raw-tree scaffold instead of a vault` (absent), or `printing the vault-init remedy and writing nothing` (present-no-vault) |
+| `/claudna:init` (Step 6.5) | `offering a raw-tree scaffold instead of a vault` (absent), or `printing the vault-init remedy and writing nothing` (present-no-vault) |
 | `/claudna:claudron` (`lookup`, `status`, `doctor`) | `no fallback — reporting the verdict and stopping` |
 
 Consumers quote their row rather than wording it themselves. One shape is the point: a user who has seen the notice once recognizes it from any skill, and a literal prefix stays greppable across transcripts — which an improvised sentence per skill is not.

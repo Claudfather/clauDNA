@@ -64,7 +64,7 @@ Score the selected topic against the four criteria above (multi-phase, multi-per
 
 Read everything relevant:
 - **Topic input** — the user's description, issue body, or rough plan
-- **PROJECT_MISSION.md** — if it exists in the repo, read it. The plan must align with the north star.
+- **Project principles** — use [project principles](../_shared/project-principles.md) to locate the mission, product, design and security guidance relevant to the proposed change. The plan must align with the north star and actual constraints.
 - **Existing plans** — inspect the current owner's selected plans or an explicit prior-session artifact validated through `../_shared/source-guide.md`. Use a selected scoped artifact pointer for cross-session discovery; never select latest or scan other session trees. Read project/legacy planning directories only when explicitly selected. Do not duplicate or contradict the selected authority.
 - **Codebase state** — read the actual code in the target area. Plans based on assumed architecture drift on contact with reality.
 - **Prior art** — in chat-only mode, use read-only tools with query arguments directly and return bounded summaries; do not allocate command files. For persisted output, write the keywords to `<keywords-file>`, a file in `<scratch>` (`../_shared/orchestration-guide.md` §1), with the Write tool, then `git log --all --oneline --grep="$(cat <keywords-file>)"` for past attempts. Check closed issues and merged PRs for context on what was tried before.

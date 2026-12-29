@@ -35,7 +35,7 @@ manifest; a packaged file is not necessarily a discovered or executed component.
 
 | Resource | Purpose | How it takes effect |
 |----------|---------|---------------------|
-| [`project-template/`](./project-template/) | Starter project instructions and `.claude/` settings | Copy and adapt manually; `/claudna:init-project` uses its own generation templates for guided setup |
+| [`project-template/`](./project-template/) | Starter project instructions and `.claude/` settings | Copy and adapt manually; `/claudna:init` uses its own generation templates for guided setup |
 | [`shell/zshrc-additions.sh`](./shell/zshrc-additions.sh) | Optional worktree aliases and shell functions | Review and merge into your shell configuration yourself ([§6](#6-shell-configuration)) |
 | [`snowflake/snowsql-config-template`](./snowflake/snowsql-config-template) | SnowSQL connection configuration template | Fill in your connection details and apply to your own SnowSQL configuration ([§5.5](#55-configure-snowsql)) |
 
@@ -649,7 +649,7 @@ The `/claudna:worktree` skill manages this interactively if you'd rather not mem
 Knowledge skills (`/claudna:recall`, `/claudna:index`) resolve the shared-docs root through two doors, env first:
 
 1. **Env override:** `CLAUDRON_VAULT_PATH` selects an engine-managed vault. `SHARED_DOCS_PATH` selects a raw tree in fallback mode. The legacy `CLAUDRON_VAULT` alias was removed in Claudron v0.3.0. Rename it in your environment if you still export it. The [root selection contract](skills/_shared/documentation-standard.md#the-shared-documentation-section--locating-the-root) describes precedence.
-2. **CLAUDE.md section:** a `## Shared Documentation` section whose first non-empty line is the root path, optionally annotated `(claudron vault)` for engine-managed roots. `/claudna:init-project`'s shared-docs seam step provisions it; the parse contract lives in `skills/_shared/documentation-standard.md` §10.
+2. **CLAUDE.md section:** a `## Shared Documentation` section whose first non-empty line is the root path, optionally annotated `(claudron vault)` for engine-managed roots. `/claudna:init`'s shared-docs seam step provisions it; the parse contract lives in `skills/_shared/documentation-standard.md` §10.
 
 **Precedence:** env wins **over the CLAUDE.md section** — this is not a ranking of the two env names against each other, which §10 selects by mode rather than order. If the env value and the section disagree, consumers use the env value and print a mismatch notice naming both paths.
 
@@ -657,15 +657,15 @@ Knowledge skills (`/claudna:recall`, `/claudna:index`) resolve the shared-docs r
 
 ### 7.2 The three detection states
 
-`/claudna:init-project`'s shared-docs seam step detects which state you're in and provisions accordingly:
+`/claudna:init`'s shared-docs seam step detects which state you're in and provisions accordingly:
 
-| State | What init-project does |
+| State | What init does |
 |---|---|
 | **Vault resolvable** — `CLAUDRON_VAULT_PATH` set, or `claudron status --json` resolves | Writes the CLAUDE.md section with the vault path + `(claudron vault)` annotation. Detection is read-only; nothing mutating is executed. |
 | **claudron installed, no vault** | Prints `claudron init <path> --personal` for you to run, then offers to re-detect. |
 | **No claudron** | Offers a minimal raw tree (`knowledge/<repo>/`, `planning/active/`, `decisions/` + stub INDEX.md files) at a path you choose — default `~/shared`, stable and absolute — then writes the section without annotation. |
 
-Declined the seam during init? Re-run `/claudna:init-project` and its seam step offers it fresh. Already have a section? Re-runs detect it and offer an update, never a duplicate.
+Declined the seam during init? Re-run `/claudna:init` and its seam step offers it fresh. Already have a section? Re-runs detect it and offer an update, never a duplicate.
 
 ### 7.3 The `/claudron` engine skill
 

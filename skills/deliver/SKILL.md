@@ -19,6 +19,26 @@ allowed-tools:
 
 Confirm the objective, repositories, exclusions, acceptance checks, decision owners and authority for each action. Preserve previous instructions. `--auto` skips prompts and reports unresolved decisions. `--merge` authorizes ordinary landing within scope. `--admin` requires explicit scoped admin authority and retains Ship's gates. Neither implies deployment. Check [Polish’s required routes](../polish/SKILL.md#procedure) before promising unattended completion. In the local Grok Build Agents Window check both worker routes independently. Keep other chains moving and hand off only an unavailable operation with its evidence.
 
+Read the applicable [project principles](../_shared/project-principles.md)
+before deciding on the target state. Own the complete approved outcome rather
+than a list of activity receipts. Use an observable finish line, and resolve
+routine reversible implementation choices within scope without pausing for
+progress acknowledgments. Preserve required checks, approval boundaries and
+the existing failure/recovery contracts. Temporary machinery is justified
+only by a concrete requirement and a removal condition; do not turn a trial,
+benchmark or migration into a second permanent architecture.
+
+For a measurable optimization goal, record the target metric, comparable baseline
+and measurement conditions in the existing acceptance criteria. Profile the
+actual bottleneck using the project's existing tools (for running web apps,
+use the existing /claudna:qa benchmark mode when applicable). Iterate on
+the dominant cause, compare equivalent inputs and preserve correctness,
+coverage, reliability, cost and security constraints. Continue until the
+target and required checks hold or there is a concrete blocker or agreed
+budget limit; partial improvement is not completion. A recurring tune-up
+requires separately authorized scheduling; do not install monitoring
+machinery just because a goal is measurable.
+
 Before dispatch, apply [Polish's review settings](../polish/SKILL.md#review-settings) and defaults to code review only. Restore saved settings on resume. Resolve the [referee preference](../_shared/contracts/referee-handoff.md) once for this Deliver run and pass its verified value and provenance to each Polish handoff. Deliver never dispatches referee itself.
 Forward a requested `--no-referee` and distinguish an explicit severity minimum from an
 inherited default. Show the effective target, hard limit, remaining slots, advisory

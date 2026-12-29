@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Breaking Changes
+- **Initialize through one command.** The clauDNA project initializer is now `/claudna:init project` (or `/claudna:init`); select `global` to manage personal developer preferences. The old init-project skill is retired, with no compatibility shim.
+
+### Added
+- **Global developer preferences and outcome-driven delivery.** Initialize or reconcile explicitly selected host instructions without touching permissions, project files or vault data; reuse project product/design/security guidance, set measurable goal baselines, and offer explanatory artifacts only when useful.
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes

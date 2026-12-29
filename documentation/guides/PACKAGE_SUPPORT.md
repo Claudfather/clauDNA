@@ -111,7 +111,7 @@ Source package version: **0.42.0**. Generated declarations; native certification
 | [github-activity-report](../../skills/github-activity-report/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [heist](../../skills/heist/SKILL.md) | Selected | Selected | Selected | 2 | None declared |
 | [index](../../skills/index/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
-| [init-project](../../skills/init-project/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
+| [init](../../skills/init/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
 | [investigate-app](../../skills/investigate-app/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
 | [ironclad](../../skills/ironclad/SKILL.md) | Selected | Selected | Selected | 7 | None declared |
 | [kindle](../../skills/kindle/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
@@ -137,7 +137,7 @@ Source package version: **0.42.0**. Generated declarations; native certification
 | [weigh-development-paths](../../skills/weigh-development-paths/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [worktree](../../skills/worktree/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 
-Companion counts exclude each workflow’s SKILL.md. The package also includes 23 shared files and 9 role prompts. The host’s agent policy determines how a role can run.
+Companion counts exclude each workflow’s SKILL.md. The package also includes 24 shared files and 9 role prompts. The host’s agent policy determines how a role can run.
 
 [checkout-editor](../../agents/checkout-editor.md), [code-reviewer](../../agents/code-reviewer.md), [dbt-engineer](../../agents/dbt-engineer.md), [modal-ops](../../agents/modal-ops.md), [neon-analyst](../../agents/neon-analyst.md), [railway-ops](../../agents/railway-ops.md), [snowflake-analyst](../../agents/snowflake-analyst.md), [spec-reviewer](../../agents/spec-reviewer.md), [vercel-ops](../../agents/vercel-ops.md)
 

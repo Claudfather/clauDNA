@@ -18,6 +18,14 @@
 
 [Session data](#session-data-and-background-work) · [Startup and hooks](#startup-and-hooks) · [Installation and settings](#installation-and-settings) · [Integrations](#integrations) · [Skill flags](#skill-flags)
 
+## Personal engineering preferences
+
+To inspect or manage global **behavioral** instructions, use
+`/claudna:init global show|update|sync [claude|codex|both]`.
+The host-owned files are the authority; this is separate from operational
+settings below. Use `/claudna:init project` (or `/claudna:init`) for project setup. No global
+instructions, permissions or settings change merely by enabling clauDNA.
+
 ## Session data and background work
 
 Set environment variables **in the process that launches the host** before opening a session. Use the launcher, bot environment, CI job or container configuration for persistent choices. A shell opened inside a running agent cannot change its parent's environment. A project `.env` file alone does not configure the hooks.
@@ -85,7 +93,7 @@ These are operator choices. For Claude Code, review [settings scopes and precede
 | `FORCE_AUTOUPDATE_PLUGINS` | Claude Code [updates](SETUP_GUIDE.md#43-updates) | Leave unset for ordinary setup. Even with `1`, verify the installed version and update this third-party plugin explicitly when needed. |
 | `ANTHROPIC_API_KEY` | Claude Code and its summary workers | No key required to install. Workers can use an existing login or a key supplied at runtime. They skip settings sources such as `apiKeyHelper`, so the billing account may differ. |
 | Hook trust | Codex [hook review](SETUP_GUIDE.md#codex-workflows-and-continuity) | Operator decision. Check the loaded commands in `/hooks` and verify in a fresh session. Recheck after updates. |
-| Shell and project templates | [Optional setup resources](SETUP_GUIDE.md#optional-setup-resources) | Manual opt-in. Review [zsh aliases](shell/zshrc-additions.sh) before sourcing. Use [init-project](skills/init-project/SKILL.md) only for a selected project. |
+| Shell and project templates | [Optional setup resources](SETUP_GUIDE.md#optional-setup-resources) | Manual opt-in. Review [zsh aliases](shell/zshrc-additions.sh) before sourcing. Use [init](skills/init/SKILL.md) only for a selected project. |
 | `STORAGE_OWNER_ARGS` | [Maintainer Make targets](SETUP_GUIDE.md#storage-ownership-and-qualification) only | Leave unset in an installation. Outside native workflows, `--standalone` explicitly selects standalone operation storage. |
 
 The host supplies session identity and package paths, including `CODEX_THREAD_ID`, `CODEX_SESSION_ID`, `CLAUDE_SESSION_ID`, `CLAUDE_PLUGIN_ROOT` and `PLUGIN_ROOT`. Leave these alone. `CLAUDNA_SESSION_CHILD` is an internal recursion guard set for child processes. Never add it to an install profile.
@@ -99,7 +107,7 @@ Configure integrations only for a chosen workflow on [hosts that ship it](docume
 | `CLAUDNA_ATTACHMENTS_REPO` | [File GitHub issue](skills/file-github-issue/SKILL.md), before attaching a screenshot | Unset prompts once. `owner/repo` selects a **public** repository for image commits. Skipping leaves a local path that readers cannot render remotely. Confirm the image is approved for public sharing. |
 | `CLAUDNA_CHROMIUM_SANDBOX` | [QA crawl](skills/qa/deep-crawl.md) and [video recipe](skills/_shared/visual-evidence.md), when Chromium starts | Unset, or any value but `0`, keeps Chromium's own sandbox on. `0` turns it off, and the run says so. Use it only where the sandbox cannot start, such as in some containers, when running as root, or with a downloaded Chromium on Ubuntu 23.10 or later. |
 | `CLAUDRON_VAULT_PATH` | [Claudron](skills/_shared/documentation-standard.md), before session open or vault access | An explicit vault path persists on resume. Without a recorded path, harvest discovers the vault from the session's latest working directory. |
-| `SHARED_DOCS_PATH` | [Raw shared docs](skills/init-project/SKILL.md) without the engine | Raw tree path. Otherwise consult the project's shared documentation instructions. |
+| `SHARED_DOCS_PATH` | [Raw shared docs](skills/init/SKILL.md) without the engine | Raw tree path. Otherwise consult the project's shared documentation instructions. |
 | `BOT_ID`, `BOT_NAME`, `FLEET_NAME`, `CLAUDLOBBY_FLEET` | Fleet launcher, Claude Code and Codex session opening | Optional actor labels. Bot ID signals a bot. Fleet name takes precedence over the legacy fleet variable. Keep launcher values intact. |
 | `FLEET_STATE_PATH` | [Ironclad](skills/ironclad/SKILL.md) dispatch | Normally unset outside a fleet. The composed `fleet-dispatch-capability` protocol selects fleet dispatch. A path alone triggers a warning. |
 | GitHub CLI account | GitHub workflows and briefing | Use existing `gh` authentication and verify the target repository. [Activity reporting](skills/github-activity-report/SKILL.md) supplies `SCOPE`, `SINCE_DATE`, `UNTIL_DATE` and private `OUT` per run. |

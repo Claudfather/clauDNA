@@ -120,6 +120,18 @@ Same as test-and-fix but stops at step 3. Deliverable is a structured report (bu
 3. Compare to baseline. Flag regressions >5%.
 4. Present a before/after table. Suggest specific fixes for regressions.
 
+When the caller supplies an absolute target metric, also establish a comparable baseline
+and record the exact flow, dataset, device/network/load conditions, sample count
+and statistic used. Compare like with like; use a percentile only with a
+meaningful sample and label limited samples. Report target attainment,
+regressions and constraints, not just percentage improvement. Profile the
+dominant bottleneck and return specific next fixes to the owning delivery
+workflow; under an authorized test-and-fix or Deliver scope, repeat focused
+measurements after each material change until the target passes or a genuine
+blocker/budget limit is reached. Preserve correctness, required checks and
+resource limits; do not create a permanent benchmark service or recurring
+job unless requested. A read-only benchmark never authorizes product edits.
+
 ---
 
 ## Browse mode

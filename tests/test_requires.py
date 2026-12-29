@@ -31,7 +31,7 @@ SKILLS_DIR = REPO_ROOT / "skills"
 
 #: The six consumers the Claudron declaration rule governs (#337). Every one of
 #: them either shells out to the CLI or branches on its presence.
-CLAUDRON_CONSUMERS = ("capture", "claudron", "index", "init-project", "publish", "recall")
+CLAUDRON_CONSUMERS = ("capture", "claudron", "index", "init", "publish", "recall")
 
 
 # --- validate_requires: valid inputs ---
