@@ -539,3 +539,22 @@ class TestWarnSkillMd:
     def test_missing_file_returns_empty(self):
         path = Path("/tmp/nonexistent_skill_xyz.md")
         assert warn_skill_md(path) == []
+
+
+def test_orphan_check_reads_the_skill_s_other_files(tmp_path):
+    skill = tmp_path / "demo"
+    (skill / "lens").mkdir(parents=True)
+    (skill / "docs").mkdir()
+    (skill / "lens" / "lens.md").write_text("Read `categories.md`, then `docs/docs.md`.\n")
+    (skill / "lens" / "categories.md").write_text("x\n")
+    (skill / "docs" / "docs.md").write_text("x\n")
+    (skill / "lens" / "alone.md").write_text("I am `alone.md`.\n")
+    (skill / "help.md").write_text("x\n")
+    (skill / "run.sh").write_text("x\n")
+    body = "Read `lens/lens.md` and [help](./help.md#top). Run `run.sh`.\n"
+    (skill / "SKILL.md").write_text(body)
+
+    errors, warnings = integration_test.check_reference_resolution("demo", skill, body)
+
+    assert errors == []
+    assert warnings == ["orphaned file: `lens/alone.md` exists but no file of this skill names it"]

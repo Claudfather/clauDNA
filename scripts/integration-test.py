@@ -15,6 +15,7 @@ validator input (scripts/, contracts/, SKILL_CONTRACT.md, AGENT_CONTRACT.md) blo
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -135,13 +136,8 @@ def _is_local_skill_reference(ref: str) -> bool:
     return True
 
 
-def extract_file_references(body: str) -> list[str]:
-    """Extract markdown file references from skill body text.
-
-    Returns only references that should resolve to files in the skill directory
-    or skills/_shared/. Filters out template placeholders, external project files,
-    and runtime output paths.
-    """
+def _named_md_files(body: str) -> list[str]:
+    """Return every markdown file a text names, unfiltered."""
     refs = []
 
     # Backtick-quoted .md files: `something.md`
@@ -154,8 +150,40 @@ def extract_file_references(body: str) -> list[str]:
         if ref not in refs:
             refs.append(ref)
 
-    # Filter to local skill references only
-    return [r for r in refs if _is_local_skill_reference(r)]
+    return refs
+
+
+def extract_file_references(body: str) -> list[str]:
+    """Extract markdown file references from skill body text.
+
+    Returns only references that should resolve to files in the skill directory
+    or skills/_shared/. Filters out template placeholders, external project files,
+    and runtime output paths.
+    """
+    return [r for r in _named_md_files(body) if _is_local_skill_reference(r)]
+
+
+def files_named_within(skill_dir: Path) -> set[str]:
+    """Return the skill's files that one of its markdown files names by path.
+
+    A lens or verb file names its own support files, so SKILL.md alone is not
+    enough. One level only, and a file naming itself does not count. Matching is
+    on the exact path, from the naming file's folder or the skill's, so it can
+    safely run before the output-path skip (`docs/docs.md` is a real file). It
+    also reads link targets and backticked scripts (`crawl.sh`), which the
+    broken-reference check does not.
+    """
+    named = set()
+    for doc in skill_dir.rglob("*.md"):
+        text = doc.read_text(encoding="utf-8")
+        links = re.findall(r"\]\(([^)\s#]+)", text)
+        ticked = re.findall(r"`([^`\s]+\.\w+)`", text)
+        for ref in _named_md_files(text) + links + ticked:
+            for base in (doc.parent, skill_dir):
+                target = os.path.normpath(base / ref)
+                if target != str(doc):
+                    named.add(os.path.relpath(target, skill_dir))
+    return named
 
 
 def resolve_reference(ref: str, skill_dir: Path) -> Path | None:
@@ -212,13 +240,14 @@ def check_reference_resolution(skill_name: str, skill_dir: Path, body: str) -> t
         else:
             errors.append(f"broken reference: `{ref}` not found")
 
-    # Check for orphaned supporting files (exist but never referenced in SKILL.md)
+    # Check for orphaned supporting files (no markdown file of the skill names them)
+    named = files_named_within(skill_dir)
     actual_files = get_skill_files(skill_dir)
     for fname in sorted(actual_files):
         # Flatten paths for comparison
         basename = Path(fname).name
-        if basename not in referenced_files:
-            warnings.append(f"orphaned file: `{fname}` exists but is not referenced in SKILL.md")
+        if basename not in referenced_files and fname not in named:
+            warnings.append(f"orphaned file: `{fname}` exists but no file of this skill names it")
 
     return errors, warnings
 

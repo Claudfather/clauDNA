@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- **No more false "orphaned file" warnings.** The check now counts a file that any other file of the same skill names, by path or link, not only what `SKILL.md` names in backticks ([#509](https://github.com/Claudfather/clauDNA/issues/509)).
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
