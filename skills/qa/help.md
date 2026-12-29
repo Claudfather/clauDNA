@@ -26,7 +26,7 @@ With no mode it is inferred from your wording. Headless runs must name it.
 
 | Option | Default | Values | What it does |
 |---|---|---|---|
-| `--auto` | off | flag | `crawl` only: no questions. Needs `--url` or `--local`. |
+| `--auto` | off | flag | `crawl` only: no questions. Needs `--url` or `--local`. Clicks and types only on a site that runs on this computer. |
 | `--deep` | off | flag | `crawl`: also fills and submits forms, tries chats and screenshots each step. |
 | `--output` | `artifacts` | `artifacts`, `docs`, `github`, `vault`, `notion`, `session` | Where results go. `github` files issues. `crawl` cannot use `session`. |
 | `--url` | not set | base URL | `crawl`: the deployed site to visit. |

@@ -228,3 +228,21 @@ def test_a_file_name_on_a_command_line_has_a_stated_pattern():
 def test_a_port_read_from_the_project_must_be_digits():
     text = (REPO / "skills" / "qa" / "SKILL.md").read_text()
     assert re.search(r"port[^\n]*`\^\[0-9\]\{1,5\}\$`", text)
+
+
+# capture's --body-file goes to the vault on this computer, not to GitHub.
+_POSTS_NOTHING = {"capture/SKILL.md"}
+
+
+def test_every_skill_that_posts_a_file_checks_it_for_secrets():
+    skills = REPO / "skills"
+    posting = {
+        path.relative_to(skills).as_posix(): text
+        for path in skills.rglob("*.md")
+        if _NAMES_A_FILE.search(text := path.read_text())
+    }
+    missing = [
+        name for name, text in posting.items()
+        if name not in _POSTS_NOTHING and 'python3 -B "<claudna-root>/scripts/redact.py"' not in text
+    ]
+    assert len(posting) > 5 and missing == [], f"post a file without the secret check: {missing}"

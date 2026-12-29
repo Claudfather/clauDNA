@@ -136,7 +136,7 @@ word, the help may be shown instead; send it again in other words.
 | [product-enhance](skills/product-enhance/SKILL.md), [product-vision](skills/product-vision/SKILL.md), [weigh-development-paths](skills/weigh-development-paths/SKILL.md) | `--auto` `--output` | Choose interaction and report destination. |
 | [promotion-intake](skills/promotion-intake/SKILL.md) | `--dry-run` `--auto` | Preview or run unattended from a source checkout. |
 | [publish](skills/publish/SKILL.md) | `--to` `--dir` `--update` `--repo` `--dry-run` | Select destination and create or update target, or preview without publishing. |
-| [qa](skills/qa/SKILL.md) | `--auto` `--deep` `--output` `--url` `--local` | Only crawl supports unattended runs. Choose a URL or local server and output destination. Every crawl clicks visible buttons; deep mode also fills and submits forms and simulates chats. |
+| [qa](skills/qa/SKILL.md) | `--auto` `--deep` `--output` `--url` `--local` | Only crawl supports unattended runs. Choose a URL or local server and output destination. Every crawl clicks visible buttons; deep mode also fills and submits forms and simulates chats. With `--auto`, both happen only on a site that runs on this computer. |
 | [recall](skills/recall/SKILL.md) | `--project` `--limit` `--full` `--include-stale` | Select scope, results per tier, full text and stale notes. |
 | [review-work](skills/review-work/SKILL.md) | `--private` | Review pinned PRs without prompting or posting. |
 | [session](skills/session/SKILL.md) | `--auto` `--group` `--since` `--repo` `--bot` `--limit` `--json` `--wait-closed` | Choose interaction, filter [history](skills/session/history.md), group recurring failures or request structured output. |
