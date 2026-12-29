@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 - **Text is checked for secrets before it is posted.** `/claudna:publish`, `ship`, `file-github-issue`, `ironclad`, `review-work`, plan updates and worktree agents run the bundled check on the exact titles, bodies and comments that go to GitHub or Notion. If something was masked you see it and decide. With `--auto` nothing is posted. If the check cannot run, nothing is posted either, and the skill says so. (#519, #239)
+- **`/claudna:heist` and `/claudna:qa` treat what they read as data.** An instruction inside another repository's files, a web page or its console is reported and never followed. `heist` now writes without asking only in its own working folder, and fetches without asking only from GitHub's raw file address. (#623)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
