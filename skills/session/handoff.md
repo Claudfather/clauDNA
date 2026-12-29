@@ -62,7 +62,7 @@ in_flight_branches: [<non-main feature branches>]
 
 ### 6. Merge
 
-Combine reaped survivors (from step 3) + new items (from step 4). Dedupe by content (case-insensitive substring match — if a new Activity entry is a substring of an existing one, keep the existing). Preserve original timestamps on survivors.
+Combine reaped survivors (from step 3) + new items (from step 4). Dedupe by content (case-insensitive substring match — if a new Activity entry is a substring of an existing one, keep the existing). Preserve original timestamps on survivors. Then drop each Next Step that the merged Activity records as done, per the reaper rules: this session's work may have landed outside this directory's `git log`.
 
 ### 7. Write and publish current continuity
 

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- **Finished steps leave the handoff.** A Next Step now goes as soon as the handoff's own Activity, or the conversation, says it is done. Before, only a commit in the current directory could retire one, so work done in another checkout stayed listed and was suggested again. A step that is done in part keeps its open part. (#394)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
