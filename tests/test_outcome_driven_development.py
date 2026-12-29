@@ -19,7 +19,6 @@ def test_global_preferences_are_explicit_and_host_owned():
 
 
 def test_project_context_reuses_authoritative_docs():
-    init = read("skills/init/SKILL.md")
     guidance = read("skills/_shared/project-principles.md")
     for doc in ("PROJECT_MISSION.md", "PRODUCT.md", "DESIGN.md", "SECURITY.md"):
         assert doc in guidance
