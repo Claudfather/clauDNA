@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- **Lint and the Python 3.9 tests cover more.** `make lint` now includes `plugin-hooks/`, and `make test-runtime` runs four more test files ([#508](https://github.com/Claudfather/clauDNA/issues/508)).
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
