@@ -9,6 +9,7 @@ import re
 import stat
 import subprocess
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -685,14 +686,18 @@ def write_handoff_with_origin(store: SessionStore, *, current_sid: str, host: st
 def _foreign_blocks(data: bytes) -> list[tuple[bytes, int, int]]:
     """Name, start and end of each closed marker block, the outermost ones only. A marker without its pair is text."""
     blocks: list[tuple[bytes, int, int]] = []
-    begun: dict[bytes, int] = {}
+    begun: list[tuple[bytes, int]] = []
+    waiting: Counter[bytes] = Counter()
     for marker in _BLOCK_MARKER.finditer(data):
         name, edge = marker.groups()
         if edge == b"begin":
-            begun.setdefault(name, marker.start())
-        elif name in begun:
-            start = begun[name]
-            begun = {other: at for other, at in begun.items() if at < start}
+            begun.append((name, marker.start()))
+            waiting[name] += 1
+        elif waiting[name]:
+            other = None
+            while other != name:  # a marker inside this block that never closed is part of its text
+                other, start = begun.pop()
+                waiting[other] -= 1
             while blocks and blocks[-1][1] > start:
                 blocks.pop()
             blocks.append((name, start, marker.end()))
@@ -711,11 +716,12 @@ def _keep_foreign_blocks(previous: bytes, content: str) -> str:
         return content
     names = {name for name, _, _ in kept}
     sent = content.encode("utf-8")
-    body, at = b"", 0
+    parts, at = [], 0
     for name, start, end in _foreign_blocks(sent):
         if name in names:
-            body, at = body + sent[at:start], end
-    body += sent[at:]
+            parts.append(sent[at:start])
+            at = end
+    body = b"".join([*parts, sent[at:]])
     if not body.endswith(b"\n"):
         body += b"\n"
     merged = body + b"".join(previous[start:end] for _, start, end in kept)
@@ -799,9 +805,10 @@ def write_legacy_copy(content: str, *, origin: dict | None, env=None) -> dict:
 
     Readers outside clauDNA still read the per-cwd file that 0.34.x wrote
     (Claudfather/Claudlobby#2924). The same handoff, and so the same
-    ``last_updated``, replaces that file atomically, with the blocks that others
-    keep in that file, but only when it already exists as a regular file in a real ``<cwd>/.claude`` directory: this never
-    creates the file or the directory and never follows a symlink at either. A
+    ``last_updated``, replaces that file atomically and keeps the blocks that
+    others wrote there. It does so only when the file already exists as a
+    regular file in a real ``<cwd>/.claude`` directory: this never creates the
+    file or the directory and never follows a symlink at either. A
     repository can track ``.claude/`` without ignoring ``session.md``, and no
     writer manages ``.gitignore``, so a created file could be committed. A
     private session's handoff is copied too: the private mark stops summaries
