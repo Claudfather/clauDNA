@@ -250,6 +250,14 @@ class TestSessionStartHook:
         assert "Briefing directive" in out
         assert "never paste the raw briefing" in out
 
+    def test_a_block_that_a_host_keeps_at_the_end_is_not_a_next_step(self, tmp_path):
+        claude = tmp_path / ".claude"
+        claude.mkdir()
+        (claude / "session.md").write_text("## Next Steps\n- the open step\n"
+                                           "<!-- site note begin -->\n- host text\n<!-- site note end -->\n")
+        code, out, _ = run_hook(tmp_path)
+        assert code == 0 and "- the open step" in out and "host text" not in out
+
     def test_newest_handoff_bullets_lead_the_briefing(self, tmp_path):
         directory = tmp_path / ".claude"
         directory.mkdir()
@@ -263,14 +271,6 @@ class TestSessionStartHook:
         assert "- resume here\n- review\n- follow up" in out
         assert "- which section?\n- which fixture?" in out
         assert all(text not in out for text in ("finished step", "resolved question", "unrelated activity"))
-
-    def test_a_block_that_a_host_keeps_at_the_end_is_not_a_next_step(self, tmp_path):
-        claude = tmp_path / ".claude"
-        claude.mkdir()
-        (claude / "session.md").write_text("## Next Steps\n- the open step\n"
-                                           "<!-- site note begin -->\n- host text\n<!-- site note end -->\n")
-        code, out, _ = run_hook(tmp_path)
-        assert code == 0 and "- the open step" in out and "host text" not in out
 
     def test_legacy_section_labels_and_issue_lines_keep_the_newest_bullets(self, tmp_path):
         directory = tmp_path / ".claude"
