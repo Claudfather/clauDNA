@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- **A private key further down no longer takes the text before it along.** When a note quotes the first line of a key and a real key of the same kind follows later, only the key is masked. A cut-off key that is indented or quoted is masked too. (#385)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes

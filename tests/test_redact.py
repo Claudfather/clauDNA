@@ -390,6 +390,24 @@ class TestCurrentShapes:
         text = 'F2: it opens with "-----BEGIN ' + 'RSA PRIVATE KEY-----" and stops\nF3: README typo'
         assert redact_text(text) == text
 
+    @pytest.mark.parametrize("indent", ["", "    "])
+    def test_a_quoted_begin_line_keeps_the_text_before_a_later_key(self, indent):
+        begin, end = "-----BEGIN " + "RSA PRIVATE KEY-----", "-----END " + "RSA PRIVATE KEY-----"
+        key = "+aB3/" * 12
+        block = "\n".join(indent + line for line in (begin, key, end))
+        prose = f"F2: the file starts with `{begin}`\nF3: README typo\nF4: dead link\n"
+        out = redact_text(prose + block + "\nF5: old name")
+        assert out.startswith(prose) and out.endswith("F5: old name")
+        assert key not in out and MASK in out
+
+    @pytest.mark.parametrize("prefix", ["  ", "> "])
+    def test_a_cut_off_indented_or_quoted_key_before_a_whole_one_is_masked(self, prefix):
+        begin, end = "-----BEGIN " + "RSA PRIVATE KEY-----", "-----END " + "RSA PRIVATE KEY-----"
+        first, second = "+aB3/" * 12, "/Xy9+" * 12
+        out = redact_text(f"{prefix}{begin}\n{prefix}{first}\nF3: README typo\n{begin}\n{second}\n{end}")
+        assert first not in out and second not in out
+        assert "\nF3: README typo\n" in out
+
     def test_a_cut_off_encrypted_block_is_masked_through_its_headers(self):
         # Proc-Type/DEK-Info headers and the blank line after them must not stop
         # the mask before the key body.
