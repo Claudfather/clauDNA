@@ -143,12 +143,12 @@ PATTERNS: list[tuple[re.Pattern[str], object]] = [
     # them into runs too short for the backstop. A block that is cut off (a
     # BEGIN line quoted in prose, a capture of the first lines of a key file) is
     # masked through its key lines and no further: what follows it survives. A
-    # whole block never runs past a second BEGIN line of its kind, so a quoted
-    # one does not take the text before a later key with it.
+    # whole block never runs past another BEGIN line, so a quoted one does not
+    # take the text before a later key with it, and no text is scanned twice.
     (
         re.compile(
             r"-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY-----"
-            r"(?:(?:(?!-----BEGIN \1PRIVATE KEY-----).)*?(-----END \1PRIVATE KEY-----)|(?:" + _KEY_LINE + r")*)",
+            r"(?:(?:(?!-----BEGIN ).)*?(-----END \1PRIVATE KEY-----)|(?:" + _KEY_LINE + r")*)",
             re.S,
         ),
         _pem,
