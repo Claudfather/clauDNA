@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Moves to Claudron v0.13.0.** `contracts/claudron.ref` names v0.13.0, and output-guide §3 and the setup guide's session-loop link follow. `contracts/claudron.json` is unchanged.
 
+### Fixed
+- **No more false "orphaned file" warnings.** The check now counts a file that any other file of the same skill names, by path or link, not only what `SKILL.md` names in backticks ([#509](https://github.com/Claudfather/clauDNA/issues/509)).
+
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes
 - **Delegate cleanup uses a prepared worktree.** Use `prepare` and `simplify` in place of `native_simplify`. Claude gets only `/simplify` and keeps its background settings. The receipt identifies the input diff and proposed edits.
