@@ -567,13 +567,12 @@ def test_reimport_write_failures_keep_old_authority_and_retry_without_duplicate_
     second_content = handoff(str(workspace), updated="2026-11-12T12:00:00Z")
     original_text = continuity.atomic_write_text
 
-    def fail_handoff(path, text, *args, **kwargs):
-        if path.name == "handoff.md":
-            raise OSError("injected reimport handoff failure")
-        return original_text(path, text, *args, **kwargs)
+    def fail_handoff(path, data, *args, **kwargs):
+        assert path.name == "handoff.md"
+        raise OSError("injected reimport handoff failure")
 
     with monkeypatch.context() as patcher:
-        patcher.setattr(continuity, "atomic_write_text", fail_handoff)
+        patcher.setattr(continuity, "atomic_write_bytes", fail_handoff)
         with pytest.raises(OSError):
             import_legacy(store, current_sid="stable-target", host="claude", scope=scope,
                           workflow="legacy", source=source, source_sha256=second_digest,
@@ -687,13 +686,12 @@ def test_legacy_import_retries_receipt_handoff_and_index_write_failures(store, t
     assert not target.paths.handoff.exists()
     assert not list(target.paths.artifacts.glob("imports/**/*.json"))
 
-    def fail_handoff(path, text, *args, **kwargs):
-        if path.name == "handoff.md":
-            raise OSError("injected handoff write failure")
-        return original_text(path, text, *args, **kwargs)
+    def fail_handoff(path, data, *args, **kwargs):
+        assert path.name == "handoff.md"
+        raise OSError("injected handoff write failure")
 
     with monkeypatch.context() as patcher:
-        patcher.setattr(continuity, "atomic_write_text", fail_handoff)
+        patcher.setattr(continuity, "atomic_write_bytes", fail_handoff)
         with pytest.raises(OSError):
             import_legacy(store, current_sid="retry-target", host="claude", scope=scope,
                           workflow="legacy", source=source, source_sha256=digest,

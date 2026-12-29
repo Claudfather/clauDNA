@@ -148,8 +148,8 @@ def allocate_operation(
     return allocation
 
 
-def atomic_write_text(path: Path, text: str, *, durable: bool = False) -> None:
-    """Write ``text`` to ``path`` atomically (temp file + ``os.replace``), mode ``0600``.
+def atomic_write_bytes(path: Path, data: bytes, *, durable: bool = False) -> None:
+    """Write ``data`` to ``path`` atomically (temp file + ``os.replace``), mode ``0600``.
 
     Atomic for readers. Not crash-durable by default (no ``fsync``) — right for
     projections, which ``rebuild`` regenerates. ``durable=True`` fsyncs the file
@@ -158,8 +158,8 @@ def atomic_write_text(path: Path, text: str, *, durable: bool = False) -> None:
     """
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
             if durable:
                 fh.flush()
                 os.fsync(fh.fileno())
@@ -175,6 +175,11 @@ def atomic_write_text(path: Path, text: str, *, durable: bool = False) -> None:
             os.fsync(dfd)
         finally:
             os.close(dfd)
+
+
+def atomic_write_text(path: Path, text: str, *, durable: bool = False) -> None:
+    """Write ``text`` as UTF-8 to ``path`` atomically (:func:`atomic_write_bytes`)."""
+    atomic_write_bytes(path, text.encode("utf-8"), durable=durable)
 
 
 def atomic_write_json(path: Path, obj: object, *, durable: bool = False) -> None:
