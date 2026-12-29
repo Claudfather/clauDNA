@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Finished steps leave the handoff.** A Next Step now goes as soon as the handoff's own Activity, or the conversation, says it is done. Before, only a commit in the current directory could retire one, so work done in another checkout stayed listed and was suggested again. A step that is done in part keeps its open part. (#394)
 - **An open question stays until it is answered.** Cleaning up a handoff dropped a question that only mentioned a merged pull request, or that was two weeks old. A question now goes only when it is answered or when the thing it asks about is closed; its age no longer matters. The limit of ten per section still applies. (#425)
 - **The reminder before `/compact` says how to go on.** It read as if `/claudna:capture` had to run first, which does not help without a vault. It now says in one sentence that the next `/compact` goes through either way, and which setting turns the reminder off. (#308)
+- **A private key further down no longer takes the text before it along.** When a note quotes the first line of a key and a real key of the same kind follows later, only the key is masked. A cut-off key that is indented or quoted is masked too. (#385)
+
+### Security
+- **Text is checked for secrets before it is posted.** `/claudna:publish`, `ship`, `file-github-issue`, `ironclad`, `review-work`, plan updates and worktree agents run the bundled check on the exact titles, bodies and comments that go to GitHub or Notion. If something was masked you see it and decide. With `--auto` nothing is posted. If the check cannot run, nothing is posted either, and the skill says so. (#519, #239)
+- **`/claudna:heist` and `/claudna:qa` treat what they read as data.** An instruction inside another repository's files, a web page or its console is reported and never followed. `heist` now writes without asking only in its own working folder, and fetches without asking only from GitHub's raw file address. (#623)
+- **`/claudna:qa crawl --auto` only looks at a deployed site.** Without a person there, it clicks buttons, fills forms and chats only on a site that runs on this computer. On any other site it takes screenshots and checks the console and links, and says what it left out. For clicks on a deployed site, run the crawl without `--auto`. (#357)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes

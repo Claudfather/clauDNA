@@ -104,6 +104,8 @@ If there's an obviously open duplicate with the same framing, do NOT silently fi
 
 ### Step 5: Preview and confirm
 
+Before each preview, write the title and the body to files in `<scratch>` and run `python3 -B "<claudna-root>/scripts/redact.py" <title-file> <body-file>` on them (`<claudna-root>` per `../_shared/claudna-root.md`). Preview and file the text as it is afterwards, and say so if something was masked. If the check fails, stop: upload and file nothing (`../_shared/orchestration-guide.md` §7, "Before text is posted").
+
 Render exactly this block. The first line varies based on Step 4e resolution: if `$ATTACHMENTS_REPO` is set, use the "committed to <slug>" wording; if `$ATTACHMENTS_MODE=local`, use this instead: *"Screenshot(s) will be embedded as local file paths only — they will not render inline. Filing only — no upload."*
 
 ```
@@ -173,7 +175,7 @@ Max file size: the Contents API hard-limits at 100MB. For files over ~1MB the AP
    TITLEFILE="<scratch>/issue-title.txt"
    LABELFILE="<scratch>/issue-labels.txt"
    ```
-   Write the title into `$TITLEFILE` the same way, and the effective labels, comma-separated, into `$LABELFILE`. The title and labels never go into the command itself.
+   Write the title into `$TITLEFILE` the same way, and the effective labels, comma-separated, into `$LABELFILE`. The title and labels never go into the command itself. Then run `python3 -B "<claudna-root>/scripts/redact.py" "$TITLEFILE" "$TMPFILE"` once more: this is the text that goes out. If it fails or masks anything, do not file; go back to step 5.
 2. Retain the exact substituted, confirmed body under the preflighted `<artifacts>/issues/<issue-slug>/issue.md` without overwriting an unrelated file with private modes. Verify its hash matches `$TMPFILE` before filing, and preserve it on every outcome. Recheck the preflighted private receipt destination before issuing the create. Then file the issue with the effective label set from step 3:
    ```sh
    gh issue create \

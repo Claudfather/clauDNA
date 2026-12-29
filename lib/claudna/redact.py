@@ -45,12 +45,12 @@ _END = r"(?![A-Za-z0-9_-])"
 
 # One line of a PEM key's body, after the line break before it (a real one, or
 # `\n` escaped inside a JSON string): an encryption header, or base64, possibly
-# empty (the blank line after the headers) and possibly with trailing spaces. The
+# empty (the blank line after the headers), indented, quoted with `>` or with trailing spaces. The
 # lookahead makes the line end where the key's line ends, so the pattern never
 # takes the start of the prose line after a key (the `F3` of `F3: README typo`).
 _KEY_LINE = (
     r"(?:\r?\n|\\n)"
-    r"(?:(?:Proc-Type|DEK-Info|Comment): (?:(?!\\n)[^\r\n])*|[A-Za-z0-9+/=]*[ \t]*)"
+    r"(?:(?:Proc-Type|DEK-Info|Comment): (?:(?!\\n)[^\r\n])*|[ \t>]*(?:[A-Za-z0-9+/=]+[ \t]*)?)"
     r"(?=\r?\n|\\n|\Z|[\"'])"
 )
 
@@ -142,11 +142,13 @@ PATTERNS: list[tuple[re.Pattern[str], object]] = [
     # A PEM private key, whole block. Base64 lines carry `+` and `/`, which split
     # them into runs too short for the backstop. A block that is cut off (a
     # BEGIN line quoted in prose, a capture of the first lines of a key file) is
-    # masked through its key lines and no further: what follows it survives.
+    # masked through its key lines and no further: what follows it survives. A
+    # whole block never runs past another BEGIN line, so a quoted one does not
+    # take the text before a later key with it, and no text is scanned twice.
     (
         re.compile(
             r"-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY-----"
-            r"(?:.*?(-----END \1PRIVATE KEY-----)|(?:" + _KEY_LINE + r")*)",
+            r"(?:(?:(?!-----BEGIN ).)*?(-----END \1PRIVATE KEY-----)|(?:" + _KEY_LINE + r")*)",
             re.S,
         ),
         _pem,

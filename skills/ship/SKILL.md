@@ -62,13 +62,15 @@ Example: `feat: add product search functionality`
 7. Stage the appropriate files with `git add`, named explicitly.
 8. Create a commit with a clear, descriptive message following conventional commits format.
 9. Push to the remote branch (create the remote branch if needed with `-u origin <branch>`).
-10. Create a Pull Request. Write the title and the description to two files in `<scratch>` (`../_shared/orchestration-guide.md` §1) with the Write tool, then run `gh pr create --title "$(cat <title-file>)" --body-file <body-file>`. They hold:
+10. Create a Pull Request. Write the title and the description to two files in `<scratch>` (`../_shared/orchestration-guide.md` §1) with the Write tool. Run `python3 -B "<claudna-root>/scripts/redact.py" <title-file> <body-file>` (`<claudna-root>` per `../_shared/claudna-root.md`). If it fails, or masks something and nobody confirms, do not post (`../_shared/orchestration-guide.md` §7, "Before text is posted"). Then run `gh pr create --title "$(cat <title-file>)" --body-file <body-file>`. The files hold:
     - A clear title summarizing the changes, under 70 characters
     - A description with:
       - `## Summary` — what changed and why
       - `## Test plan` — testing done
       - `## Notes for reviewers` — anything reviewers should look at closely (risky areas, deliberate omissions, follow-ups); omit only when there's genuinely nothing to call out
-11. Include the shared evidence decision and reason in the PR verification note.
+11. Include the shared evidence decision and reason in the PR verification note,
+    written into the body file before the check in step 10. A later edit of the PR
+    text goes through the same check first.
     For selected media only, embed native attachment links and provenance/results,
     then verify the saved PR's rendering and, for video, playback per
     `../_shared/visual-evidence.md`. Do not claim delivered media from links alone

@@ -142,7 +142,11 @@ originals and ordinary aggregation for Phases 8–10 regardless of the pass outc
 
 ### Phase 8: Post the aggregated comment
 
-Retain and verify the sanitized canonical report first, then preflight the existing private current-owner publication receipt. Validate the exact canonical report path and owner before reading it, record its hash, and render only its body (strip the YAML frontmatter without changing the body) to an exact private edition file under the caller's supplied `<scratch>`, such as `<scratch>/post/00_CYCLE_<cycle>_IRONCLAD_REVIEW.md`; record the edition hash. Post a **single** aggregated comment to the target (Issue or PR). A PR comment is an issue comment in GitHub's API; pass the rendered edition with `-F body=@<edition-file>` so multi-line markdown stays intact. Never pass the canonical YAML file as the comment body:
+Retain and verify the sanitized canonical report first, then preflight the existing private current-owner publication receipt. Validate the exact canonical report path and owner before reading it, record its hash, and render only its body (strip the YAML frontmatter without changing the body) to an exact private edition file under the caller's supplied `<scratch>`, such as `<scratch>/post/00_CYCLE_<cycle>_IRONCLAD_REVIEW.md`; record the edition hash. Post a **single** aggregated comment to the target (Issue or PR). A PR comment is an issue comment in GitHub's API; pass the rendered edition with `-F body=@<edition-file>` so multi-line markdown stays intact. Never pass the canonical YAML file as the comment body. Before you record the edition hash, check the edition for secrets; if that fails, or masks something and nobody confirms, do not post (`../_shared/orchestration-guide.md` §7, "Before text is posted"):
+
+```
+python3 -B "<claudna-root>/scripts/redact.py" <edition-file>
+```
 
 ```
 gh api --method POST repos/<owner>/<repo>/issues/<pr-number>/comments -F body=@<edition-file>
