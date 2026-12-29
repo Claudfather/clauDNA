@@ -228,25 +228,19 @@ def check_reference_resolution(skill_name: str, skill_dir: Path, body: str) -> t
     errors = []
     warnings = []
     refs = extract_file_references(body)
-    referenced_files = set()
 
     for ref in refs:
         # Skip glob-style patterns like 00_*.md
         if "*" in ref:
             continue
-        path = resolve_reference(ref, skill_dir)
-        if path is not None:
-            referenced_files.add(path.name)
-        else:
+        if resolve_reference(ref, skill_dir) is None:
             errors.append(f"broken reference: `{ref}` not found")
 
     # Check for orphaned supporting files (no markdown file of the skill names them)
     named = files_named_within(skill_dir)
     actual_files = get_skill_files(skill_dir)
     for fname in sorted(actual_files):
-        # Flatten paths for comparison
-        basename = Path(fname).name
-        if basename not in referenced_files and fname not in named:
+        if fname not in named:
             warnings.append(f"orphaned file: `{fname}` exists but no file of this skill names it")
 
     return errors, warnings
