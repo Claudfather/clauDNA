@@ -173,16 +173,20 @@ def files_named_within(skill_dir: Path) -> set[str]:
     also reads link targets and backticked scripts (`crawl.sh`), which the
     broken-reference check does not.
     """
+    files = {str(p) for p in skill_dir.rglob("*") if p.is_file()}
     named = set()
     for doc in skill_dir.rglob("*.md"):
         text = doc.read_text(encoding="utf-8")
         links = re.findall(r"\]\(([^)\s#]+)", text)
         ticked = re.findall(r"`([^`\s]+\.\w+)`", text)
         for ref in _named_md_files(text) + links + ticked:
-            for base in (doc.parent, skill_dir):
+            # First match wins: a sibling, then the skill's root, then `skills/<name>/...`.
+            for base in (doc.parent, skill_dir, skill_dir.parent.parent):
                 target = os.path.normpath(base / ref)
-                if target != str(doc):
-                    named.add(os.path.relpath(target, skill_dir))
+                if target in files:
+                    if target != str(doc):
+                        named.add(os.path.relpath(target, skill_dir))
+                    break
     return named
 
 
