@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- **A save keeps what your host wrote into the handoff.** A handoff or checkpoint used to replace a session's own handoff file without the block that a host such as Claudlobby had put there, and stopped refreshing `.claude/session.md` once that file held one. Both files now get the new handoff and keep every such block unchanged at the end. (#402)
 
 ## [0.42.0] - 2026-12-28
 ### Breaking Changes

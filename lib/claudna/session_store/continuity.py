@@ -1,6 +1,7 @@
 """Session-owned handoffs and bounded pointer-only predecessor discovery."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -33,6 +34,8 @@ LEFT_OUT = "a reference was left out: its session is now marked private"
 LEGACY_COPY_ENV = "CLAUDNA_HANDOFF_LEGACY_COPY"
 _HOST_MARKER = re.compile(
     rb"^<!-- claudlobby first-adoption (canonical references|reference refresh) (begin|end) -->(?:\r?\n|\Z)", re.M)
+# A line that opens or closes a block which something other than clauDNA keeps in a handoff file.
+_BLOCK_MARKER = re.compile(rb"^<!-- ([^\r\n]+) (begin|end) -->[ \t]*(?:\r?\n|\Z)", re.M)
 WORKFLOW_EVIDENCE_HEADING = "## Workflow Evidence (session-owned)"
 WORKFLOW_EVIDENCE_LIMIT = 4096
 _SHA256_RE = re.compile(r"[0-9a-f]{64}", re.ASCII)
@@ -675,8 +678,56 @@ def write_handoff_with_origin(store: SessionStore, *, current_sid: str, host: st
         handle, _, _, origin = _owner_locked(store, current_sid, host)
         target = handle.paths.handoff
         _session_path(handle, "handoff.md", must_exist=False)
-        atomic_write_text(target, content, durable=True)
+        _replace_handoff(target, content)
     return target, origin if isinstance(origin, dict) else None
+
+
+def _foreign_blocks(data: bytes) -> list[tuple[bytes, int, int]]:
+    """Name, start and end of each closed marker block, the outermost ones only. A marker without its pair is text."""
+    blocks: list[tuple[bytes, int, int]] = []
+    begun: dict[bytes, int] = {}
+    for marker in _BLOCK_MARKER.finditer(data):
+        name, edge = marker.groups()
+        if edge == b"begin":
+            begun.setdefault(name, marker.start())
+        elif name in begun:
+            start = begun[name]
+            begun = {other: at for other, at in begun.items() if at < start}
+            while blocks and blocks[-1][1] > start:
+                blocks.pop()
+            blocks.append((name, start, marker.end()))
+    return blocks
+
+
+def _keep_foreign_blocks(previous: bytes, content: str) -> str:
+    """``content`` with each block of ``previous`` that clauDNA did not write, byte for byte.
+
+    The kept blocks end the file in their old order, so one that was last stays
+    last. A block sent under the same name gives way to the one in the file:
+    only its owner changes it.
+    """
+    kept = _foreign_blocks(previous)
+    if not kept:
+        return content
+    names = {name for name, _, _ in kept}
+    sent = content.encode("utf-8")
+    body, at = b"", 0
+    for name, start, end in _foreign_blocks(sent):
+        if name in names:
+            body, at = body + sent[at:start], end
+    body += sent[at:]
+    if not body.endswith(b"\n"):
+        body += b"\n"
+    merged = body + b"".join(previous[start:end] for _, start, end in kept)
+    if len(merged) > HANDOFF_LIMIT:
+        raise ContinuityError("handoff must be no larger than 1 MiB with the blocks it has to keep")
+    return merged.decode("utf-8")
+
+
+def _replace_handoff(target: Path, content: str) -> None:
+    with contextlib.suppress(FileNotFoundError):
+        content = _keep_foreign_blocks(target.read_bytes(), content)
+    atomic_write_text(target, content, durable=True)
 
 
 def _host_reference_tail(data: bytes) -> bytes:
@@ -747,9 +798,9 @@ def write_legacy_copy(content: str, *, origin: dict | None, env=None) -> dict:
     """Refresh an existing ``<cwd>/.claude/session.md`` with a written v2 handoff, for a compatibility window.
 
     Readers outside clauDNA still read the per-cwd file that 0.34.x wrote
-    (Claudfather/Claudlobby#2924). The same bytes, and so the same
-    ``last_updated``, replace that file atomically, but only when it already
-    exists as a regular file in a real ``<cwd>/.claude`` directory: this never
+    (Claudfather/Claudlobby#2924). The same handoff, and so the same
+    ``last_updated``, replaces that file atomically, with the blocks that others
+    keep in that file, but only when it already exists as a regular file in a real ``<cwd>/.claude`` directory: this never
     creates the file or the directory and never follows a symlink at either. A
     repository can track ``.claude/`` without ignoring ``session.md``, and no
     writer manages ``.gitignore``, so a created file could be committed. A
@@ -802,7 +853,9 @@ def write_legacy_copy(content: str, *, origin: dict | None, env=None) -> dict:
             previous = stream.read(HANDOFF_LIMIT + 1)
         if len(previous) > HANDOFF_LIMIT:
             raise ContinuityError("legacy handoff exceeds the inspection limit")
-        if _host_reference_tail(previous) != _host_reference_tail(content.encode("utf-8")):
+        references = _host_reference_tail(previous)
+        content = _keep_foreign_blocks(previous, content)
+        if _host_reference_tail(content.encode("utf-8")) != references:
             raise ContinuityError("legacy copy would change host-owned canonical references")
         atomic_write_text(target, content, durable=True)
     except (ContinuityError, OSError) as exc:
@@ -1131,7 +1184,7 @@ def import_legacy(store: SessionStore, *, current_sid: str, host: str, scope: st
             ensure_dir(receipt_path.parent)
             _session_path(handle, relative, must_exist=False)
             atomic_write_json(receipt_path, receipt, durable=True)
-        atomic_write_text(target, content, durable=True)
+        _replace_handoff(target, content)
 
     with handle._locked():
         handle, state, facts, origin = _owner_locked(store, current_sid, host)
