@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A private key further down no longer takes the text before it along.** When a note quotes the first line of a key and a real key of the same kind follows later, only the key is masked. A cut-off key that is indented or quoted is masked too. (#385)
 - **No more false "orphaned file" warnings.** The check now counts a file that any other file of the same skill names, by path or link, not only what `SKILL.md` names in backticks ([#509](https://github.com/Claudfather/clauDNA/issues/509)).
 - **`review-work` can read a pull request with more than 300 files.** `gh pr diff` refuses those; the skill now says to read the diff from git, and what the file list leaves out if there is no clone ([#547](https://github.com/Claudfather/clauDNA/issues/547)).
+- **`ironclad` can read a pull request with more than 300 files too,** the same way as `review-work`.
+- **A move to a new Claudron release rebuilds the package catalog.** Without it, `make check` failed on the move's own branch.
 - **`ship` and `worktree` say merge for a branch that is already pushed.** A rebase there ended in a refused push ([#607](https://github.com/Claudfather/clauDNA/issues/607)).
 
 ### Security
