@@ -110,7 +110,7 @@ On a host without Claude Code's namespaced commands (Cursor, or an agent that re
 | Skill | Description |
 |-------|-------------|
 | `/session` | Session-continuity engine — `resume` / `handoff` / `checkpoint` / `name` modes (replaces the three `session-*`/`name-session` skills) |
-| `/build` | Implement one approved slice, verify its PR and return it to Polish |
+| `/build` | Implement one approved slice or fix a bug report, verify its PR and return it to Polish |
 | `/deliver` | Schedule and resume a goal or detailed plan, parallelize independent slices and request authorized landings as they become safe |
 | `/polish` | Run Sonnet cleanup once, then repeat private Sol review and fixes through approval |
 | `/worktree` | Manage git worktrees for parallel Claude sessions |
