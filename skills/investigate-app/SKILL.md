@@ -40,6 +40,8 @@ Ask the user: (1) What's broken? (2) When did it start? (3) What changed recentl
 
 Then follow [earlier notes](../_shared/earlier-notes.md), with the failing part and the symptom as the words. An earlier note is a lead, not evidence. Its line goes into the findings.
 
+Then follow [seen before](../_shared/seen-before.md), with the same failing part and symptom, and tell its answer. It is a lead too.
+
 ---
 
 ### Step 2: Detect Platform
