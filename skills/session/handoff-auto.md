@@ -61,6 +61,7 @@ stashes: <count>
 - New bullets get the time from step 1 and go after the older ones. One line each, at most 10 in a section. Past that, drop the oldest Activity and Decisions, but join open questions or steps that belong together: open work is never dropped for room. Leave out an empty section.
 - Keep the file's bullets as they are, with their times. Drop one only when this conversation shows that the step is done or the question is answered. The next `resume` does the full clean-up.
 - `State` is written new each time. Do not look up pull requests, branches or plans for it.
+- Leave out an `aged_from:` line: a handoff is dated by its own `last_updated`.
 - Keep a `## Workflow Evidence (session-owned)` section unchanged, directly after the header. Only when this session has an interrupted workflow whose record is not in the file yet, add it as [workflow continuity](../_shared/workflow-continuity.md) says.
 
 This is a requested handoff, so it is saved with session capture off too: do not add `--background`.
