@@ -464,6 +464,7 @@ Readers are verbs on the existing `/claudna:session` skill (no new skill), backe
 | `session show <sid>` | session.json + rollup, lineage (parent/children) |
 | `session timeline <sid>` | merged lifecycle + activity, ordered |
 | `session failures [<sid>] [--group]` | `tool.failed` events, grouped by `signature` |
+| `session open [--since] [--repo] [--limit]` | next steps and open questions from the newest handoff of each repository, with a count of what was left out |
 | `session rebuild <sid>` | regenerate every projection from logs |
 | `session export …` | the Claudron door (below) |
 
