@@ -46,7 +46,7 @@ def issue(tmp_path):
     if shutil.which("git", path="/usr/bin:/bin") is None:
         pytest.skip("no git here")
     gh = tmp_path / "gh"
-    gh.write_text('#!/bin/sh\n[ -f "$BODY" ] || { echo "could not read the issue" >&2; exit 1; }\ncat "$BODY"\n')
+    gh.write_text('#!/bin/sh\n[ -f "$BODY" ] || { echo "could not read the issue" >&2; exit 1; }\ncat "$BODY"\necho\n')
     gh.chmod(0o755)
     body = tmp_path / "body-on-github.md"
     body.write_bytes(b"## Implementation Plan\r\n\r\nStep one.\n")
@@ -73,6 +73,27 @@ def test_a_read_that_fails_does_not_pass_as_a_read(issue):
     gone = box / "no-such-issue.md"
     assert shell(command("> \"<scratch>/issue-<number>-now.md\""), box, gone) != 0
     assert "Either read of the issue failed: don't write, and say why." in flat(section())
+
+
+def test_the_epic_body_that_is_kept_is_the_one_read_back_from_the_issue(issue):
+    box, body = issue
+    [epic] = [line for line in read("forge/SKILL.md").splitlines() if line.strip().startswith("1. Publish the epic doc")]
+    assert "read its body back from the issue with the first command" in epic
+    assert shell(command("> \"<scratch>/issue-<number>-read.md\""), box, body) == 0
+    assert (box / "issue-12-read.md").read_bytes() != body.read_bytes()  # the published file is no copy to compare with
+    assert shell(command("> \"<scratch>/issue-<number>-now.md\""), box, body) == 0
+    assert shell(command("git diff"), box, body) == 0
+
+
+def test_no_change_falls_between_two_reads():
+    assert "Take the copy before any other read of the body, or build your new text on the kept file" in flat(section())
+
+
+def test_a_body_nobody_checked_is_shown_only_when_its_opener_can_write():
+    nothing_kept = section().split("**Nothing kept.**", 1)[1]
+    assert "trusted-input.md" in nothing_kept
+    assert 'python3 -B "<claudna-root>/scripts/check_provenance.py" <owner> <repo> issue <number>' in commands()
+    assert "don't show its text; name the issue's number and link" in flat(nothing_kept)
 
 
 def test_the_write_stands_after_the_comparison_and_only_for_equal_texts():
