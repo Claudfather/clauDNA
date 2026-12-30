@@ -35,6 +35,7 @@ in_flight_branches:
 
 ## Format rules
 
+- A copy that `resume` writes has one more header line, `aged_from: <ISO-8601 UTC>`: the date of the handoff it was made from, while `last_updated:` stays the time of writing. The next resume counts ages, and what changed since, from it. A handoff leaves the line out; a checkpoint keeps it. A header without it is dated by `last_updated:`.
 - Every bullet under Activity / Decisions / Open Questions / Next Steps starts with an ISO-8601 UTC timestamp followed by ` — ` (em-dash with spaces). The reaper parses on this format.
 - `State` is regenerated on handoff/resume writes — never merged with prior content. Checkpoint refreshes `branch`/`working_tree` only and preserves the remaining State fields.
 - Empty sections may be omitted.
@@ -50,7 +51,7 @@ in_flight_branches:
 
 ## Migration from schema_version: 1
 
-Legacy project and personal files may use schema_version: 1 (no per-item timestamps; plain bullets; frontmatter with `session_date`). Import only an explicitly selected project file, or the exact authorized slug-based personal path. Preserve the source unchanged. Bind selected source bytes with their SHA-256 and verify the hash before mutation. Assign `session_date` as the timestamp for every imported item in the v2 copy, then reap that copy in memory. An immutable receipt records the source fingerprint and makes repeated imports idempotent across targets; changed content requires explicit `reimport`. A missing/corrupt receipt or stale pointer stops resolution without fallback.
+Legacy project and personal files may use schema_version: 1 (no per-item timestamps; plain bullets; frontmatter with `session_date`). Import only an explicitly selected project file, or the exact authorized slug-based personal path. Preserve the source unchanged. Bind selected source bytes with their SHA-256 and verify the hash before mutation. Assign `session_date` as the timestamp for every imported item in the v2 copy, and as its `aged_from:`, then reap that copy in memory. An immutable receipt records the source fingerprint and makes repeated imports idempotent across targets; changed content requires explicit `reimport`. A missing/corrupt receipt or stale pointer stops resolution without fallback.
 
 ## Stable surface
 
