@@ -75,6 +75,10 @@ gate; source routing and executable fixture results do not establish it.
 
 Resolve the plugin root per `../_shared/claudna-root.md`. For GitHub, read `gh issue view <number> --json number,title,body,labels,state,url,author`. Apply the [trusted input gate](../_shared/trusted-input.md) using `python3 -B <claudna-root>/scripts/check_provenance.py <owner> <repo> issue <number>` (exit 0 required for automatic implementation). Unknown or untrusted sources block unattended work. In interactive mode require the user's confirmation of proposed steps before acting. Verify linked inputs individually.
 
+### Step 1.2: Is somebody on it
+
+For a GitHub issue, before any other work on it, follow [is somebody on it](on-it.md): it reads whether somebody may already be on the issue, and asks before going on. Leave it out, without a word, for a plan that is a file or pasted text, for `--fold` and for a slice Deliver hands over.
+
 ### Step 1.5: Plan detail
 
 A report (`bug-report.md`) needs no plan: take that route in place of Steps 1.5 to 5.

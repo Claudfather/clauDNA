@@ -1,0 +1,120 @@
+"""`build` on a GitHub issue: it says first whether somebody may already be on it."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+SKILL_DIR = Path(__file__).resolve().parents[1] / "skills" / "build"
+# Where CI is set a missing jq fails these tests instead of skipping them.
+needs_jq = pytest.mark.skipif(shutil.which("jq") is None and not os.environ.get("CI"), reason="no jq here")
+READS = ("gh api user", "gh api --paginate \"repos/", "gh api \"repos/", "gh issue view", "gh pr list", "gh pr view")
+
+
+def raw(name: str) -> str:
+    return (SKILL_DIR / name).read_text(encoding="utf-8")
+
+
+def flat() -> str:
+    return " ".join(raw("on-it.md").split())
+
+
+def commands() -> list[str]:
+    return [line for block in re.findall(r"^```bash\n(.*?)^```$", raw("on-it.md"), re.M | re.S)
+            for line in block.splitlines()]
+
+
+def program(holds: str) -> str:
+    """The ``--jq`` program of the page's one command that holds ``holds``, for issue 12 of o/r."""
+    [command] = [line for line in commands() if holds in line]
+    [jq] = re.findall(r"--jq '([^']*)'", command)
+    return jq.replace("<owner>/<repo>", "o/r").replace("<number>", "12")
+
+
+def answers(jq: str, data: object) -> list[str]:
+    run = subprocess.run(["jq", "-r", jq], input=json.dumps(data), capture_output=True, text=True, check=True, timeout=30)
+    return run.stdout.splitlines()
+
+
+def test_the_step_stands_before_any_work_on_an_issue():
+    text = raw("SKILL.md")
+    step = text.split("\n### Step 1.2: Is somebody on it\n", 1)[1].split("\n### Step 1.5", 1)[0]
+    assert "[is somebody on it](on-it.md)" in step
+    assert "without a word, for a plan that is a file or pasted text, for `--fold` and for a slice Deliver hands over" in step
+    assert text.index("### Step 1: ") < text.index("### Step 1.2") < text.index("### Step 1.5")
+
+
+def test_every_command_only_reads():
+    assert len(commands()) >= 9 and not any(line.startswith("git ") for line in commands())
+    for command in commands():
+        assert command.startswith(READS), command
+        assert not re.search(r" (-X|--method|-f|-F|--field|--raw-field|--input)[ =]", command), command
+
+
+def test_no_command_asks_for_a_title():
+    for command in commands():
+        assert "title" not in command, command
+
+
+@needs_jq
+def test_the_list_keeps_the_pull_requests_that_name_the_issue_as_their_work():
+    bodies = ["Part of #12", "Closes: #12", "Refs o/r#12.", "work on #12, first half", "Part of #120", "see #12",
+              "prefix #12", "Part of other/repo#12", None]
+    listed = [{"number": i, "author": {"login": "kim"}, "createdAt": "2026-01-02T03:04:05Z",
+               "headRefName": "a;b" if i == 2 else f"fix/{i}", "body": body} for i, body in enumerate(bodies, 1)]
+    assert answers(program("gh pr list"), listed) == [
+        "listed 9", "1 kim 2026-01-02 fix/1", "2 kim 2026-01-02 a branch", "3 kim 2026-01-02 fix/3",
+        "4 kim 2026-01-02 fix/4"]
+
+
+@needs_jq
+def test_a_branch_names_the_issue_by_its_number_alone():
+    names = ["implement/12-crash", "fix/issue-12", "12", "release/1.12", "fix/120", "v12.1", "fix/12-$(x)", "main"]
+    refs = [{"ref": f"refs/heads/{name}", "object": {"sha": f"s{i}"}} for i, name in enumerate(names)]
+    assert answers(program("matching-refs"), refs) == [
+        "s0 implement/12-crash", "s1 fix/issue-12", "s2 12", "s6 a branch"]
+
+
+@needs_jq
+def test_a_closing_pull_request_counts_only_while_it_is_open():
+    jq = program("gh pr view")
+    one = {"number": 7, "state": "OPEN", "author": {"login": "kim"}, "createdAt": "2026-01-02T03:04:05Z",
+           "headRefName": "fix/x y"}
+    assert answers(jq, one) == ["7 kim 2026-01-02 a branch"]
+    assert answers(jq, {**one, "state": "MERGED"}) == []
+
+
+@needs_jq
+def test_the_dates_are_those_of_the_assignment_and_the_in_progress_label():
+    events = [{"event": "assigned", "created_at": "2026-01-02T00:00:00Z", "assignee": {"login": "kim"}},
+              {"event": "labeled", "created_at": "2026-01-03T00:00:00Z", "label": {"name": "In Progress"}},
+              {"event": "labeled", "created_at": "2026-01-04T00:00:00Z", "label": {"name": "bug"}},
+              {"event": "closed", "created_at": "2026-01-05T00:00:00Z"}]
+    assert answers(program("timeline"), events) == ["assigned 2026-01-02 kim", "labeled 2026-01-03 "]
+
+
+def test_it_asks_once_and_only_for_a_sign():
+    page = flat()
+    assert "Somebody may already be on #<number>. Go on anyway?" in page
+    assert "With `--auto` don't ask: stop with `needs-input` and name the signs." in page
+    assert "It assigns, labels, comments and posts nothing." in page
+
+
+def test_your_own_work_is_not_somebody():
+    page = flat()
+    assert "Goes on with your pull request #<n>." in page and "Goes on with your branch `<name>`." in page
+    assert "If your login can't be read, count each sign as somebody else's" in page
+    assert "checked out" not in page  # a branch you only look at is not yours
+
+
+def test_a_read_that_fails_or_is_cut_never_counts_as_nobody():
+    page = flat()
+    assert "Neither counts as nobody" in page
+    assert "`listed 100`" in page
+    assert "`gh` isn't there" in page
