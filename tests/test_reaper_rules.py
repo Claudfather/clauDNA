@@ -106,6 +106,12 @@ def test_without_the_read_of_your_own_every_merged_line_has_number_and_date():
             "and no title is guessed.") in page
 
 
+def test_a_failed_read_of_your_own_titles_is_said_beside_the_count():
+    page = read("resume.md")
+    assert ("and no title is guessed. The count's line then says so: "
+            "`Merged: <count> (your titles could not be read)`.") in page
+
+
 def test_a_pull_request_that_waits_for_review_shows_number_author_and_date():
     page = (SESSION / "resume.md").read_text(encoding="utf-8")
     reads = re.findall(r"`(gh pr list --search \"review-requested:@me\"[^`]*)`", page)
