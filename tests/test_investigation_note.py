@@ -65,6 +65,13 @@ def test_the_redact_script_runs_before_the_note_is_shown():
     assert "reads patterns, not meaning" in rules
 
 
+def test_the_person_is_asked_to_read_the_note_before_handing_it_on():
+    sentence = "Read the note before you hand it on: whoever takes the task works from its text."
+    rules = part("investigation-note.md", "## Before it is shown", "## ")
+    assert f'keep it out of the note file: "{sentence}"' in rules
+    assert sentence not in part("investigation-note.md", "## Format", "## Before it is shown")
+
+
 def test_the_note_stays_private_until_the_person_chooses():
     rules = part("investigation-note.md", "## Where it stays", "## ")
     assert "It stays in this session's artifacts" in rules

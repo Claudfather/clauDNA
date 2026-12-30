@@ -43,6 +43,8 @@ python3 -B "<claudna-root>/scripts/redact.py" <note-file>
 
 If it fails or is not found, show and post nothing, and say that the check could not run. If it prints `masked`, say so. Then show the note as the file now reads, and say: the script reads patterns, not meaning, so read it for names and anything private before it goes anywhere.
 
+Say this to the person with it, in these words, and keep it out of the note file: "Read the note before you hand it on: whoever takes the task works from its text."
+
 ## Where it stays
 
 It stays in this session's artifacts, and goes nowhere else unless the person chooses a place. Offer:
