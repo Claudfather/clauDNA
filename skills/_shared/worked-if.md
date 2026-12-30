@@ -10,7 +10,7 @@ Worked if: a new colleague sets the tool up without asking · Look: ask the next
 Worked if: can't be seen from outside, only names in the code change
 ```
 
-- **It comes from the plan itself:** the observable result the plan already names, or the line of the spec it builds on, taken over as it stands. When the plan names none, write what a person can see or do afterwards, without a number; that something still runs counts too. `can't be seen` is only for work that changes nothing anyone who uses it could notice. Don't ask for it separately; whoever reads the plan can change it there.
+- **It comes from the plan itself:** the observable result the plan already names, or the line of the spec it builds on, taken over as it stands. When the plan names none, write what a person can see or do afterwards, without a number; that something still runs counts too, such as the page that still opens after a move to a new server. `can't be seen` is only for work that changes nothing anyone who uses it could notice. Don't ask for it separately; whoever reads the plan can change it there.
 - **Make up no number and no place.** A place is one that exists, or one that the plan builds; with none to name, say whom to ask. What a person can see counts without a number.
 - **By** is a date, or a span that counts from the merge of the plan's last part. You propose it, long enough for the result to show.
 - **A plan without the line stays as it is.** No check asks for it, and nobody adds it to an older plan unasked.

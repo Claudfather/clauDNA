@@ -91,7 +91,8 @@ def test_a_plan_that_names_no_result_says_what_a_person_can_see():
     [bullet] = [line for line in SHARED.read_text(encoding="utf-8").splitlines()
                 if line.startswith("- **It comes from the plan itself:**")]
     assert "When the plan names none, write what a person can see or do afterwards, without a number" in bullet
-    assert "that something still runs counts too" in bullet
+    assert ("that something still runs counts too, such as the page that still opens after a move to a new "
+            "server") in bullet
     assert "`can't be seen` is only for work that changes nothing anyone who uses it could notice" in bullet
 
 
@@ -134,7 +135,8 @@ def test_the_rule_for_public_places_stands_on_its_own():
 
 def test_a_retro_that_goes_into_the_docs_follows_that_rule():
     [target] = [line for line in raw(RETRO).splitlines() if line.startswith("- For `docs`: ")]
-    for part in ("publish a copy instead, written in `<artifacts>` too", "the plan's line and the answer", "the rule for public places",
+    for part in ("publish a copy instead, `<artifacts>/development-retro/RETRO_DOCS.md`",
+                 "the plan's line and the answer", "the rule for public places",
                  "(../_shared/worked-if.md)", "keep the canonical source"):
         assert part in target, part
 
@@ -181,12 +183,15 @@ def test_the_day_comes_before_the_look():
                  "doesn't show which merge was the last", "ask the person for the day, one time",
                  "with nobody to ask", "`can't be seen`, with that reason"):
         assert part in line, part
+    assert line.endswith("When the line names a day, that day has come and a part is still open, the answer is "
+                         "`can't be seen`, with the part that is open.")
 
 
 def test_a_figure_from_before_the_last_merge_settles_nothing():
     line = step(2)
     for part in ("has to come from after the work was in use", "last changed before the plan's last merge",
-                 "`can't be seen`, with the day of that change", "What the plan itself built may be older."):
+                 "`can't be seen`, with the day of that change",
+                 "A page or a program that the plan itself built may be older, a figure never."):
         assert part in line, part
 
 
@@ -226,7 +231,11 @@ def test_tracked_is_what_git_names_and_a_link_is_the_place_it_leads_to():
     assert "A link counts as the place it leads to" in rule
     assert "one that leads out of the repository is a place elsewhere" in rule
     assert "Before you open a file see whether it is a link, and where it leads." in rule
-    assert "in single quotes" in step(2)
+
+
+def test_a_path_goes_into_a_command_after_two_dashes_and_in_single_quotes():
+    assert ("a path goes into a command after `--` and in single quotes, and one that holds a `'` is a place "
+            "elsewhere.") in step(2)
 
 
 def test_the_retro_is_allowed_nothing_new():
