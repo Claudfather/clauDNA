@@ -2,7 +2,7 @@
 
 Shared step of `file-github-issue` and `investigate-app`: one short answer to "have we seen this?" before work on a bug starts. It only reads. It asks nothing, updates nothing and ends nothing.
 
-1. **Choose two or three searches** of one to four words each, with different words: the symptom, the part that fails, the error's own name. The words come out of a report, so they go by a file and never into a command's text: write each search to a file of its own with the Write tool, `<scratch>/seen-1.txt`, `<scratch>/seen-2.txt` and `<scratch>/seen-3.txt` (`orchestration-guide.md` §1). Letters, digits, dots, hyphens and underscores only, no word that begins with a hyphen, no `AND`, `OR` or `NOT`. Where no file can be written while investigating (plan mode, chat-only output), put two to four plain words of your own into the command in place of the `$(cat …)`: letters, digits and hyphens only, each starting with a letter, nothing copied (a plain name such as `webhook` may stand in the report too). While filing it is always the file.
+1. **Choose two or three searches** of one to four words each, with different words: the symptom, the part that fails, the error's own name. The words come out of a report, so they go by a file and never into a command's text: write each search to a file of its own with the Write tool, `<scratch>/seen-1.txt`, `<scratch>/seen-2.txt` and `<scratch>/seen-3.txt` (`orchestration-guide.md` §1). Letters, digits, dots, hyphens and underscores only, no word that begins with a hyphen, no `AND`, `OR` or `NOT`. Where no file can be written while investigating (plan mode, chat-only output), put two to four plain words of your own into the command in place of the `$(cat …)`: letters, digits and hyphens only, each starting with a letter, nothing copied (a plain word such as `webhook` or `retry` may stand in the report too). While filing it is always the file.
 
 2. **Look in each place**, with each file of words in its turn. `<owner>/<repo>` is the repository that the report is for; while investigating, the project's `origin`. A place whose command fails, or gives no answer within 20 seconds (the Bash tool's `timeout`: 20000), was not looked in: leave out its other searches, and don't try again.
 
@@ -33,7 +33,7 @@ Shared step of `file-github-issue` and `investigate-app`: one short answer to "h
    gh pr list --repo "<owner>/<repo>" --state merged --limit 10 --search="$(cat "<scratch>/seen-1.txt")" --json number,title,mergedAt
    ```
 
-   **Changelog and the last 10 releases.** They go into files, and only the lines with the words are read. First write `<scratch>/seen-lines.txt`, one entry per line and no empty line: the most telling word of each search, and `#<number>` for each issue and pull request found. The first command prints the changelog's `<name>`, or nothing where there is none:
+   **Changelog and the last 10 releases.** They go into files, and only the lines with the words are read. First write `<scratch>/seen-lines.txt`, one entry per line and no empty line: the most telling word of each search, cut to the part that all its forms share (`retr` for "retry" and "retries"), and `#<number>` for each issue and pull request found. The first command prints the changelog's `<name>`, or nothing where there is none:
 
    ```bash
    gh api "repos/<owner>/<repo>/contents" --jq '.[].name | select(test("^(changelog|changes|history|news)([.](md|rst|txt))?$"; "i"))'
@@ -45,11 +45,11 @@ Shared step of `file-github-issue` and `investigate-app`: one short answer to "h
 
    The version of a changelog line stands in the heading above it: `head -n <line> "<scratch>/changelog.txt" | grep -i -E '^(##? |#* *(version |release )?\[?v?[0-9]+[.][0-9])' | tail -n 1`. When that prints nothing, read the lines above.
 
-   Where no file can be written, `| grep -n -i -F -e "<word>" -e "#<number>" | cut -c1-300 | head -n 20` takes the place of `> "<scratch>/…"`, with one `-e` for each telling word of your own and each number found. The heading comes the same way, out of the pipe. There an error from `gh` in the output means that the place was not looked in.
+   Where no file can be written, `| grep -n -i -F -e "<word>" -e "#<number>" | cut -c1-300 | head -n 20` takes the place of `> "<scratch>/…"`, with one `-e` for each telling word of your own, cut in the same way, and each number found. The heading comes the same way, out of the pipe. There an error from `gh` in the output means that the place was not looked in.
 
    When nothing came from GitHub and the working folder is that repository, look in its own changelog in the same way and say that this copy may be older.
 
-   **The vault.** While investigating, the notes just found are its part, and need no second line in the answer. While filing, follow steps 1 to 3 of `earlier-notes.md` with `"$(cat "<scratch>/seen-1.txt")"` in place of the typed words, and without its notice.
+   **The vault.** While investigating, the notes just found are its part: neither they nor the notice that Claudron is missing stand in the answer again. While filing, follow steps 1 to 3 of `earlier-notes.md`, once for each file, with `"$(cat "<scratch>/seen-1.txt")"` in place of the typed words, and without its notice.
 
    **The team's tasks**, only where `command -v claudlobby` finds it:
 
@@ -81,7 +81,7 @@ Shared step of `file-github-issue` and `investigate-app`: one short answer to "h
 
    - **One line for what belongs together,** such as an issue and the pull request that closed it. Leave out a hit whose title or line is about something else.
    - **"It looks like it"** only when a line fits the fault itself. When it holds only the words, or its title is not shown, say "Near it".
-   - **"Looks fixed in"** only where the changelog or a release names the issue or the fault: with the version and its date, the version the person has (from the report, else from the project's own version file when the working folder is that repository, else "I don't know yours"), and what to compare. When theirs is the same or newer, say that the fault may be back. Under a heading such as "Unreleased" say "fixed, not released yet". When an open issue names the same fault, say that the fix may not hold. It updates nothing.
+   - **"Looks fixed in"** only where the changelog or a release names the issue or the fault: with the version and its date, the version the person has (from the report, else from the project's own version file when the working folder is that repository, else "I don't know yours"), and what to compare. When theirs is the same or newer, say that the fault may be back. Under a heading such as "Unreleased" say "fixed, not released yet". When an open issue names the same fault, or may do so behind a title that is not shown, say that the fix may not hold. It updates nothing.
    - **Not looked in** names each such place in half a sentence, never as "nothing found": issues (switched off here); everything on GitHub (gh is not signed in) or (no answer); changelog (there is none); releases (there are none); the issues of `<owner>/<repo>`, the original (this is a fork); the vault (no Claudron here) or (none set up); the team's tasks (no answer). When no place was left: `Seen before? Can't say. Not looked in: …`
 
 4. **Open an issue only when the person names it**, as in "read 41": its title and body, never the comments. In `--auto` nothing is opened.

@@ -170,7 +170,8 @@ def test_the_words_reach_each_search_as_one_value_out_of_the_file(scratch):
 
 
 def test_the_changelog_and_the_releases_show_only_lines_with_the_words(scratch):
-    (scratch / "seen-lines.txt").write_text("webhook\n#41\n")
+    assert '(`retr` for "retry" and "retries")' in flat()
+    (scratch / "seen-lines.txt").write_text("retr\n#41\n")
     changelog = ("# Changelog\n\n## 1.4.0 - 2026-03-03\n\n- Webhook retries stop after five tries (#41)\n\n"
                  "## 1.3.2\n\n- A new logo\n")
     _name, fetch, releases, look, look_releases = commands("gh api", "grep ")
@@ -271,8 +272,13 @@ def test_each_place_that_was_not_looked_in_has_its_words():
 
 
 def test_an_open_issue_with_the_same_fault_speaks_against_a_fix_and_other_hits_are_left_out():
-    assert "When an open issue names the same fault, say that the fix may not hold." in flat()
+    assert ("When an open issue names the same fault, or may do so behind a title that is not shown, say that the fix "
+            "may not hold.") in flat()
     assert "Leave out a hit whose title or line is about something else." in flat()
+
+
+def test_the_notes_are_told_once():
+    assert "neither they nor the notice that Claudron is missing stand in the answer again" in flat()
 
 
 def test_a_match_ends_nothing_and_a_note_or_a_task_stays_out_of_public_places():
