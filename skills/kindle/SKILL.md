@@ -3,6 +3,9 @@ name: kindle
 user-invocable: true
 argument-hint: "[topic-or-idea]"
 description: "Use before any creative work — creating features, building components, adding functionality, or modifying behavior. The ideation phase: discovers intent and requirements into an approved spec before /claudna:forge plans and /claudna:ironclad hardens. Requires a presented design and user approval before any implementation. For an on-demand, codebase-driven opportunity scan not gated on active creative work, use /claudna:product-vision instead."
+requires:
+  - cli: claudron
+    reason: "Optional — only the look for earlier notes; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1 and the skill goes on"
 ---
 
 # Kindle
@@ -29,7 +32,7 @@ Create a task per item and complete them in order.
 
 For substantial work, complete the written-spec steps below. A trivial change uses the approved inline design from the right-sized gate above and implements directly, without a separate spec file or publish/review cycle.
 
-1. **Explore project context** — files, docs, recent commits.
+1. **Explore project context** — first what was already decided on the topic ([earlier notes](../_shared/earlier-notes.md)), then files, docs, recent commits.
 2. **Pick a lens if one fits** (see Lenses) — adopt its question pattern for the discovery.
 3. **Ask clarifying questions — one at a time.** Purpose, constraints, success criteria. Prefer multiple-choice.
 4. **Present the design** — in sections scaled to complexity; get approval after each.
