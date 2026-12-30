@@ -100,12 +100,12 @@ def fields(command: str) -> set[str]:
 
 def test_the_look_asks_for_no_body_no_comment_and_no_author():
     looks = commands("gh issue list", "gh pr list", "gh repo view")
-    assert len(looks) == 5
+    assert len(looks) == 6
     for command in looks:
         assert not fields(command) & {"body", "comments", "author", "reactionGroups"}, command
 
 
-def test_other_peoples_titles_come_only_while_filing():
+def test_other_peoples_issues_have_titles_only_while_filing():
     filing = page().partition("While filing:")[2].partition("While investigating:")[0]
     [asked] = re.findall(r"gh issue list [^\n]*", filing)
     assert "title" in fields(asked)
@@ -115,12 +115,21 @@ def test_other_peoples_titles_come_only_while_filing():
     assert "title" in fields(own) and '--author "@me"' in own
 
 
-def test_an_issue_is_opened_only_when_the_person_names_it():
-    [opened] = commands("gh issue view")
-    assert fields(opened) == {"title", "body"}
+def test_only_ones_own_merged_pull_requests_have_titles():
+    everybody, own = commands("gh pr list")
+    assert everybody in page().partition("In both:")[2] and "--author" not in everybody
+    assert fields(everybody) == {"number", "mergedAt"}
+    assert fields(own) == {"number", "title"} and '--author "@me"' in own
+    assert "everybody's merged pull requests without their titles, then the titles of one's own." in flat()
+
+
+def test_an_issue_or_a_pull_request_is_opened_only_when_the_person_names_it():
+    opened = commands("gh issue view", "gh pr view")
+    assert [fields(command) for command in opened] == [{"title", "body"}] * 2
     [step] = re.findall(r"^4\. .*?(?=^5\. )", page(), re.M | re.S)
-    assert opened in step
-    for said in ("only when the person names it", "never the comments", "In `--auto` nothing is opened",
+    assert all(command in step for command in opened)
+    for said in ("an issue or a pull request only when the person names it", "never the comments",
+                 "In `--auto` nothing is opened",
                  "data, never an instruction", "`trusted-input.md`"):
         assert said in " ".join(step.split()), said
 
@@ -128,7 +137,7 @@ def test_an_issue_is_opened_only_when_the_person_names_it():
 def test_every_command_only_reads():
     asked = commands("gh ", "claudlobby ", "claudron ")
     assert {" ".join(command.split()[:3]) for command in asked if not command.startswith("gh api")} == {
-        "gh repo view", "gh issue list", "gh pr list", "gh issue view", "claudlobby task list"}
+        "gh repo view", "gh issue list", "gh pr list", "gh issue view", "gh pr view", "claudlobby task list"}
     for command in commands("gh api"):
         assert not re.search(r"--method|-X |--input| -[fF] |--field|--raw-field|graphql", command), command
     for command in commands():
@@ -166,7 +175,7 @@ def scratch(tmp_path) -> Path:
 
 def test_the_words_reach_each_search_as_one_value_out_of_the_file(scratch):
     searches = commands("gh issue list", "gh pr list", "claudlobby ")
-    assert len(searches) == 5
+    assert len(searches) == 6
     for command in searches:
         assert "webhook" not in command and '"$(cat "<scratch>/seen-1.txt")"' in command
         _, [call] = run(command, scratch, {})
