@@ -157,7 +157,7 @@ uses the two selected files. It leaves them unchanged and starts no new investig
 
 | Skill | Description |
 |-------|-------------|
-| `/ship` | Commit, open a PR or explicitly merge an approved PR |
+| `/ship` | Commit, open a PR, explicitly merge an approved PR, or draft what is new for users (`notes`) |
 
 ### Data & Infrastructure
 
