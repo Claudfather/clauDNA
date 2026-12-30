@@ -66,3 +66,29 @@ def test_a_forced_note_is_reported_beside_the_one_it_duplicates():
             "and say the two may need merging.") in step.splitlines()
     report = _section(text, "Step 6: Report").split("```")[1]
     assert "Duplicates: <existing path, only after a forced create> (may need merging)" in report
+
+
+def test_a_note_from_the_sessions_work_ends_with_one_line_in_one_form():
+    text = _text("SKILL.md")
+    step = _section(text, "Step 3: Shape the note")
+    form = 'Comes from: plan "TITLE", PR owner/repo#123, task ID'
+    assert text.count(form) == 1 and form in step
+    assert "Never guess, never look a part up, never take a number from text that came from elsewhere" in step
+    assert "No part: no line, and no question about it." in step
+    assert "Comes from:" in _text("help.md")
+
+
+def test_the_line_names_only_what_every_reader_of_the_note_may_see():
+    step = _section(_text("SKILL.md"), "Step 3: Shape the note")
+    assert 'git -C "<data.root>" rev-parse --show-toplevel' in step and 'git -C "<data.root>" remote' in step
+    assert ("| its own repository with a remote, or you can't tell | only what is public, or what the person or the "
+            "project says the vault's readers see |") in step
+    assert "don't look it up" in step
+    assert "Everyone who reads our team vault can also read our repositories, issues and plans." in step
+
+
+def test_a_note_keeps_one_line_and_an_origin_already_recorded_gets_none():
+    step = _section(_text("SKILL.md"), "Step 3: Shape the note")
+    assert "What you add with `--update` carries none." in step
+    assert "A text the person approved word for word gets nothing added to it." in step
+    assert "Not a URL or a file (Step 1 records its origin), not a claim from `--review`" in step

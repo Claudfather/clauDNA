@@ -18,6 +18,8 @@ Saves knowledge to the vault: your note, outside content or what this session le
 | any other text | The text as a note. |
 | several URLs or paths, or notes you list as several | One note for each, shown in one list first. |
 
+A note from this session's own work ends with one line, `Comes from: …`. It names the plan, pull request and task the session knows, as far as every reader of the vault may see them.
+
 ## Options
 
 | Option | Default | Values | What it does |
