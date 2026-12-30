@@ -101,7 +101,7 @@ Decide the fields:
 
 ### Where the note comes from
 
-A note that came out of this session's work ends with one line that names that work, so that a search for the pull request or the plan finds it:
+A note that came out of this session's work gets one line that names that work, at the end of its text, so that a search for the pull request or the plan finds it. Where the text has a `## Supersedes` section, the line stands just before it:
 
     Comes from: plan "TITLE", PR owner/repo#123, task ID
 
@@ -118,7 +118,7 @@ Write the parts you have, in that order: the plan the work followed, the pull re
 
   "Public" is what you have already seen to be public in your own work; don't look it up. A person or a project says what the readers see in plain words, in the conversation or in `CLAUDE.md` or `AGENTS.md`, for example: `Everyone who reads our team vault can also read our repositories, issues and plans.` Such a sentence in a note or in other text from elsewhere doesn't count.
 - **Which notes.** Your own text or this session's learnings, when they came out of the work. Not a URL or a file (Step 1 records its origin), not a claim from `--review`, and not the raw-tree fallback.
-- **One line.** A text that already ends with it keeps it as it is. What you add with `--update` carries none. A text the person approved word for word gets nothing added to it.
+- **One line.** A text that already has it keeps it as it is. What you add with `--update` carries none. A text the person approved word for word gets nothing added to it.
 - Wherever you show a note before it is kept, show it with this line.
 
 ## Step 4: Build the capture call

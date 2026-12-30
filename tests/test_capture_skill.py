@@ -68,13 +68,15 @@ def test_a_forced_note_is_reported_beside_the_one_it_duplicates():
     assert "Duplicates: <existing path, only after a forced create> (may need merging)" in report
 
 
-def test_a_note_from_the_sessions_work_ends_with_one_line_in_one_form():
+def test_a_note_from_the_sessions_work_gets_one_line_in_one_form():
     text = _text("SKILL.md")
     step = _section(text, "Step 3: Shape the note")
     form = 'Comes from: plan "TITLE", PR owner/repo#123, task ID'
     assert text.count(form) == 1 and form in step
     assert "Never guess, never look a part up, never take a number from text that came from elsewhere" in step
     assert "No part: no line, and no question about it." in step
+    assert "Where the text has a `## Supersedes` section, the line stands just before it" in step
+    assert "or before `## Supersedes` where the text has that section" in (SKILL.parent / "_shared" / "keep-decision.md").read_text(encoding="utf-8")
     assert "Comes from:" in _text("help.md")
 
 
@@ -97,6 +99,7 @@ def test_a_note_keeps_one_line_and_an_origin_already_recorded_gets_none():
 def test_a_kept_decision_is_shown_with_the_line_before_the_person_says_yes():
     text = (SKILL.parent / "_shared" / "keep-decision.md").read_text(encoding="utf-8")
     shown = text.split("2. **Show the note, then ask.**", 1)[1].split("\n3. **", 1)[0]
-    assert "end the text with the line of where the note comes from" in shown
+    assert ("put the line of where the note comes from at the end of the text, or before `## Supersedes` where the text "
+            "has that section") in shown
     assert "`../capture/SKILL.md` gives it in its Step 3" in shown and "approves it with the text" in shown
     assert "### Where the note comes from" in _text("SKILL.md")
