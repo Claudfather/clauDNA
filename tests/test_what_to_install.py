@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "init-project"
-OPEN, CLOSE = "<!-- claudna:what-to-install -->", "<!-- /claudna:what-to-install -->"
+OPEN, CLOSE = "<!-- claudna-what-to-install -->", "<!-- /claudna-what-to-install -->"
 
 
 def page() -> str:

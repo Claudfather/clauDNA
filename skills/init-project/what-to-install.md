@@ -27,7 +27,7 @@ Write an address only if a colleague can clone from it and it can stand in a sha
 ## The part
 
 ````markdown
-<!-- claudna:what-to-install -->
+<!-- claudna-what-to-install -->
 ## What to install
 
 This project uses [clauDNA](https://github.com/Claudfather/clauDNA) skills.
@@ -42,7 +42,7 @@ In Claude Code, type:
 To check it, run `claude plugin list` in a terminal. It should list `claudna@Claudfather` with `Status: ✔ enabled`.
 
 In Codex, use its plugin marketplace interface to add `Claudfather/clauDNA` and install `claudna@Claudfather`.
-<!-- /claudna:what-to-install -->
+<!-- /claudna-what-to-install -->
 ````
 
 For a project with a vault, one of the next two goes in before the closing mark. With an address:
