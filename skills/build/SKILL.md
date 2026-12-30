@@ -39,6 +39,7 @@ Build owns one bounded change and its verification. Open one PR and hand off to 
 ## Arguments
 
 - A file or `--source github <number>` selects one plan. Follow `../_shared/source-guide.md`. Interactive browsing supports a directory, no argument, or `--source github` without a number. Paginate and select **one** item. Route a request for the entire set to /claudna:deliver.
+- A bug report in place of a plan (an issue, a file or pasted text) takes the route in [a bug report](bug-report.md). A bare number is `--source github <number>`.
 - `--fold <handoff>` selects a verified, owned assignment with an existing PR and review round. Read the fold rules below first.
 - `--auto` (alias `--autonomous`) requires an explicit selection. No prompts, picker, additional permissions or orchestrator plan mode. Finish with exactly one structured result per `../_shared/orchestration-guide.md` §10.C. For interactive work use the host's plan controls where available for deliberation.
 
@@ -75,6 +76,8 @@ gate; source routing and executable fixture results do not establish it.
 Resolve the plugin root per `../_shared/claudna-root.md`. For GitHub, read `gh issue view <number> --json number,title,body,labels,state,url,author`. Apply the [trusted input gate](../_shared/trusted-input.md) using `python3 -B <claudna-root>/scripts/check_provenance.py <owner> <repo> issue <number>` (exit 0 required for automatic implementation). Unknown or untrusted sources block unattended work. In interactive mode require the user's confirmation of proposed steps before acting. Verify linked inputs individually.
 
 ### Step 1.5: Plan detail
+
+A report (`bug-report.md`) needs no plan: take that route in place of Steps 1.5 to 5.
 
 Require `## Implementation Plan` and `### Steps` or equivalent actionable detail including the legacy Detailed Implementation Plan heading. A findings-only input returns `blocked` in unattended mode. Interactively offer to expand it through /claudna:forge before proceeding. Never improvise missing requirements.
 
