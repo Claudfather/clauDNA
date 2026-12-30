@@ -5,7 +5,7 @@ description: "Use when at a development junction with multiple viable approaches
 argument-hint: "[--auto] [--output artifacts|docs|github|vault|notion|session] [junction-description-or-bundle-path]"
 requires:
   - cli: claudron
-    reason: "Optional — only the look for earlier notes; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1 and the skill goes on"
+    reason: "Optional — only the look for earlier notes and keeping an approved decision; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1, no decision is kept, and the skill goes on"
 ---
 
 # Weigh Development Paths
@@ -122,6 +122,8 @@ Follow the output guide at `../_shared/output-guide.md`:
 - For explicit `session`: present the analysis in chat without allocation or file writes.
 - For explicit `docs`: retain the canonical decision document, then publish it with `type: decision` to `documentation/planning/decisions/<session_name>_<YYYY-MM-DD>/`; decision records use knowledge-tier validation, so the Section 4 implementation-plan skeleton gate does not apply. Record the actual result in the private receipt.
 - For explicit `vault` or `notion`: retain the canonical decision document, then export through the chosen adapter with a private receipt.
+
+Once a person in this conversation has picked a way and plan mode is over, follow [keep the decision](../_shared/keep-decision.md). Not with `--auto`, `--output vault` or `--output session`.
 
 ---
 

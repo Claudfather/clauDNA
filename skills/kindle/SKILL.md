@@ -5,7 +5,7 @@ argument-hint: "[topic-or-idea]"
 description: "Use before any creative work — creating features, building components, adding functionality, or modifying behavior. The ideation phase: discovers intent and requirements into an approved spec before /claudna:forge plans and /claudna:ironclad hardens. Requires a presented design and user approval before any implementation. For an on-demand, codebase-driven opportunity scan not gated on active creative work, use /claudna:product-vision instead."
 requires:
   - cli: claudron
-    reason: "Optional — only the look for earlier notes; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1 and the skill goes on"
+    reason: "Optional — only the look for earlier notes and keeping an approved decision; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1, no decision is kept, and the skill goes on"
 ---
 
 # Kindle
@@ -38,7 +38,7 @@ For substantial work, complete the written-spec steps below. A trivial change us
 4. **Present the design** — in sections scaled to complexity; get approval after each.
 5. **Write the spec** — a contract-compliant `type: decision` doc; publish it.
 6. **Spec self-review** — placeholders, contradictions, scope, ambiguity; fix inline.
-7. **User reviews the spec.**
+7. **User reviews the spec.** Once a person in this conversation has approved a written spec, follow [keep the decision](../_shared/keep-decision.md).
 8. **Hand to forge** (when a plan is warranted) — for substantial work the only skill kindle invokes next is `forge`; a trivial change implements directly after the gate.
 
 ## The discovery process
