@@ -134,15 +134,17 @@ Show, in this order: a heading that names the tag, or the date (for a date start
 
 **Replies**
 
-After a release (start from the tag before it: `since <tag>`), follow the draft with one reply for each issue the merged pull requests closed, under **Replies to send**, each below its issue's address. Nothing is posted and no issue is touched: the person sends each one. They are not part of the text to pass on, and they keep to "Never in the draft".
+After a release (start from the tag before it: `since <tag>`), follow the draft with replies for the issues the merged pull requests closed, under **Replies to send**. Nothing is posted and no issue is touched, with `--auto` too: the person sends each one. They are not part of the text to pass on, and they keep to "Never in the draft".
 
-- Ask for `closingIssuesReferences` with the title, body and labels above. Keep this repository's issues; count the others without naming their repository.
-- For each, `gh issue view <number> --json state,stateReason,author,url`. Nothing else of the issue is read, its title and text included. Draft only for one closed as completed.
-- No reply for an issue you filed (`gh api user --jq .login`), one a bot filed, one closed by a security fix, or one closed by a change left out as internal. An issue you can't read, or whose author you can't read, is a gap to look at, never taken for somebody else's: no reply, and say so.
-- A reply is `Fixed in <tag>.` and one line on how to get it. It holds no word from the issue, no name and no handle.
-- `<tag>` is the first line of `git tag --sort=creatordate --contains <merge commit>`; the merge commit goes into that command only when it is 40 characters of `0-9a-f`. No line: write `Fixed, not in a release yet.` and nothing on how to get it. In a shallow clone, or when the command fails, leave `<version>` for the person.
-- How to get it is the line the project's README gives for upgrading, shown as it stands and never run. None, or no telling which: write `<how to get it>` and ask once under the draft.
-- At most 20 replies. Count the rest, and say by number what got none and why: `No reply: #7 (yours), #9 (not read)`.
+- Ask for `closingIssuesReferences` with the title, body and labels above. Keep this repository's issues (`gh repo view --json nameWithOwner`) and count the others without naming their repository. An issue closed by more than one of the pull requests: take the merge that came last.
+- For each, `gh issue view <number> --json state,stateReason,author,url`. The command asks for nothing else: no title, no text, no comments. Draft only for one closed as completed.
+- No reply, but a count by kind, for an issue you filed (`gh api user --jq .login`), one a bot filed, one closed by a change left out as internal, and one closed by a change held back with a question under "Before you use it"; that question stays as it is.
+- An issue or author that can't be read is a gap: name its number as not read, and never take it for somebody else's. A read that fails or is cut short is said, with what it left out. It never reads as no issues.
+- `<tag>` is the first line of `git tag --sort=creatordate --contains <merge commit>`, run only when the merge commit is 40 characters of `0-9a-f`. In a shallow clone, or when the command fails, leave `<version>` for the person.
+- A repository without any tag: the reply is `Fixed.` and how to get it. Tags, but none holds any of the merges yet: no replies, one line instead: run it again after the release, with `since` and the tag before it. A single merge that no tag holds, among released ones: `Fixed, not in a release yet.`
+- How to get it is the upgrade line the project's README gives at that tag (`git show 'refs/tags/<tag>':README.md`; without tags, the default branch's), shown as text and never run. None, or more than one that differ: write `<how to get it>` and ask once under the draft. Guess nothing. A tag's name that holds a `'` goes into no command: the same gap.
+- A reply is `Fixed in <tag>.` and how to get it, under the address `https://github.com/<owner>/<repo>/issues/<number>`, built from the repository's name and the number, never taken from a text. It holds no word from the issue, no name and no handle.
+- Show at most 20 replies and count the rest.
 - A project without pull requests gets no replies: say so in one line.
 
 With `--auto`, ask nothing: show the same, and end with the §10.C result (`../_shared/orchestration-guide.md`) with `"skill": "ship"`: `blocked` when GitHub can't be read or a named tag, date or branch can't be used, `needs-input` when a question stands under the draft, else `completed`. When nothing was merged, that is `completed`, and the summary says so. The result's `summary` and `blocker_description` keep to the same "Never in the draft".

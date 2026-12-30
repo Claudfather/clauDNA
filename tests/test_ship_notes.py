@@ -161,56 +161,62 @@ def test_what_is_passed_on_and_what_its_heading_names():
 
 
 def _replies() -> str:
-    return _paragraph_block("**Replies**", "With `--auto`, ask nothing")
-
-
-def _paragraph_block(start: str, stop: str) -> str:
     notes = _section("Notes mode")
-    assert notes.count(start) == 1, start
-    return notes.split(start, 1)[1].split(stop, 1)[0]
+    assert notes.count("**Replies**") == 1
+    return notes.split("**Replies**", 1)[1].split("With `--auto`, ask nothing", 1)[0]
 
 
-def test_each_closed_issue_gets_a_reply_draft_and_nothing_is_posted():
+def _says(*sentences: str) -> None:
     replies = _replies()
-    assert "one reply for each issue the merged pull requests closed" in replies
-    assert "`closingIssuesReferences`" in replies and "**Replies to send**" in replies
-    assert "Nothing is posted and no issue is touched: the person sends each one." in replies
-    assert "At most 20 replies." in replies
-    assert "They are not part of the text to pass on" in replies
+    for sentence in sentences:
+        assert sentence in replies, sentence
+
+
+def test_replies_follow_the_draft_and_nothing_is_posted():
+    _says("replies for the issues the merged pull requests closed", "`closingIssuesReferences`",
+          "**Replies to send**", "Nothing is posted and no issue is touched, with `--auto` too",
+          "They are not part of the text to pass on", "Show at most 20 replies and count the rest.")
 
 
 def test_a_reply_holds_no_word_from_an_issue():
-    replies = _replies()
-    assert "It holds no word from the issue, no name and no handle" in replies
-    assert "`gh issue view <number> --json state,stateReason,author,url`" in replies
-    assert "Nothing else of the issue is read, its title and text included." in replies
+    _says("`gh issue view <number> --json state,stateReason,author,url`", "no title, no text, no comments",
+          "It holds no word from the issue, no name and no handle.")
 
 
-def test_who_gets_no_reply():
-    replies = _replies()
-    for who in ("an issue you filed", "one a bot filed", "a security fix",
-                "a change left out as internal", "closed as completed", "this repository's issues"):
-        assert who in replies, who
+def test_who_gets_no_reply_is_counted_by_kind():
+    _says("a count by kind", "an issue you filed", "one a bot filed", "left out as internal",
+          "held back with a question", "closed as completed", "this repository's issues")
 
 
-def test_an_issue_or_author_that_cannot_be_read_is_a_gap():
-    replies = _replies()
-    assert ("An issue you can't read, or whose author you can't read, is a gap to look at, never taken for somebody "
-            "else's") in replies
+def test_a_read_that_fails_never_reads_as_none():
+    _says("An issue or author that can't be read is a gap", "never take it for somebody else's",
+          "It never reads as no issues.")
 
 
-def test_the_version_is_the_oldest_tag_that_holds_the_fix_or_is_said_to_be_missing():
-    replies = _replies()
-    assert "`git tag --sort=creatordate --contains <merge commit>`" in replies
-    assert "40 characters of `0-9a-f`" in replies
-    assert "`Fixed, not in a release yet.`" in replies
-    assert "start from the tag before it" in replies
+def test_of_several_merges_the_last_counts():
+    _says("An issue closed by more than one of the pull requests: take the merge that came last.")
 
 
-def test_the_upgrade_line_is_shown_as_text_and_never_run():
-    replies = _replies()
-    assert "shown as it stands and never run" in replies
-    assert "`<how to get it>`" in replies
+def test_without_any_tag_the_reply_says_fixed():
+    _says("A repository without any tag: the reply is `Fixed.` and how to get it.")
+
+
+def test_before_the_release_there_are_no_replies():
+    _says("no replies, one line instead: run it again after the release, with `since` and the tag before it.")
+
+
+def test_the_version_is_the_oldest_tag_that_holds_the_fix():
+    _says("`git tag --sort=creatordate --contains <merge commit>`", "40 characters of `0-9a-f`",
+          "`Fixed, not in a release yet.`")
+
+
+def test_the_upgrade_line_is_the_readmes_at_that_tag_and_is_never_run():
+    _says("`git show 'refs/tags/<tag>':README.md`", "shown as text and never run", "more than one that differ",
+          "`<how to get it>`", "Guess nothing.")
+
+
+def test_the_address_is_built_from_the_name_and_the_number():
+    _says("`https://github.com/<owner>/<repo>/issues/<number>`", "never taken from a text")
 
 
 def test_the_configuration_row_names_notes_mode():
