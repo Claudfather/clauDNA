@@ -41,10 +41,11 @@ Then, in one more parallel message, only what applies:
   `git log --oneline -10 --all --source`, for the last commits however old.
 - The handoff's date is more than one day before now: what changed meanwhile, by
   anyone:
-  - `gh pr list --state merged --search sort:updated-desc --json number,title,mergedAt,updatedAt --limit 100`
+  - `gh pr list --state merged --search sort:updated-desc --json number,mergedAt,updatedAt --limit 100`
+  - `gh pr list --state merged --author "@me" --search sort:updated-desc --json number,title --limit 100`, the read of your own, for their titles
   - `gh pr list --state open --json number,createdAt --limit 100`
 
-Neither command takes a value from the handoff: keep of the answers those merged
+None of the three takes a value from the handoff: keep of the answers those merged
 (`mergedAt`) or opened (`createdAt`) after the handoff's date. Fetch nothing: no
 `git fetch` and no `git pull`.
 
@@ -84,6 +85,7 @@ Session Resume: <cwd basename>
   Since that handoff:
     Merged: <count>
       #N  <title>
+      #N  merged <date>
     Opened, still open: <count>
     This checkout may be older than these; `git pull --ff-only` brings the branch up to date.
 
@@ -118,10 +120,10 @@ Omit any section with no data. Cap each list at 5. For Next Steps and Open Quest
 
 **Since that handoff** shows whenever the handoff's date is more than one day old, and is never left out in silence:
 
-- Merged gives its count of those kept, then at most five titles, newest first (`mergedAt`). Opened, still open gives its count alone.
+- Merged gives its count of those kept, then at most five lines, newest first (`mergedAt`): the number with its title when it stands in the read of your own, else with its merge date. Opened, still open gives its count alone.
 - A list is cut when its read returned 100 and even the last of them is from after the date (`updatedAt` for merged, `createdAt` for open): its count then reads `<n> or more`, such as `100 or more`.
 - Nothing is kept from either read, and neither is cut: the one line `No pull request was merged or opened since then.`
-- A read fails (no remote, no `gh`, refused): the one line `Pull requests since then could not be read.` The rest of the briefing stands.
+- A read fails (no remote, no `gh`, refused): the one line `Pull requests since then could not be read.` The rest of the briefing stands. When only the read of your own fails, the count and the lines stay, each with number and merge date, and no title is guessed.
 
 ### 6. Suggest a focus
 
