@@ -29,7 +29,7 @@ claudron init ~/vault --personal
 export CLAUDRON_VAULT_PATH=~/vault
 ```
 
-Put the last line in your shell profile too, and start Claude Code from a new terminal. `/claudna:using-claudna health` then shows the vault as connected.
+If `claudron` is not found after the first line, run `pipx ensurepath`, open a new terminal and go on with the second. Put the last line in your shell profile too, and start Claude Code from a new terminal. `/claudna:using-claudna health` then shows the vault as connected.
 
 ### Cursor
 

@@ -94,10 +94,12 @@ def test_with_ref_the_install_lines_follow_the_pin(repo, claudron, monkeypatch):
 @pytest.mark.parametrize("page", sync.INSTALL_PAGES)
 def test_a_page_without_the_install_line_stops_the_move_by_name(repo, claudron, capsys, page):
     (repo / page).write_text("No line here.\n")
+    before = {name: (repo / name).read_text(encoding="utf-8") for name in sync.INSTALL_PAGES}
     assert sync.main(["--claudron", claudron, "--ref", "v99.0.0"]) == 2
     assert page in capsys.readouterr().err
     assert (repo / "contracts" / "claudron.json").read_text() == "{}\n"
     assert (repo / "contracts" / "claudron.ref").read_text() == "v0.9.0\n"
+    assert {name: (repo / name).read_text(encoding="utf-8") for name in sync.INSTALL_PAGES} == before
 
 
 @pytest.mark.parametrize("argv", [["--ref", "0.10.0"], ["--ref", "latest"], ["--ref", "v0.10.0", "--check"]])

@@ -55,6 +55,14 @@ def test_the_row_makes_no_vault_and_asks_for_no_new_permission():
     assert declared["cli"] == "claudron" and declared["reason"].startswith("Optional")
 
 
+def test_the_row_says_what_it_counts_whose_folder_may_be_migrated_and_when_it_was_not_checked():
+    row = vault_row()
+    assert "where N is `data.total_docs`" in answers()["present-with-vault"][1]
+    assert "The next line is always the table's, also where the answer says that a folder looks like a vault" in row
+    assert "only where the user knows the folder as their vault. For any other folder say: don't run it." in row
+    assert "A probe that was not permitted makes the row `not checked`, INFO." in row
+
+
 def test_the_lines_that_make_a_vault_are_the_readmes():
     [step] = re.findall(r"```bash\n(pipx install .*?)```", (ROOT / "README.md").read_text(encoding="utf-8"), re.S)
     install, make, address = step.splitlines()
