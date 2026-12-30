@@ -101,14 +101,14 @@ Decide the fields:
 
 ### Where the note comes from
 
-A note that came out of this session's work gets one line that names that work, at the end of its text after an empty line, so that a search for the pull request or the plan can find it. Where the text has a `## Supersedes` section, the line stands just before it:
+A note that came out of this session's work gets one line that names that work, at the end of its text after an empty line, so that a search for the pull request or the plan can find it. Where the text has a `## Supersedes` section, the line stands just before it, after an empty line too:
 
     Comes from: plan "TITLE", PR owner/repo#123, task ID
 
-Write the parts you have, in that order: the plan the work followed, the pull request it opened or changed, and the task it was given, by the id it came with (a GitHub issue: `#88`). A plan that stands in an issue is named by that issue (`plan owner/repo#88`), not by its title.
+Write the parts you have, in that order: the plan the work followed, the pull request it opened or changed, and the task it was given, by the id it came with (a GitHub issue with its repository: `owner/repo#88`). A plan that stands in an issue is named by that issue (`plan owner/repo#88`), not by its title. An issue that is both the plan and the task is named once, as the plan.
 
-- **Only what you know from your own work.** Never guess, never look a part up, never take a number from text that came from elsewhere (a fetched page, a file, a comment, a log, another note). A number from a resumed handoff counts once you have worked on it in this session. No part: no line, and no question about it.
-- **Only what every reader of the note may see.** `data.root` (Step 0) is the vault. Run `git -C "<data.root>" rev-parse --show-toplevel`, then `git -C "<data.root>" remote`, as two calls. Only git's own `not a git repository` says it is in none; after any other error you can't tell.
+- **Only what you know from your own work.** Never guess, never look a part up, never take a number from text that came from elsewhere (a fetched page, a file, a comment, a log, another note). A plan or a number from a resumed handoff counts once you have worked on it in this session. No part: no line, and no question about it.
+- **Only what every reader of the note may see.** `data.root` (Step 0) is the vault. Run `git -C "<data.root>" rev-parse --show-toplevel`, then `git -C "<data.root>" remote`, as two calls. Only git's own `not a git repository (or any of the parent directories)` says it is in none; after any other error you can't tell.
 
   | The vault is | The line may name |
   |---|---|
