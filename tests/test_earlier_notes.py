@@ -51,7 +51,7 @@ def test_nothing_else_names_the_step():
              if p.is_file() and "__pycache__" not in p.parts]
     naming = {p.relative_to(REPO).as_posix() for p in texts
               if "earlier-notes" in p.read_text(encoding="utf-8", errors="replace")}
-    assert naming == {f"skills/{skill}/SKILL.md" for skill in FOLLOWERS}
+    assert naming == {f"skills/{skill}/SKILL.md" for skill in FOLLOWERS} | {"skills/_shared/seen-before.md"}
 
 
 def test_the_calls_another_skill_makes_leave_the_step_out():
