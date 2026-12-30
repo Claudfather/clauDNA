@@ -47,7 +47,7 @@ def test_resume_dates_its_copy_and_only_a_checkpoint_keeps_the_line():
         in read("templates.md")
     assert "Keep an `aged_from:` line in the header as it is." in read("checkpoint.md")
     assert "Leave out an `aged_from:` line" in read("handoff.md")
-    assert "aged_from" not in read("handoff-auto.md")
+    assert "Leave out an `aged_from:` line" in read("handoff-auto.md")
 
 
 def test_the_reads_a_resume_adds_are_granted_and_take_nothing_from_the_handoff():
@@ -63,3 +63,16 @@ def test_the_reads_a_resume_adds_are_granted_and_take_nothing_from_the_handoff()
             assert f"'Bash({command})'" in grants
     assert "'Bash(gh pr list *)'" in grants
     assert "Neither command takes a value from the handoff" in " ".join(steps.split())
+
+
+def test_only_reads_that_were_not_cut_say_that_nothing_was_merged_or_opened():
+    assert "Nothing is kept from either read, and neither is cut: the one line" in read("resume.md")
+
+
+def test_a_second_resume_of_a_session_reads_its_own_handoff():
+    page = read("resume.md")
+    assert "ask with `--from-session <native-sid>` first" in page and "On `none`, ask again without it" in page
+
+
+def test_the_legacy_import_names_the_session_workflow():
+    assert "--decision initial|reimport --workflow session" in read("resume.md")
