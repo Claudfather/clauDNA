@@ -126,7 +126,7 @@ Source package version: **0.42.0**. Generated declarations; native certification
 | [railway](../../skills/railway/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 | [recall](../../skills/recall/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [review-work](../../skills/review-work/SKILL.md) | Selected | Selected | Selected | 7 | None declared |
-| [session](../../skills/session/SKILL.md) | Selected | Selected | Selected | 9 | None declared |
+| [session](../../skills/session/SKILL.md) | Selected | Selected | Selected | 10 | None declared |
 | [ship](../../skills/ship/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [skill-scaffold](../../skills/skill-scaffold/SKILL.md) | Selected | Excluded | Excluded | 0 | repo-clone |
 | [sync-branches](../../skills/sync-branches/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
