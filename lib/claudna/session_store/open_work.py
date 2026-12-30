@@ -175,15 +175,22 @@ def _moments(content: str) -> set[datetime]:
     return {moment for moment in (_moment(match[1]) for match in dated if match) if moment}
 
 
-def _save(store: SessionStore, sid: str) -> tuple[datetime, datetime, set[datetime]] | None:
-    """When a session first opened, when it last saved its handoff and the dates in it. None: that can't be read."""
+def _save(store: SessionStore, sid: str) -> tuple[datetime | None, datetime, set[datetime]] | None:
+    """When a session first opened, when it last saved its handoff and the dates in it.
+
+    None: its handoff can't be read. Where only its opening can't be, None stands in the opening's place.
+    """
     try:
-        opened = next(event["ts"] for event in load_lifecycle(store.session(sid).paths).events
-                      if event["kind"] == "session.opened")
-        saved, content = _content(store, _pointer(sid))
-        return _moment(opened), _moment(saved), _moments(content)
-    except (*_UNREADABLE, StopIteration):
+        stamp, content = _content(store, _pointer(sid))
+        saved, moments = _moment(stamp), _moments(content)
+    except _UNREADABLE:
         return None
+    try:
+        opened = _moment(next(event["ts"] for event in load_lifecycle(store.session(sid).paths).events
+                              if event["kind"] == "session.opened"))
+    except (*_UNREADABLE, StopIteration):
+        opened = None
+    return opened, saved, moments
 
 
 def _from_a_file(store: SessionStore, ref: dict, scope: dict, sessions: dict[str, str]) -> bool:
@@ -192,7 +199,8 @@ def _from_a_file(store: SessionStore, ref: dict, scope: dict, sessions: dict[str
     A save replaces only the pointer that the session's start record names, so these records lead back from save to
     save; ``sessions`` holds each session under the hash of its pointer. A session on the way that wrote an item
     makes the handoff its own: one that is newer than its opening and than the save before it, not newer than its
-    own last save, and whose date stands in no handoff before it. Where the one before it can't be read, none does.
+    own last save, and whose date stands in no handoff before it. Where its opening or the handoff before it can't be
+    read, none does.
     """
     line = [ref["native_sid"]]
     while not _took_over_a_file(store.session(line[-1])):
@@ -208,7 +216,7 @@ def _from_a_file(store: SessionStore, ref: dict, scope: dict, sessions: dict[str
         if before is None:
             continue
         moments -= before[2]
-        if own and any(max(own[0], before[1]) < moment <= own[1] for moment in moments):
+        if own and own[0] and any(max(own[0], before[1]) < moment <= own[1] for moment in moments):
             return False
     return True
 

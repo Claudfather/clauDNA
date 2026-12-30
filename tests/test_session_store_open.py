@@ -69,14 +69,18 @@ def save(store, monkeypatch, capsys):
 @pytest.fixture
 def take_over(store, monkeypatch):
     """Open a session in ``folder`` that takes its handoff over from a file there."""
-    def run(sid, folder, *steps, opened="2026-11-18T09:00:00.000Z", saved="2026-11-18T09:01:00Z"):
+    def run(sid, folder, *steps, opened="2026-11-18T09:00:00.000Z", saved="2026-11-18T09:01:00Z", started=True):
         source = folder / ".claude" / "session.md"
         source.parent.mkdir(parents=True)
         source.write_text(document(folder, saved, steps))
         with monkeypatch.context() as patch:
             patch.setattr(events, "now_ts", lambda: opened)
             patch.setenv("CLAUDE_SESSION_ID", sid)
-            start(store, sid, folder)
+            if started:
+                start(store, sid, folder)
+            else:
+                continuity.write_context(store, current_sid=sid, host="claude", scope=f"workspace:{folder}",
+                                         privacy="public")
             taken = continuity.import_legacy(store, current_sid=sid, host="claude", scope=f"workspace:{folder}",
                                              workflow="session", source=source, decision="initial",
                                              source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
@@ -339,6 +343,31 @@ def test_a_copy_of_a_file_with_many_dates_is_counted_when_the_handoff_before_it_
     save("first", folder, *MANY, opened="2026-11-18T10:00:00.000Z", saved="2026-11-18T10:05:00Z")
     taker.paths.handoff.unlink()
     assert left_out(store) == {"from_a_file": 1}
+
+
+def test_a_copy_of_one_taken_over_without_a_session_start_is_counted_until_an_item_of_its_own(store, tmp_path, save,
+                                                                                              take_over):
+    folder = tmp_path / "app"
+    take_over("taker", folder, *MANY, started=False)
+    assert left_out(store) == {"unrecorded": 1}
+    save("next", folder, *MANY, opened="2026-11-18T10:00:00.000Z", saved="2026-11-18T10:05:00Z")
+    save("next", folder, *MANY, saved="2026-11-18T10:30:00Z")
+    assert left_out(store) == {"from_a_file": 1}
+    save("next", folder, *MANY, "2026-11-18T10:40:30Z — a step of its own", saved="2026-11-18T10:41:00Z")
+    assert "  next: a step of its own (2 days old)" in lines(store)
+
+
+def test_a_copy_of_one_whose_session_lost_its_opening_is_counted_until_an_item_of_its_own(store, tmp_path, save,
+                                                                                          take_over):
+    folder, earlier = tmp_path / "app", "2026-11-18T10:30:00Z — a step of the session before"
+    take_over("taker", folder, TAKEN)
+    first = save("first", folder, TAKEN, earlier, opened="2026-11-18T10:00:00.000Z", saved="2026-11-18T10:31:00Z")
+    save("second", folder, TAKEN, earlier, opened="2026-11-18T11:00:00.000Z", saved="2026-11-18T11:01:00Z")
+    assert left_out(store) == {}
+    first.paths.lifecycle.unlink()
+    assert left_out(store) == {"from_a_file": 1}
+    save("second", folder, TAKEN, earlier, "2026-11-18T11:30:00Z — a step of its own", saved="2026-11-18T11:31:00Z")
+    assert "  next: a step of its own (2 days old)" in lines(store) and left_out(store) == {}
 
 
 def test_a_start_record_that_leads_back_to_its_own_session_ends_the_search(store, tmp_path, save):

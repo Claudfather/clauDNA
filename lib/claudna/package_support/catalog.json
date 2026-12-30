@@ -882,7 +882,7 @@
     "lib/claudna/session_store/host_claude.py": "a1fac28fe5331f8a74b0b79e4c308e91ea8ce53a79c8f6a2acd09c570989e1af",
     "lib/claudna/session_store/host_codex.py": "53b040277a8a6e8dc73a8f42338129636337031cdeca725e4511a6e4f52ebe6e",
     "lib/claudna/session_store/lineage.py": "cbbff9bb0345b9e9e209556d24d852489b895230ec3070b9a8a39e9251425208",
-    "lib/claudna/session_store/open_work.py": "803ece2de7b6d436d0487839f48d5ea1447f593a3d7a988712fafafa65dfcc48",
+    "lib/claudna/session_store/open_work.py": "f0b21ee0c9b3c6a0ea4794fc9126bdafa5ab75335a9537057e5909f53e909ab6",
     "lib/claudna/session_store/ops.py": "4552fabbd2508f489f2f70d26011e2340cad7f18a5f221740eb12b8fdc9852ba",
     "lib/claudna/session_store/paths.py": "ee0358484c7974bc0e676399629b6794181b07e06a3f1ed87dbda423668124ba",
     "lib/claudna/session_store/project.py": "75a8c88c3751832ada0fdd90e363660b7862586b530da923ffc662ce6aeccc5d",
