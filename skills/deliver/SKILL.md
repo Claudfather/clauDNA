@@ -56,6 +56,6 @@ Interleave worker waits with bounded readback of existing pending requests throu
 
 ### Close the run
 
-Verify every requirement against the integrated result. For authorized in-scope failures assign a corrective slice. Escalate repetition or changed scope. Only after integrated success, put any authorized project archive, terminal status and link updates in one separate reviewed PR. Track it through the same gates and confirm landing via Ship even on resume. Authorized plan status edits stay terminal in place for canonical artifacts. Keep frozen inputs immutable.
+Verify every requirement against the integrated result. A plan's `Worked if:` line is no requirement: nobody waits for its day. For authorized in-scope failures assign a corrective slice. Escalate repetition or changed scope. Only after integrated success, put any authorized project archive, terminal status and link updates in one separate reviewed PR. Track it through the same gates and confirm landing via Ship even on resume. Authorized plan status edits stay terminal in place for canonical artifacts. Keep frozen inputs immutable.
 
 Return the requirement map, observed landings, verification, deferred review follow-ups by slice, independent work still open, unknown effects, decision owners and next eligible actions. Separate integration, deployment, installation and observed behavior. In `--auto` use the orchestration guide §10.C structured result.
