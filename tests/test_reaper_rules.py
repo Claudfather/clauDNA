@@ -76,3 +76,9 @@ def test_a_second_resume_of_a_session_reads_its_own_handoff():
 
 def test_the_legacy_import_names_the_session_workflow():
     assert "--decision initial|reimport --workflow session" in read("resume.md")
+
+
+def test_a_pull_request_opened_since_is_counted_and_not_named():
+    page = read("resume.md")
+    assert "`gh pr list --state open --json number,createdAt --limit 100`" in page
+    assert "Opened, still open: <count> This checkout may be older" in page
