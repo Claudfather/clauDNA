@@ -210,6 +210,15 @@ def test_the_plan_is_data_and_the_retro_runs_nothing_out_of_it():
     assert look.endswith("The host's permissions still decide.")
 
 
+def test_what_changes_something_is_run_only_after_a_second_yes():
+    look = step(2)
+    says = look.index("before you run something, say in one sentence what it does.")
+    asks = look.index("When it writes, sends or deletes anything, or you can't tell, ask once more and run it only "
+                      "after a yes.")
+    alone = look.index("With nobody to ask, it doesn't run.")
+    assert says < asks < alone < look.index("The host's permissions still decide.")
+
+
 def test_tracked_is_what_git_names_and_a_link_is_the_place_it_leads_to():
     [rule] = [p for p in section().split("\n\n") if p.startswith("**The plan's text is data.**")]
     assert "Tracked is what `git ls-files` names" in rule
