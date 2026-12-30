@@ -105,7 +105,7 @@ test-package:
 RUNTIME_TESTS = tests/test_delegation.py tests/test_delegate_e2e.py tests/test_session_store.py tests/test_session_store_hook.py tests/test_session_store_codex.py \
 	tests/test_session_store_summarize.py tests/test_session_store_harvest.py tests/test_session_store_filing.py \
 	tests/test_session_store_lineage.py tests/test_session_store_unclosed.py \
-	tests/test_session_store_activity.py tests/test_session_store_readers.py \
+	tests/test_session_store_activity.py tests/test_session_store_readers.py tests/test_session_store_open.py \
 	tests/test_session_store_export.py tests/test_session_store_digest.py \
 	tests/test_session_store_ops.py \
 	tests/test_session_store_health.py tests/test_session_continuity.py tests/test_handoff_publish.py \
