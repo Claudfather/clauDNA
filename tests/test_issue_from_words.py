@@ -175,4 +175,4 @@ def test_what_was_masked_in_the_paste_is_said_in_the_preview():
 
 def test_the_search_words_come_from_the_pasted_error_too():
     section = part("**4c.", "**4d. Draft.")
-    assert "keywords from the user prose, the pasted error and the screenshot" in section
+    assert "with words from the user prose, the pasted error and the screenshot" in section

@@ -26,7 +26,7 @@ Use this structure when drafting the issue body (step 4 of `SKILL.md`).
 <the pasted error in a code block, as Step 4d says; leave the section out when none was pasted>
 
 ## Related
-- **Issues:** <from the dupe-check search — "#N [open|closed]: title — one-line relationship note". "none found" if the search returned nothing.>
+- **Issues:** <from the dupe-check search — "#N [open|closed]: title — one-line relationship note". "none found" if the search returned nothing. Leave the line out when the issues couldn't be looked in.>
 - **Links:** <Slack threads, docs, dashboards, pipeline/CI run URLs, related PRs — from user prose. Omit the line entirely if none.>
 
 ## Screenshot

@@ -391,6 +391,10 @@
         {
           "cli": "gh",
           "reason": "GitHub CLI for issue creation"
+        },
+        {
+          "cli": "claudron",
+          "reason": "Optional — only the look whether this was seen before; without Claudron that look names the vault as a place it couldn't look in and the skill goes on"
         }
       ],
       "requires_context": null
@@ -925,7 +929,7 @@
     "scripts/worktree_prune.py": "f5abfb75c916d935de78511fb6252117343b3f2058e9781049f0f3b1ac6d3700",
     "skills/_shared/audit-lens-contract.md": "f72d29192695caa78603722e2d42cc9f0fbf483a1999b414d7ab3710af9f7301",
     "skills/_shared/claudna-root.md": "a6a996a3011d47526b732f8e9062ca7056505733d2d07e92cb68bfd58ae09634",
-    "skills/_shared/claudron-engine.md": "c7abaa2243398624aaf95ce9c697697e908773fd3ace48ac50ad6d70de0041a5",
+    "skills/_shared/claudron-engine.md": "ffc4234fa1c368d05be95c5f72a6b4906e61f96be0b3a30c42040e3dc42538d1",
     "skills/_shared/codex-tools.md": "598cbb9211c967626999c1ae9d3fd08e037083781f27c747c3b2053ae381e9ba",
     "skills/_shared/contracts/lens-result-contract.md": "eb79a1903f0ab1ed2f4ce6a865a370679659e1ea88c3f341b53d92e5b7c094dd",
     "skills/_shared/contracts/polish-result.md": "2fc92594e1137ab53c2ea5a1f6de4f40fc67feb939940f73aa583bc1060560b3",
@@ -940,6 +944,7 @@
     "skills/_shared/planning-standard.md": "e3d019f188ff24e6c21428c6b696aa2242eb811b2db0f5e9064747a9a1869d8d",
     "skills/_shared/pre-handoff-checklist.md": "aeef1c5ebfe82592b384fb7a9e21f531b7fea1c2d9cf35682e710e055f036345",
     "skills/_shared/reaper-rules.md": "b5d990afd48c66d5ad4b466343dbbf6e493f703f100b8ccbf55b3e36dad0ba68",
+    "skills/_shared/seen-before.md": "104d86dcab039516ffd828a5828a578ae76a09950f80a32ae7149aa9fce8f67c",
     "skills/_shared/source-guide.md": "5eef3870708fd4b24cdaac408520917e370f9a5350afaa6c5439250283ad1087",
     "skills/_shared/subagent-prompts/adversarial-chain.md": "755b1b4ee0b6207adc82a5e6ffad7456939c88f8fb4e9b0361f88922a4a0ecd3",
     "skills/_shared/subagent-prompts/simplify-chain.md": "13e5b18ccdc42b2d98f4d393a27aa15510f4b47e64e655dcc939f9fa6b193621",
@@ -1007,8 +1012,8 @@
     "skills/development-retro/SKILL.md": "e98e56ae86f60415e37f38cc917f1a05c029eccda001f3835f69e1cf9f86e975",
     "skills/extract-system-spec/SKILL.md": "8a8816ad0df037b941acf4484429201a7fedc30fbe22617b55ac1accf69cd9ce",
     "skills/extract-system-spec/extraction-prompt.md": "2f75570f392d75e3252612a708a55ab10701e0deb31c4a599a7ab769b2fdf830",
-    "skills/file-github-issue/SKILL.md": "57bd6cccbe6e1f81e654254dc3483e2ef906ed0ccab35f1f37ec65d4b4225bdd",
-    "skills/file-github-issue/body-template.md": "271f742b97c688e2ec459306b14ac1d71dd8cb576b43768ef89fb27e5f6bb4bc",
+    "skills/file-github-issue/SKILL.md": "699bee315fd5d2e28948cc39ec3be65725d387d4becbb1dd59fd7a9500c22a92",
+    "skills/file-github-issue/body-template.md": "a254ca60531dd34f038634c7d721c197df83aabcfd1acfeb209dcf95da9de09d",
     "skills/find-skills/SKILL.md": "ad38f603f99e6ca0dac405bd6a636b05811723851f3f4dbcde014111664b7b01",
     "skills/forge/SKILL.md": "1b8e4d6965d109043d44b87bbb737d38790e130926032f819abb5e1bbd77cd50",
     "skills/github-activity-report/SKILL.md": "88ab8797c75a3c541be21cef104992cd3eb1c7153d9155b95f410696199be737",
@@ -1022,7 +1027,7 @@
     "skills/init-project/references/AGENTS_MD_TEMPLATE.md": "b43e3f08cf7ee50540d3464a2653eb7eec712110232cb01e56f1efc6a36e7bc0",
     "skills/init-project/references/CHANGELOG_TEMPLATE.md": "aca0763c2c50b4f8c4687a94c1761a081d95de07172972c8dd6ca498575989f4",
     "skills/init-project/references/CLAUDE_MD_TEMPLATE.md": "963784ef78464a7d00edff610b0ba2cc36a10c6ab9de510c3515efbe6b8106e0",
-    "skills/investigate-app/SKILL.md": "608c8a54fd15b7605dd9806faeeeeb171cea9c784f00154b4400ad2271a05060",
+    "skills/investigate-app/SKILL.md": "8a3104d24e961e8c8dbb2dc9d861e4f6ebafc48875579eab473f8c7be8707dd7",
     "skills/investigate-app/defense-in-depth.md": "83b2e5511712640a76abefeeb8fa8d34aef5c2405da64e7c7faad01dd0c982bc",
     "skills/investigate-app/evidence-gathering-checklist.md": "99a8a4dd92c29e33d3523be65c08f42f65e92b543ec802b4640065bc4ed7727d",
     "skills/investigate-app/platform-detection-reference.md": "df098450b23fd332316648514b91451c960ccd4671cb4738af88bc2540462bff",
