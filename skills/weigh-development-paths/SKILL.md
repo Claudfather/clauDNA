@@ -3,6 +3,9 @@ name: weigh-development-paths
 user-invocable: true
 description: "Use when at a development junction with multiple viable approaches — architecture choices, refactoring strategies, where to put new code, or which pattern to follow. Triggers on 'which approach', 'how should I', 'Option A vs B', or any point where the next step isn't obvious and the wrong choice creates rework."
 argument-hint: "[--auto] [--output artifacts|docs|github|vault|notion|session] [junction-description-or-bundle-path]"
+requires:
+  - cli: claudron
+    reason: "Optional — only the look for earlier notes; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1 and the skill goes on"
 ---
 
 # Weigh Development Paths
@@ -26,6 +29,8 @@ Parse `$ARGUMENTS` at invocation:
 - Remaining text: the junction description (interactive mode) or path to a context bundle file (--auto mode).
 
 Default (no flag): persist the sanitized analysis as a canonical artifact and present its result in chat. Use `--output session` for chat-only work with no disk writes.
+
+**Before Step 1**, follow [earlier notes](../_shared/earlier-notes.md) for what was already decided on this, and put its line above the comparison matrix. Not with `--auto`, where the bundle is the ground.
 
 ## When to Use
 

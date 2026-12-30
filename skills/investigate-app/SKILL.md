@@ -2,6 +2,9 @@
 name: investigate-app
 user-invocable: true
 description: "Use when something is broken in production and you need to investigate -- errors, outages, degraded performance, or unexpected behavior."
+requires:
+  - cli: claudron
+    reason: "Optional — only the look for earlier notes; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1 and the skill goes on"
 ---
 
 # Investigate App
@@ -34,6 +37,8 @@ Follow steps in order. **Enter Plan Mode** (`EnterPlanMode`). All steps through 
 ### Step 1: Understand the Problem
 
 Ask the user: (1) What's broken? (2) When did it start? (3) What changed recently? (4) What's the impact? Capture answers as structured context for the investigation.
+
+Then follow [earlier notes](../_shared/earlier-notes.md), with the failing part and the symptom as the words. An earlier note is a lead, not evidence. Its line goes into the findings.
 
 ---
 

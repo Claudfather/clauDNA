@@ -97,6 +97,7 @@ Every branch in every consumer that finds Claudron missing or unusable emits **t
 | `/claudna:capture` | `wrote to the raw tree; run /claudna:index` |
 | `/claudna:publish --to vault` | `writing the raw tree; run /claudna:index` |
 | `/claudna:recall` | `scanning the raw tree's INDEX.md instead` |
+| `/claudna:kindle`, `/claudna:forge`, `/claudna:weigh-development-paths`, `/claudna:investigate-app` (the look for earlier notes) | `going on without earlier notes` |
 | `/claudna:index` | `treating the target as a raw tree, since engine-managed roots cannot be confirmed` |
 | `/claudna:init-project` (Step 6.5) | `offering a raw-tree scaffold instead of a vault` (absent), or `printing the vault-init remedy and writing nothing` (present-no-vault) |
 | `/claudna:claudron` (`lookup`, `status`, `doctor`) | `no fallback — reporting the verdict and stopping` |
