@@ -21,6 +21,16 @@ Inside Claude Code:
 
 Once the plugin is loaded, invoke skills as `/claudna:<skill-name>`. Type `/claudna:` and press Tab to browse. Enabling the plugin registers the declared Claude Code hooks. The marketplace resolves the repository's default branch at fetch time. See [distribution and version guarantees](CONTRIBUTING.md#release-process).
 
+Optional: a vault that keeps what you learn. With [Claudron](https://github.com/Claudfather/Claudron), `/claudna:capture` saves a lesson or a decision as a note, and `/claudna:recall` finds it in a later session. In a terminal, with Git, Python 3.10 or later and [pipx](https://pipx.pypa.io/):
+
+```bash
+pipx install 'git+https://github.com/Claudfather/Claudron.git@v0.13.0'
+claudron init ~/vault --personal
+export CLAUDRON_VAULT_PATH=~/vault
+```
+
+Put the last line in your shell profile too, and start Claude Code from a new terminal. `/claudna:using-claudna health` then shows the vault as connected.
+
 ### Cursor
 
 The Cursor manifest is [`.cursor-plugin/plugin.json`](./.cursor-plugin/plugin.json). It ships `skills/` (minus a few host-/context-restricted skills, #340) and `agents/`, and **deliberately no hooks**. The shell hooks in `plugin-hooks/` are wired through the respective Claude Code and Codex manifests; Cursor remains hook-free. Skills appear under *Agent Decides* and are invocable as `/<skill-name>` in chat.

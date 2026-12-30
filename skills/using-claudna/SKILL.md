@@ -4,6 +4,9 @@ user-invocable: true
 description: "Use to verify clauDNA installation is healthy — hooks, skills and capture — or orient at conversation start and choose an installed skill for a task. For discovering third-party skills from the public ecosystem, use /claudna:find-skills. Replaces /skill-health."
 hosts: [claude-code, codex]
 argument-hint: "[health]"
+requires:
+  - cli: claudron
+    reason: "Optional — the Vault row of Installation Health only; without it that row reads not installed"
 ---
 
 # Using clauDNA
@@ -38,6 +41,17 @@ python3 -B "<claudna-root>/lib/claudna/package_support" doctor --host codex --js
 Use `--host claude-code` on Claude Code. Add `--skill <canonical-name>` only for the selected workflow's prerequisites. The root defaults to the loaded package, never cwd or a guessed cache. An absent entrypoint on an older package is a version gap; do not borrow another checkout's doctor. Report the package version, check rows and limits. Exit 0 means no concrete local issue observed (unknowns remain unknown), 1 means attention, and 2 means invalid request or package diagnosis. Source hashes establish consistency, not authenticity. Found versioned PATH binaries remain version-unverified; the doctor never launches them. Missing baseline tools affect only their consumers.
 
 The default does not scan other caches, standalone skills, telemetry or the session store. To include retained pipeline evidence, the operator must select an explicit store root; add `--store-root /absolute/selected/store`. This calls the existing read-only health report without creating a store, records or workers. Never infer installed/discovered, trusted or executed from a declared manifest.
+
+**Vault row (default run, not with `--skill`).** Beside the doctor's checks, report one named `Vault`: whether this installation has a place that keeps what the user learns. Run the detection ladder of `../_shared/claudron-engine.md` §1 and take its verdict; no other probe. Never create, adopt, repair or migrate a vault here: print the next line for the user instead of running it. A vault is optional, so the row changes neither the doctor's status nor its exit code.
+
+| Verdict | Status | Observed | Next |
+|---|---|---|---|
+| present-with-vault | PASS | `connected, N notes`, where N is `data.total_docs` | `/claudna:recall` reads it, `/claudna:capture` adds to it |
+| present-no-vault | INFO | `Claudron is installed, no vault found` | `claudron init ~/vault --personal`, then put `export CLAUDRON_VAULT_PATH=~/vault` in the shell profile and start again from a new terminal. A vault the user already has needs only the second step, with its own path |
+| absent | INFO | `not installed (optional)` | `pipx install 'git+https://github.com/Claudfather/Claudron.git@v0.13.0'` |
+| engine failure | WARN | `error:` and the first line of the answer | run `claudron status` in a terminal |
+
+Where the answer names an older vault and a `migrate it` line, that line is the next one. A probe that was not permitted makes the row `not checked`, INFO.
 
 The following sections are targeted follow-ups when the user requests that evidence, not extra default scans. Cursor can use the direct CLI with `--host cursor`; this skill remains excluded from Cursor's manifest. See [package support](../../documentation/guides/PACKAGE_SUPPORT.md#local-package-doctor) for the full command and output contract.
 

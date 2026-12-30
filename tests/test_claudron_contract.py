@@ -34,6 +34,14 @@ def test_the_copy_is_the_shape_this_side_reads():
     assert re.fullmatch(r"v\d+\.\d+\.\d+", (REPO_ROOT / "contracts" / "claudron.ref").read_text().strip())
 
 
+@pytest.mark.parametrize("page", ("README.md", "skills/using-claudna/SKILL.md"))
+def test_the_install_line_names_the_release_the_copy_came_from(page):
+    """``contracts/claudron.ref`` owns the version; the two places that print an install line follow it."""
+    ref = (REPO_ROOT / "contracts" / "claudron.ref").read_text(encoding="utf-8").strip()
+    text = (REPO_ROOT / page).read_text(encoding="utf-8")
+    assert re.findall(r"Claudfather/Claudron\.git@([^'\s]+)", text) == [ref]
+
+
 class TestHomes:
     def test_each_homes_sections_are_claudrons_minus_the_unfiled_ones(self):
         engine = {home: tuple(s for s in sections if s not in UNFILED_SECTIONS)

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- **The first hour names the vault.** The README's Quick Start for Claude Code has an optional third step: install Claudron, make a personal vault and set its address. `/claudna:using-claudna` adds a `Vault` row to Installation Health: connected with the number of notes, installed without a vault, not installed, or an error, each with the line that comes next. A vault stays optional: the row changes neither the package doctor's status nor its exit code.
+
 ### Changed
 - **Moves to Claudron v0.13.0.** `contracts/claudron.ref` names v0.13.0, and output-guide §3 and the setup guide's session-loop link follow. `contracts/claudron.json` is unchanged.
 - **Lint and the Python 3.9 tests cover more.** `make lint` now includes `plugin-hooks/`, and `make test-runtime` runs five more test files ([#508](https://github.com/Claudfather/clauDNA/issues/508)).
