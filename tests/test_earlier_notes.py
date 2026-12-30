@@ -109,7 +109,7 @@ def test_the_step_points_at_the_contract_and_uses_its_notice():
 def test_the_followers_share_one_row_in_the_table_of_fallbacks_and_the_step_quotes_it():
     section = ENGINE.read_text(encoding="utf-8").partition("\n### 3.1 ")[2].partition("\n## ")[0]
     rows = [line.strip("|").split("|") for line in section.splitlines() if line.startswith("| `")]
-    [(who, fallback)] = [row for row in rows if "(the look for earlier notes)" in row[0]]
+    [(who, fallback)] = [row for row in rows if "/claudna:kindle" in row[0]]
     assert set(re.findall(r"`/claudna:([a-z-]+)`", who)) == set(FOLLOWERS)
     assert f"its row's fallback, {fallback.strip()}," in step()
 
