@@ -227,6 +227,8 @@ gh issue edit <number> --repo "<owner>/<repo>" --body-file <file>
 - The comparison exits 0: nobody changed the body. Write it.
 - It exits with anything else: don't write.
 
+After your own write, read the body back with the first command before you change it again, and build the change on that copy.
+
 **Before any of the issue's text is shown**, in either case below, check who opened it (`./trusted-input.md`). A result you already have for this issue from before your first read counts.
 
 ```bash
@@ -244,11 +246,11 @@ Where its text may be shown, offer these, and merge nothing by yourself:
 - take the newer text as the start and make your change again on it, after the checks you made on the first read;
 - write over it, after a yes.
 
-After either of the last two, compare once more before writing, now against the newer text you showed.
+After either of the last two, put the newer text in the kept copy's place first, `issue-<number>-now.md` over `issue-<number>-read.md`. Then compare once more before writing, now against the newer text you read.
 
 With `--auto` ask nothing: stop with `needs-input`, save your new text to a file in `<artifacts>` and name that file.
 
-**Nothing kept.** Where you replace a body and kept no copy of what the new text was built on, you can't tell whether it changed since. Say so, show the body as it is now where it may be shown, and ask before writing over it; with `--auto`, stop as above.
+**Nothing kept.** Where you replace a body and kept no copy of what the new text was built on, you can't tell whether it changed since. With `--auto`, stop as above. Otherwise say so, read the body with the first command, show it where it may be shown, and ask before writing over it. After the yes, read again and compare as above.
 
 ---
 

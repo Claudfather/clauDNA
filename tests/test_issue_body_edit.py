@@ -46,7 +46,12 @@ def issue(tmp_path):
     if shutil.which("git", path="/usr/bin:/bin") is None:
         pytest.skip("no git here")
     gh = tmp_path / "gh"
-    gh.write_text('#!/bin/sh\n[ -f "$BODY" ] || { echo "could not read the issue" >&2; exit 1; }\ncat "$BODY"\necho\n')
+    gh.write_text(
+        '#!/bin/sh\n'
+        'if [ "$2" = edit ]; then while [ "$#" -gt 1 ]; do shift; done; cp "$1" "$BODY"; exit; fi\n'
+        '[ -f "$BODY" ] || { echo "could not read the issue" >&2; exit 1; }\n'
+        'cat "$BODY"\necho\n'
+    )
     gh.chmod(0o755)
     body = tmp_path / "body-on-github.md"
     body.write_bytes(b"## Implementation Plan\r\n\r\nStep one.\n")
@@ -121,6 +126,56 @@ def test_a_changed_body_is_said_and_left_to_the_person():
 
 def test_a_body_that_was_never_read_is_not_written_over_unasked():
     assert "you can't tell whether it changed" in flat(section())
+
+
+def test_after_an_own_write_the_body_is_read_back_before_the_next_change(issue):
+    box, body = issue
+    kept, now = command("> \"<scratch>/issue-<number>-read.md\""), command("> \"<scratch>/issue-<number>-now.md\"")
+    new = box / "new.md"
+    new.write_text("## Implementation Plan\n\nStep one.\nStep two.\n")
+    for line in (kept, now, command("git diff"), command("gh issue edit").replace("<file>", str(new))):
+        assert shell(line, box, body) == 0
+    assert shell(now, box, body) == 0
+    assert shell(command("git diff"), box, body) == 1  # the own write, seen against the copy from before it
+    assert shell(kept, box, body) == 0
+    assert shell(now, box, body) == 0
+    assert shell(command("git diff"), box, body) == 0
+    said = "After your own write, read the body back with the first command before you change it again"
+    assert said + ", and build the change on that copy." in flat(section())
+
+
+def test_after_a_yes_the_newer_text_takes_the_kept_copys_place(issue):
+    box, body = issue
+    kept, now = command("> \"<scratch>/issue-<number>-read.md\""), command("> \"<scratch>/issue-<number>-now.md\"")
+    assert shell(kept, box, body) == 0
+    body.write_bytes(body.read_bytes() + b"A line somebody added.\n")
+    assert shell(now, box, body) == 0
+    assert shell(command("git diff"), box, body) == 1
+    said = re.search(
+        r"After either of the last two, put the newer text in the kept copy's place first, "
+        r"`(\S+-now\.md)` over `(\S+-read\.md)`\. Then compare once more before writing, "
+        r"now against the newer text you read\.",
+        flat(section()),
+    )
+    assert said
+    newer, copy = (box / name.replace("<number>", "12") for name in said.groups())
+    shutil.copyfile(newer, copy)
+    assert shell(now, box, body) == 0
+    assert shell(command("git diff"), box, body) == 0
+    body.write_bytes(body.read_bytes() + b"And one more.\n")
+    assert shell(now, box, body) == 0
+    assert shell(command("git diff"), box, body) == 1
+
+
+def test_with_nothing_kept_the_body_is_read_before_asking_and_compared_after_the_yes(issue):
+    box, body = issue
+    said = flat(section()).split("**Nothing kept.**", 1)[1]
+    order = [said.index(part) for part in ("read the body with the first command", "ask before writing over it", "After the yes, read again and compare as above.")]
+    assert order == sorted(order)
+    assert shell(command("> \"<scratch>/issue-<number>-read.md\""), box, body) == 0
+    body.write_bytes(body.read_bytes() + b"A line added while the person thought.\n")
+    assert shell(command("> \"<scratch>/issue-<number>-now.md\""), box, body) == 0
+    assert shell(command("git diff"), box, body) == 1
 
 
 def test_the_rule_names_the_writers_it_binds_and_leaves_labels_and_comments_alone():
