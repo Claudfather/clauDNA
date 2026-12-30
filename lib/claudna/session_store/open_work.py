@@ -169,12 +169,19 @@ def _pointer(sid: str) -> dict:
             "workflow_selector": continuity.HANDOFF_WORKFLOW}
 
 
-def _span(store: SessionStore, sid: str) -> tuple[datetime, datetime] | None:
-    """When a session first opened and when it last saved its handoff, or None where that can't be read."""
+def _moments(content: str) -> set[datetime]:
+    """The dates that the bullets of a handoff carry."""
+    dated = [_DATED.fullmatch(line) for line in bullets(content, "")]
+    return {moment for moment in (_moment(match[1]) for match in dated if match) if moment}
+
+
+def _save(store: SessionStore, sid: str) -> tuple[datetime, datetime, set[datetime]] | None:
+    """When a session first opened, when it last saved its handoff and the dates in it. None: that can't be read."""
     try:
         opened = next(event["ts"] for event in load_lifecycle(store.session(sid).paths).events
                       if event["kind"] == "session.opened")
-        return _moment(opened), _moment(_content(store, _pointer(sid))[0])
+        saved, content = _content(store, _pointer(sid))
+        return _moment(opened), _moment(saved), _moments(content)
     except (*_UNREADABLE, StopIteration):
         return None
 
@@ -184,8 +191,8 @@ def _from_a_file(store: SessionStore, ref: dict, scope: dict, sessions: dict[str
 
     A save replaces only the pointer that the session's start record names, so these records lead back from save to
     save; ``sessions`` holds each session under the hash of its pointer. A session on the way that wrote an item
-    makes the handoff its own: one that is newer than its opening and than the save before it, and not newer than
-    its own last save.
+    makes the handoff its own: one that is newer than its opening and than the save before it, not newer than its
+    own last save, and whose date stands in no handoff before it. Where the one before it can't be read, none does.
     """
     line = [ref["native_sid"]]
     while not _took_over_a_file(store.session(line[-1])):
@@ -195,11 +202,13 @@ def _from_a_file(store: SessionStore, ref: dict, scope: dict, sessions: dict[str
         line.append(source)
     if len(line) == 1:
         return True
-    dated = [_DATED.fullmatch(item) for item in bullets(_content(store, ref)[1], "")]
-    moments = [moment for moment in (_moment(match[1]) for match in dated if match) if moment]
-    spans = [_span(store, sid) for sid in line]
-    for span, before in zip(spans, spans[1:]):
-        if span and any(max(span[0], before[1] if before else span[0]) < moment <= span[1] for moment in moments):
+    moments = _moments(_content(store, ref)[1])
+    saves = [_save(store, sid) for sid in reversed(line)]
+    for before, own in zip(saves, saves[1:]):
+        if before is None:
+            continue
+        moments -= before[2]
+        if own and any(max(own[0], before[1]) < moment <= own[1] for moment in moments):
             return False
     return True
 

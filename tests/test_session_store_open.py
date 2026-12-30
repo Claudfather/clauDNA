@@ -255,6 +255,7 @@ def test_a_folder_with_two_workflow_names_shows_the_newest_that_can_be_read(stor
 
 
 TAKEN = "2026-11-10T08:00:00Z — from the file"
+MANY = [f"2026-11-18T{hour:02}:{minute:02}:00Z — from the file" for hour in range(9, 14) for minute in range(60)]
 
 
 def test_a_handoff_from_a_session_that_took_one_over_from_a_file_is_only_counted(store, tmp_path, save, take_over):
@@ -313,6 +314,30 @@ def test_an_item_dated_ahead_does_not_make_a_copy_a_session_s_own(store, tmp_pat
     save("first", folder, ahead, opened="2026-11-18T10:00:00.000Z", saved="2026-11-18T10:01:00Z")
     assert left_out(store) == {"from_a_file": 1}
     save("second", folder, ahead, opened="2026-11-18T11:00:00.000Z", saved="2026-11-18T11:01:00Z")
+    assert left_out(store) == {"from_a_file": 1}
+
+
+def test_a_copy_of_a_file_with_many_dates_is_counted_until_an_item_with_a_new_one(store, tmp_path, save, take_over):
+    folder = tmp_path / "app"
+    take_over("taker", folder, *MANY)
+    save("first", folder, *MANY, opened="2026-11-18T10:00:00.000Z", saved="2026-11-18T10:05:00Z")
+    assert left_out(store) == {"from_a_file": 1}
+    save("first", folder, *MANY, saved="2026-11-18T10:30:00Z")
+    assert left_out(store) == {"from_a_file": 1}
+    save("second", folder, *MANY, opened="2026-11-18T11:00:00.000Z", saved="2026-11-18T11:05:00Z")
+    save("first", folder, TAKEN, saved="2026-11-18T11:10:00Z", publish="conflict")
+    save("second", folder, *MANY, saved="2026-11-18T11:30:00Z")
+    assert left_out(store) == {"from_a_file": 1}
+    save("second", folder, *MANY, "2026-11-18T11:40:30Z — a step of its own", saved="2026-11-18T11:41:00Z")
+    assert "  next: a step of its own (2 days old)" in lines(store)
+
+
+def test_a_copy_of_a_file_with_many_dates_is_counted_when_the_handoff_before_it_is_gone(store, tmp_path, save,
+                                                                                        take_over):
+    folder = tmp_path / "app"
+    taker = take_over("taker", folder, *MANY)
+    save("first", folder, *MANY, opened="2026-11-18T10:00:00.000Z", saved="2026-11-18T10:05:00Z")
+    taker.paths.handoff.unlink()
     assert left_out(store) == {"from_a_file": 1}
 
 
