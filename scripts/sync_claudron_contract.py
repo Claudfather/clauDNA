@@ -13,8 +13,9 @@ installs (``make deps-contract``) and checks the copy against.
     python3 scripts/sync_claudron_contract.py --check       # exit 1 if the copy differs from it
 
 Install the Claudron release you are moving to, then run it with that
-release's tag: it writes the contract and ``contracts/claudron.ref``, and
-re-renders output-guide §3's status table from the new contract
+release's tag: it writes the contract, ``contracts/claudron.ref`` and the
+version in the install lines (``INSTALL_PAGES``), and re-renders output-guide
+§3's status table from the new contract
 (``scripts/check_schema_drift.py``). Commit the result with whatever the move
 changes on this side; ``make check`` names the mirrors that have to follow.
 ``.github/workflows/claudron-release.yml`` does this on its own when Claudron
@@ -34,6 +35,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SNAPSHOT = REPO_ROOT / "contracts" / "claudron.json"
 REF = REPO_ROOT / "contracts" / "claudron.ref"
+#: The pages that print the line that installs Claudron. The version in it follows ``REF``.
+INSTALL_PAGES = ("README.md", "skills/using-claudna/SKILL.md")
 
 
 def installed_contract(claudron: str) -> dict:
@@ -54,11 +57,24 @@ def render(contract: dict) -> str:
     return json.dumps(contract, indent=2) + "\n"
 
 
+def moved_pages(ref: str) -> dict[Path, str]:
+    """Each install page's text with ``ref`` in its line. Raises ``RuntimeError`` naming a page without one."""
+    moved = {}
+    for name in INSTALL_PAGES:
+        page = REPO_ROOT / name
+        text, found = re.subn(r"(?<=Claudfather/Claudron\.git@)[^'\s]+", ref, page.read_text(encoding="utf-8"))
+        if not found:
+            raise RuntimeError(f"{name} has no line that installs Claudron (…Claudfather/Claudron.git@<tag>); "
+                               "nothing was written")
+        moved[page] = text
+    return moved
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="compare only; exit 1 on a difference")
     parser.add_argument("--ref", help="the installed release's tag (vX.Y.Z): also write contracts/claudron.ref "
-                        "and re-render output-guide §3")
+                        "and the install lines, and re-render output-guide §3")
     parser.add_argument("--claudron", default=os.environ.get("CLAUDNA_CLAUDRON_BIN") or "claudron",
                         help="the claudron binary (default: $CLAUDNA_CLAUDRON_BIN, else claudron on PATH)")
     args = parser.parse_args(argv)
@@ -66,6 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--ref takes a release tag (vX.Y.Z) and doesn't go with --check")
     try:
         text = render(installed_contract(args.claudron))
+        pages = moved_pages(args.ref) if args.ref else {}
     except RuntimeError as exc:
         print(exc, file=sys.stderr)
         return 2
@@ -80,9 +97,11 @@ def main(argv: list[str] | None = None) -> int:
     SNAPSHOT.write_text(text, encoding="utf-8")
     if args.ref is None:
         print(f"wrote {SNAPSHOT.relative_to(REPO_ROOT)}; rerun with --ref <the installed release's tag> "
-              "to move the pin and re-render output-guide §3")
+              "to move the pin and the install lines and re-render output-guide §3")
         return 0
     REF.write_text(args.ref + "\n", encoding="utf-8")
+    for page, moved in pages.items():
+        page.write_text(moved, encoding="utf-8")
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
     import check_schema_drift
 
@@ -91,8 +110,8 @@ def main(argv: list[str] | None = None) -> int:
         print(error, file=sys.stderr)
     if errors:
         return 1
-    print(f"wrote {SNAPSHOT.relative_to(REPO_ROOT)}, {REF.relative_to(REPO_ROOT)} ({args.ref}) and "
-          "output-guide §3")
+    print(f"wrote {SNAPSHOT.relative_to(REPO_ROOT)}, {REF.relative_to(REPO_ROOT)} ({args.ref}), "
+          f"the install lines in {' and '.join(INSTALL_PAGES)}, and output-guide §3")
     return 0
 
 

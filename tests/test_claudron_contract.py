@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,10 @@ import pytest
 from claudna.session_store import filing
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import sync_claudron_contract as sync  # noqa: E402
+
 CONTRACT = json.loads((REPO_ROOT / "contracts" / "claudron.json").read_text(encoding="utf-8"))
 SUMMARY_SCHEMA = REPO_ROOT / "lib" / "claudna" / "session_store" / "schemas" / "segment-summary.schema.json"
 
@@ -32,6 +37,14 @@ UNFILED_HOMES = ("person",)
 def test_the_copy_is_the_shape_this_side_reads():
     assert CONTRACT["contract_version"] == 1
     assert re.fullmatch(r"v\d+\.\d+\.\d+", (REPO_ROOT / "contracts" / "claudron.ref").read_text().strip())
+
+
+@pytest.mark.parametrize("page", sync.INSTALL_PAGES)
+def test_the_install_line_names_the_release_the_copy_came_from(page):
+    """``contracts/claudron.ref`` owns the version; the two places that print an install line follow it."""
+    ref = (REPO_ROOT / "contracts" / "claudron.ref").read_text(encoding="utf-8").strip()
+    text = (REPO_ROOT / page).read_text(encoding="utf-8")
+    assert re.findall(r"Claudfather/Claudron\.git@([^'\s]+)", text) == [ref]
 
 
 class TestHomes:
