@@ -135,7 +135,7 @@ def test_the_rule_for_public_places_stands_on_its_own():
 
 def test_a_retro_that_goes_into_the_docs_follows_that_rule():
     [target] = [line for line in raw(RETRO).splitlines() if line.startswith("- For `docs`: ")]
-    for part in ("publish a copy instead, `<artifacts>/development-retro/RETRO_DOCS.md`",
+    for part in ("publish a copy instead, `<artifacts>/development-retro-docs/00_RETRO.md`",
                  "the plan's line and the answer", "the rule for public places",
                  "(../_shared/worked-if.md)", "keep the canonical source"):
         assert part in target, part
@@ -235,7 +235,7 @@ def test_tracked_is_what_git_names_and_a_link_is_the_place_it_leads_to():
 
 def test_words_from_the_plan_go_into_a_command_in_single_quotes_in_every_step():
     before, _, _ = section().partition("\n1. **The day first.**")
-    assert "Words from the plan go into a command in single quotes, and none that hold a `'`." in before
+    assert "Words from the plan go into a command of your own in single quotes, and none that hold a `'`." in before
 
 
 def test_a_path_goes_into_a_command_after_two_dashes_and_in_single_quotes():
