@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -28,6 +29,9 @@ ENGINE = SKILLS / "_shared" / "claudron-engine.md"
 LINK = "[seen before](../_shared/seen-before.md)"
 FOLLOWERS = ("file-github-issue", "investigate-app")
 WORDS = "webhook retry-limit"
+
+# Where CI is set a missing jq fails these tests instead of skipping them.
+needs_jq = pytest.mark.skipif(shutil.which("jq") is None and not os.environ.get("CI"), reason="no jq here")
 
 
 def page() -> str:
@@ -174,7 +178,7 @@ def test_the_changelog_and_the_releases_show_only_lines_with_the_words(scratch):
     (scratch / "seen-lines.txt").write_text("retr\n#41\n")
     changelog = ("# Changelog\n\n## 1.4.0 - 2026-03-03\n\n- Webhook retries stop after five tries (#41)\n\n"
                  "## 1.3.2\n\n- A new logo\n")
-    _name, fetch, releases, look, look_releases = commands("gh api", "grep ")
+    _name, fetch, _count, releases, look, look_releases = commands("gh api", "grep ")
     run(fetch, scratch, {"api repos/acme/shop/contents/CHANGELOG.md": changelog}, name="CHANGELOG.md")
     shown, _ = run(look, scratch, {})
     assert shown == "5:- Webhook retries stop after five tries (#41)\n"
@@ -203,7 +207,7 @@ def test_the_version_of_a_changelog_line_is_found_in_its_heading(scratch, change
 
 def test_without_a_file_the_changelog_and_the_releases_go_through_a_pipe(scratch):
     [pipe] = re.findall(r"`(\| grep [^`]*)`", page())
-    _name, fetch, releases = commands("gh api")
+    _name, fetch, _count, releases = commands("gh api")
     changelog = "## 1.4.0\n\n- A webhook retry stops (#41)\n- A new logo\n"
     answers = {"api repos/acme/shop/contents/CHANGELOG.md": changelog,
                "api repos/acme/shop/releases": "1.4.0 2026-03-03 | Fixes #41\n1.3.2 2026-02-01 | A new logo"}
@@ -222,6 +226,52 @@ def test_the_changelog_is_named_only_by_a_plain_file_name():
     taken = [name for name in ("CHANGELOG.md", "changelog", "HISTORY.rst", "NEWS.txt", "CHANGELOG.$(id).md",
                                "changelog.d", "CHANGES.md;id", "README.md") if re.search(pattern, name, re.I)]
     assert taken == ["CHANGELOG.md", "changelog", "HISTORY.rst", "NEWS.txt"]
+
+
+def picked(command: str, answer: object) -> list[str]:
+    """What the command's own ``--jq`` program makes of GitHub's answer."""
+    program = re.search(r"--jq '([^']*)'", command)[1]
+    done = subprocess.run(["jq", "-r", program], input=json.dumps(answer), capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.splitlines()
+
+
+@needs_jq
+def test_a_folder_is_not_taken_for_the_changelog():
+    names = commands("gh api")[0]
+    folder = [{"name": "README.md", "type": "file"}, {"name": "news", "type": "dir"},
+              {"name": "changelog", "type": "dir"}]
+    assert picked(names, folder) == []
+    linked = [{"name": "CHANGES.md", "type": "symlink"}]
+    assert picked(names, folder + linked + [{"name": "NEWS.rst", "type": "file"}]) == ["CHANGES.md", "NEWS.rst"]
+
+
+@needs_jq
+@pytest.mark.parametrize("drafts, count", [([], "0"), ([True], "0"), ([True, False, False], "2")])
+def test_no_releases_reads_apart_from_releases_without_a_fitting_line(drafts, count):
+    [counting] = [command for command in commands("gh api") if command.endswith("| length'")]
+    assert "/releases?" in counting
+    assert picked(counting, [{"tag_name": "1.4.0", "draft": draft} for draft in drafts]) == [count]
+    assert "the third prints how many releases there are, and at 0 the rest of their look is left out" in flat()
+
+
+def test_the_lines_above_are_read_when_the_heading_names_no_version():
+    assert 'When that prints no version and no "Unreleased", read the lines above.' in flat()
+
+
+def test_none_found_is_filed_only_after_a_look():
+    template = (SKILLS / "file-github-issue" / "body-template.md").read_text(encoding="utf-8")
+    assert "When the issues couldn't be looked in, leave the bullet out." in text_of("file-github-issue")
+    [bullet] = [line for line in template.splitlines() if line.startswith("- **Issues:**")]
+    assert "Leave the line out when the issues couldn't be looked in." in bullet
+
+
+def test_a_full_look_says_that_there_may_be_more():
+    assert "When nothing in it fits, say so" in flat()
+
+
+def test_the_vault_gives_three_notes_at_most_while_filing_and_only_in_the_answer():
+    assert "read at most 3 notes in all, and tell them only in the answer" in flat()
 
 
 def test_the_rule_for_the_words():
@@ -264,10 +314,11 @@ def test_fixed_in_comes_only_from_the_changelog_or_a_release():
 
 def test_each_place_that_was_not_looked_in_has_its_words():
     for said in ("issues (switched off here)", "everything on GitHub (gh is not signed in)", "(no answer)",
-                 "changelog (there is none)", "releases (there are none)", "(this is a fork)",
-                 "the vault (no Claudron here)"):
+                 "changelog (none in the top folder)", "releases (there are none)", "(this is a fork)",
+                 "the vault (no Claudron here), (none set up) or (no answer)"):
         assert said in flat(), said
     assert "never as \"nothing found\"" in flat()
+    assert "A place whose command fails, is declined or gives no answer within 20 seconds" in flat()
     assert "Seen before? Can't say. Not looked in: " in flat()
 
 

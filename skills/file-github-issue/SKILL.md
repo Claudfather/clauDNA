@@ -84,7 +84,7 @@ Wait for a reply. Use it as the Page/URL value.
 
 **4c. Seen before?** Run once, against the target repo (re-run if target repo changes during Step 5 edits). Follow [seen before](../_shared/seen-before.md), with words from the user prose and the screenshot (the draft title doesn't exist yet — it's produced in 4d), and tell its answer before you go on.
 
-Include any clearly related issues in the `## Related > Issues` bullet with their state and a one-line relationship note. If the search returns nothing germane, the bullet is "none found" (or omit if there are also no Links).
+Include any clearly related issues in the `## Related > Issues` bullet with their state and a one-line relationship note. If the search returns nothing germane, the bullet is "none found" (or omit if there are also no Links). When the issues couldn't be looked in, leave the bullet out.
 
 If there's an obviously open duplicate with the same framing, do NOT silently file a second one — raise it in the preview and let the user choose (comment on the existing issue vs. file anyway with a cross-reference). The same holds when it looks fixed in a newer version than the user's: update, or file anyway.
 
