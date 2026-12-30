@@ -12,7 +12,7 @@ Use this structure when drafting the issue body (step 4 of `SKILL.md`).
 <1-2 sentences>
 
 ## Where / how to reproduce
-- **Page / URL:** <URL from browser chrome if visible; otherwise app section + page title + any breadcrumb, e.g. "MyApp — entity page — Item123"; or the user's reply from the Step 4b.5 prompt. Only use "unknown — user declined to provide" if the user explicitly skipped the prompt.>
+- **Page / URL:** <URL from browser chrome if visible; otherwise app section + page title + any breadcrumb, e.g. "MyApp — entity page — Item123"; or the user's reply from the Step 4b.5 prompt. Write `not known` only if the user was asked and skipped the question or didn't know.>
 - **Action:** <what the user did to surface this — a query, a click path, a prompt; omit if clearly stateless>
 - **Inputs:** <the specific query, entity, date range, or data the issue depends on — omit if not relevant>
 
