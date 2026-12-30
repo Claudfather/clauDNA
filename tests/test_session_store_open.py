@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -37,14 +38,19 @@ def document(folder, saved: str, steps=(), questions=()) -> str:
             f"{section('Open Questions', questions)}{section('Next Steps', steps)}")
 
 
+def start(store, sid, folder, env=CLI_ENV, host="claude"):
+    """Open a session in ``folder``, as the SessionStart hook does."""
+    opened = {"session_id": sid, "transcript_path": str(folder / f"{sid}.jsonl"), "cwd": str(folder)}
+    boundaries.handle("SessionStart", {**opened, "source": "startup"}, store=store, env=env,
+                      host=boundaries.HOSTS[host])
+
+
 @pytest.fixture
 def save(store, monkeypatch, capsys):
     """Open a session in ``folder`` and save its handoff there."""
     def run(sid, folder, *steps, saved="2026-11-19T12:00:00Z", questions=(), env=CLI_ENV, host="claude"):
         folder.mkdir(parents=True, exist_ok=True)
-        opened = {"session_id": sid, "transcript_path": str(folder / f"{sid}.jsonl"), "cwd": str(folder)}
-        boundaries.handle("SessionStart", {**opened, "source": "startup"}, store=store, env=env,
-                          host=boundaries.HOSTS[host])
+        start(store, sid, folder, env, host)
         variable = {"claude": "CLAUDE_SESSION_ID", "codex": "CODEX_THREAD_ID"}[host]
         monkeypatch.setenv(variable, sid)
         monkeypatch.setattr(sys, "stdin", io.StringIO(document(folder, saved, steps, questions)))
@@ -64,14 +70,23 @@ def left_out(store, env=CLI_ENV, **filters) -> dict:
     return {reason: number for reason, number in left.items() if number}
 
 
-def worktree(main_folder: Path, folder: Path) -> Path:
-    """A linked worktree as Git lays one out, without running Git."""
-    linked = main_folder / ".git" / "worktrees" / folder.name
-    linked.mkdir(parents=True)
-    (linked / "commondir").write_text("../..\n")
+def git_folder(path: Path) -> Path:
+    path.mkdir(parents=True)
+    (path / "HEAD").write_text("ref: refs/heads/main\n")
+    return path
+
+
+def points_to(folder: Path, place: Path) -> Path:
     folder.mkdir(parents=True)
-    (folder / ".git").write_text(f"gitdir: {linked}\n")
+    (folder / ".git").write_text(f"gitdir: {place}\n")
     return folder
+
+
+def worktree(git: Path, folder: Path) -> Path:
+    """A linked worktree as Git lays one out, without running Git."""
+    linked = git_folder(git / "worktrees" / folder.name)
+    (linked / "commondir").write_text("../..\n")
+    return points_to(folder, linked)
 
 
 def test_each_folder_shows_its_open_items_newest_first(store, tmp_path, save):
@@ -196,6 +211,24 @@ def test_two_sessions_in_one_folder_show_the_one_that_resume_opens(store, tmp_pa
     assert left_out(store) == {}
 
 
+def test_a_folder_with_two_workflow_names_shows_the_newest_that_can_be_read(store, tmp_path, save, monkeypatch):
+    folder = tmp_path / "app"
+    first = save("first", folder, "from the first", saved="2026-11-18T12:00:00Z")
+    second = save("second", folder, "from the second")
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "first")
+    continuity.publish_reference(store, current_sid="first", host="claude", scope=f"workspace:{folder}", kind="handoff",
+                                 workflow="release", relative_path="handoff.md")
+    start(store, "third", folder)
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "third")
+    resumed = continuity.resolve_predecessor(store, current_sid="third", host="claude", scope=f"workspace:{folder}")
+    assert resumed.status == "ambiguous"
+    assert "  next: from the second" in lines(store) and left_out(store) == {"older": 1}
+    second.paths.handoff.unlink()
+    assert "  next: from the first" in lines(store) and left_out(store) == {"unreadable": 1}
+    first.paths.handoff.unlink()
+    assert left_out(store) == {"unreadable": 2}
+
+
 def test_a_handoff_from_codex_is_marked(store, tmp_path, save):
     save("one", tmp_path / "app", "go on", host="codex", env={})
     assert lines(store)[2:4] == [f"app  {tmp_path / 'app'}  Codex  saved 2026-11-19", "  next: go on"]
@@ -203,10 +236,10 @@ def test_a_handoff_from_codex_is_marked(store, tmp_path, save):
 
 def test_worktrees_and_subfolders_count_as_their_repository(store, tmp_path, save):
     main_folder = tmp_path / "web-shop"
-    (main_folder / ".git").mkdir(parents=True)
+    git = git_folder(main_folder / ".git")
     save("main", main_folder, "from the main folder", saved="2026-11-17T12:00:00Z")
     save("sub", main_folder / "docs", "from a subfolder", saved="2026-11-16T12:00:00Z")
-    tree = worktree(main_folder, tmp_path / "trees" / "coupons")
+    tree = worktree(git, tmp_path / "trees" / "coupons")
     save("tree", tree, "from the worktree", saved="2026-11-18T12:00:00Z")
 
     shown = lines(store)
@@ -219,17 +252,38 @@ def test_worktrees_and_subfolders_count_as_their_repository(store, tmp_path, sav
 
 
 def test_worktrees_of_a_bare_repository_belong_together(tmp_path):
-    for name, expected in (("shop.git", "shop.git"), ("shop/.bare", "shop")):
-        bare = tmp_path / name
-        for number in ("one", "two"):
-            linked = bare / "worktrees" / number
-            linked.mkdir(parents=True)
-            (linked / "commondir").write_text("../..\n")
-            folder = tmp_path / f"{expected}-{number}"
-            folder.mkdir()
-            (folder / ".git").write_text(f"gitdir: {linked}\n")
-        found = {open_work.repository(tmp_path / f"{expected}-{number}") for number in ("one", "two")}
-        assert len(found) == 1 and found.pop()[1] == expected
+    found = set()
+    for name, expected in (("shop.git", "shop.git"), ("shop/.bare", "shop"), ("home/.vim", "home"),
+                           ("home/.shell", "home")):
+        bare = git_folder(tmp_path / name)
+        both = {open_work.repository(worktree(bare, tmp_path / "trees" / name / number)) for number in ("one", "two")}
+        assert [shown for _, shown in both] == [expected]
+        found |= both
+    assert len(found) == 4  # two repositories in one place stay apart
+
+
+def test_a_repository_whose_git_folder_lies_elsewhere_and_its_worktree_belong_together(tmp_path):
+    site = tmp_path / "site"
+    modules = git_folder(site / ".git") / "modules"
+    found = {open_work.repository(site)}
+    # two submodules, one of them in a folder named "worktrees", and a repository with a separate Git folder
+    for folder, place in ((site / "theme", modules / "theme"), (site / "worktrees/docs", modules / "worktrees/docs"),
+                          (tmp_path / "tool", tmp_path / "git" / "tool")):
+        points_to(folder, git_folder(place))
+        assert open_work.repository(folder)[1] == folder.name
+        assert open_work.repository(folder) == open_work.repository(worktree(place, tmp_path / "trees" / folder.name))
+        found.add(open_work.repository(folder))
+    assert len(found) == 4
+
+
+def test_a_git_file_that_names_nothing_leaves_the_folder_on_its_own(tmp_path):
+    git_folder(tmp_path / "site" / ".git")
+    for number, text in enumerate(("", "gitdir: ", "gitdir: nowhere", "gitdir: ../site/.git/worktrees/gone", "\0",
+                                   "gitdir: \0")):
+        folder = tmp_path / f"app-{number}"
+        folder.mkdir()
+        (folder / ".git").write_text(text)
+        assert open_work.repository(folder) == (str(folder), folder.name)
 
 
 def test_a_folder_that_is_gone_is_counted(store, tmp_path, save):
@@ -239,6 +293,53 @@ def test_a_folder_that_is_gone_is_counted(store, tmp_path, save):
     shown = "\n".join(lines(store))
     assert "go on" in shown and "never again" not in shown
     assert left_out(store) == {"folder_gone": 1}
+
+
+def a_link_in_its_place(folder):
+    folder.rename(folder.with_name("moved"))
+    folder.symlink_to(folder.with_name("moved"))
+    return folder.unlink
+
+
+def a_file_in_its_place(folder):
+    folder.rename(folder.with_name("moved"))
+    folder.write_text("a file\n")
+    return folder.unlink
+
+
+def no_way_in(folder):
+    folder.parent.chmod(0)
+    return lambda: folder.parent.chmod(0o700)
+
+
+def only_an_artifact(handle, index):
+    stored = json.loads(index.read_text())
+    stored["refs"] = [{**ref, "kind": "artifact", "relative_path": "artifacts/plan.md"} for ref in stored["refs"]]
+    index.write_text(json.dumps(stored))
+
+
+def not_shared(handle, index):
+    handle.set_private(True)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root enters a mode-0000 directory")
+@pytest.mark.parametrize("change", [None, only_an_artifact, not_shared])
+@pytest.mark.parametrize("replace", [a_link_in_its_place, a_file_in_its_place, no_way_in])
+def test_a_replaced_folder_counts_the_handoffs_that_its_pointers_name(store, tmp_path, save, replace, change):
+    folder = tmp_path / "work" / "app"
+    handle = save("one", folder, "go on")
+    if change:
+        change(handle, next((store.root / "continuity").glob("*/index.json")))
+    restore = replace(folder)
+    try:
+        if change:
+            assert lines(store) == lines(store, WREN) == [open_work.NONE_SAVED]
+        else:
+            assert left_out(store) == left_out(store, repo="app") == {"unreadable": 1}
+            assert left_out(store, repo="moved") == {}
+            assert left_out(store, WREN) == {"others": 1}
+    finally:
+        restore()
 
 
 def break_index(store, handle, folder):
@@ -293,6 +394,16 @@ def test_text_from_a_handoff_is_written_out_and_cut(store, tmp_path, save):
                      r"a\x1b[31mb\rLeft out: nothing.\u202ec\u2028d"]
 
 
+def test_marks_are_taken_off_the_end_of_an_item(store, tmp_path, save):
+    save("one", tmp_path / "app", "go on [pin]", "go on (stale-flagged 2026-11-20) [pin]", "keep [pin] this")
+    assert [line for line in lines(store) if "next" in line] == ["  next: keep [pin] this", "  next: go on",
+                                                                 "  next: go on"]
+    gap = " " * 40_000
+    save("one", tmp_path / "app", f"a{gap}b [pin]", f"go on [pin]{gap}", f"{'c' * 150}{' ' * 190}[pin]")
+    assert [line for line in lines(store) if "next" in line] == [f"  next: {'c' * 150}", "  next: go on [pin]",
+                                                                 "  next: a…"]
+
+
 def test_filters(store, tmp_path, save):
     save("new", tmp_path / "new", "one", saved="2026-11-19T12:00:00Z")
     save("mid", tmp_path / "mid", "two", saved="2026-11-15T12:00:00Z")
@@ -305,6 +416,10 @@ def test_filters(store, tmp_path, save):
     assert names(since="7d") == ["new", "mid"] and left_out(store, since="7d") == {"nothing_open": 1, "before_since": 1}
     assert names(limit=1) == ["new"] and left_out(store, limit=1) == {"nothing_open": 1, "repositories": 2}
     assert names(repo="mid") == ["mid"] and left_out(store, repo="mid") == {}
+    assert names(repo="mid", since="7d", limit=1) == ["mid"] and left_out(store, repo="mid", since="7d", limit=1) == {}
+    assert names(repo="old", since="7d") == [] and left_out(store, repo="old", since="7d") == {"before_since": 1}
+    assert lines(store, repo="mdi\x1b") == [r"No saved handoff found for --repo mdi\x1b."]
+    assert lines(store, repo="mdi", since="7d", limit=1) == ["No saved handoff found for --repo mdi."]
     with pytest.raises(ValueError, match="--limit takes a number from 1"):
         names(limit=0)
 

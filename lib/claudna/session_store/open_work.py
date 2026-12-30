@@ -2,12 +2,13 @@
 
 Read-only, and only for whoever asks. It starts from the pointers in
 ``continuity/``, the ones ``resume`` follows, and reads each through the same
-checks (:mod:`continuity`), so a handoff ``resume`` would not open isn't read
-here either. Only a folder's pointer counts: a handoff saved without one is not
-searched for, and a pointer under a ``runtime:`` key names no folder.
+checks (:mod:`continuity`). Where a folder has handoffs under two workflow
+names, ``resume`` asks which one; here each is read, and the newest counts.
+Only a folder's pointer counts: a handoff saved without one is not searched
+for, and a pointer under a ``runtime:`` key names no folder.
 
-* **One handoff per repository**, the newest. A worktree belongs to its main
-  repository, told from the ``.git`` file alone; no Git command runs.
+* **One handoff per repository**, the newest. The Git folder tells repositories
+  apart, and a worktree's ``.git`` file names it; no Git command runs.
 * **Whose.** Every ``session.opened`` records its actor. A person sees the
   handoffs of sessions no bot ever opened; a bot (``BOT_ID``) sees those of
   sessions only it opened. The rest is counted, and its text isn't read.
@@ -36,6 +37,7 @@ REPOSITORIES = 10  #: the default for ``--limit``
 NEXT_STEPS, QUESTIONS = 3, 2  #: the same as SessionStart's briefing shows
 ITEM_LENGTH = 160
 OLD_DAYS = 14  #: a handoff saved more than this many days ago is marked old
+MARKS_LENGTH = 200  #: the marks at an item's end are looked for in this many characters
 
 NONE_SAVED = ("No saved handoff found. /claudna:session handoff saves one with a pointer to its folder; "
               "a handoff without a pointer is not found here.")
@@ -90,28 +92,31 @@ def _items(content: str, section: str, limit: int, now: float) -> tuple[list[dic
     for line in lines[::-1][:limit]:
         dated = _DATED.fullmatch(line)
         moment = _moment(dated[1]) if dated else None
-        text = written_out(_SUFFIXES.sub("", dated[2] if moment else line[2:]).strip())
+        text = dated[2] if moment else line[2:]
+        end = max(0, len(text) - MARKS_LENGTH)
+        text = written_out((text[:end] + _SUFFIXES.sub("", text[end:])).strip())
         if len(text) > ITEM_LENGTH:
             text = text[:ITEM_LENGTH - 1].rstrip() + "…"
         items.append({"text": text, "days": _days(moment, now) if moment else None})
     return items, len(lines) - len(items)
 
 
-def _git_folder(directory: Path) -> Path | None:
-    """The Git folder a worktree shares with its repository, or None when ``directory`` is no linked worktree."""
-    link = directory / ".git"
-    if not link.is_file():
-        return None
-    with link.open("rb") as stream:
+def _git_folder(directory: Path) -> tuple[Path, bool]:
+    """The Git folder of the repository at ``directory``, and whether ``directory`` is a linked worktree of it."""
+    git = directory / ".git"
+    if git.is_dir():
+        return git.resolve(), False
+    if not git.is_file():
+        return directory, False  # a bare repository is its own
+    with git.open("rb") as stream:
         target = stream.read(4096).decode("utf-8", "surrogateescape").strip()
-    if not target.startswith("gitdir: "):
-        return None
-    linked = directory / target[len("gitdir: "):]
-    common = linked / "commondir"
-    if not common.is_file():
-        return None  # a submodule, or a repository whose Git folder lies elsewhere
-    with common.open("rb") as stream:
-        return (linked / stream.read(4096).decode("utf-8", "surrogateescape").strip()).resolve()
+    named = (directory / target[len("gitdir: "):]).resolve() if target.startswith("gitdir: ") else None
+    if named is None or not named.is_dir():
+        return directory, False
+    shared = named.parent.parent
+    if named.parent.name == "worktrees" and (shared / "HEAD").is_file():
+        return shared, True
+    return named, False  # a submodule, or a repository whose Git folder lies elsewhere
 
 
 def repository(folder: Path) -> tuple[str, str]:
@@ -119,12 +124,9 @@ def repository(folder: Path) -> tuple[str, str]:
     try:
         for directory in (folder, *folder.parents):
             if continuity._repository_boundary(directory):
-                shared = _git_folder(directory)
-                if shared is None:
-                    return str(directory), directory.name
-                if shared.name.startswith("."):
-                    return str(shared.parent), shared.parent.name
-                return str(shared), shared.name
+                shared, linked = _git_folder(directory)
+                named = directory if not linked else shared.parent if shared.name.startswith(".") else shared
+                return str(shared), named.name
     except (OSError, RuntimeError, ValueError):
         pass
     return str(folder), folder.name or str(folder)
@@ -165,6 +167,11 @@ def _stored_index(directory: Path) -> dict | None:
     return index
 
 
+def _handoffs(index: dict) -> dict[str, dict]:
+    """The handoffs an index names, by session."""
+    return {ref["native_sid"]: ref for ref in index["refs"] if ref["kind"] == "handoff"}
+
+
 def _content(store: SessionStore, ref: dict) -> tuple[str, str]:
     with continuity._reference_path(store, ref).open("rb") as stream:
         raw = stream.read(continuity.HANDOFF_LIMIT + 1)
@@ -196,17 +203,24 @@ def open_work(store: SessionStore, env: Mapping[str, str], *, since: str | None 
             if index is None or index["scope"]["kind"] != "workspace":
                 continue
             scope, folder = index["scope"], Path(index["scope"]["value"])
-            present = folder.exists()
-            key, name = repository(folder) if present else (str(folder), folder.name)
-            if repo and repo not in (name, folder.name):
-                continue
-            if present:
-                if continuity.scope_hash(scope) != directory.name:
-                    raise continuity.ContinuityError("continuity index stands under another folder's name")
-                index = continuity._read_index(store, scope)
-            owners = {ref["native_sid"]: ref for ref in index["refs"] if ref["kind"] == "handoff"}
+            owners = _handoffs(index)
         except _UNREADABLE:
             left["unreadable"] += 1
+            continue
+        # What the pointers name stands before the folder is judged: only a handoff is counted.
+        key, name, unseen = str(folder), folder.name, None
+        try:
+            folder.stat()
+            digest = continuity.scope_hash(scope)
+            key, name = repository(folder)
+            if digest != directory.name:
+                raise continuity.ContinuityError("continuity index stands under another folder's name")
+            owners = _handoffs(continuity._read_index(store, scope))
+        except (FileNotFoundError, NotADirectoryError):
+            unseen = "folder_gone"
+        except _UNREADABLE:
+            unseen = "unreadable"
+        if repo and repo not in (name, folder.name):
             continue
         for sid, ref in owners.items():
             try:
@@ -215,14 +229,14 @@ def open_work(store: SessionStore, env: Mapping[str, str], *, since: str | None 
                 events = load_lifecycle(owner.paths).events
                 if _marked_private(owner, events):
                     continue
-                if present and continuity._session_scope_privacy(owner, scope) != "public":
+                if unseen is None and continuity._session_scope_privacy(owner, scope) != "public":
                     raise continuity.ContinuityError("the session does not share this folder")
                 writer = _writer(owner, events, caller)
                 if writer != ("own" if caller else "person"):
                     left["others" if caller else {"bot": "bots"}.get(writer, "unrecorded")] += 1
                     continue
-                if not present:
-                    left["folder_gone"] += 1
+                if unseen is not None:
+                    left[unseen] += 1
                     continue
                 saved, content = _content(store, ref)
                 steps, more_steps = _items(content, "Next Steps", NEXT_STEPS, now)
@@ -254,7 +268,7 @@ def open_work(store: SessionStore, env: Mapping[str, str], *, since: str | None 
             left["next_steps"] += more[0]
             left["questions"] += more[1]
     if not shown and not any(left.values()):
-        notes.append(NONE_SAVED)
+        notes.append(f"No saved handoff found for --repo {written_out(repo)}." if repo else NONE_SAVED)
     return {"repositories": shown, "left_out": left, "notes": notes}
 
 
@@ -287,7 +301,7 @@ def render(data: dict) -> list[str]:
     if shown:
         where = "1 repository" if len(shown) == 1 else f"{len(shown)} repositories, newest first"
         lines.append(f"Open work in {where}, as last saved:")
-    elif NONE_SAVED not in lines:
+    elif any(data["left_out"].values()):
         lines.append("No open work found.")
     for entry in shown:
         head = [entry["repository"], entry["folder"], *(["Codex"] if entry["agent_cli"] == "codex" else []),
