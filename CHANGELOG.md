@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Moves to Claudron v0.13.0.** `contracts/claudron.ref` names v0.13.0, and output-guide §3 and the setup guide's session-loop link follow. `contracts/claudron.json` is unchanged.
 - **Lint and the Python 3.9 tests cover more.** `make lint` now includes `plugin-hooks/`, and `make test-runtime` runs five more test files ([#508](https://github.com/Claudfather/clauDNA/issues/508)).
+- **Waiting reviews show number, author and date.** Pull requests that wait for your review are shown with number, author and date at session start and in repo-health too.
 
 ### Fixed
 - **An unattended handoff takes about a quarter less time.** `/claudna:session handoff --auto` reads one short file and saves first. It no longer reads the interactive instructions and the guides they point to, looks up pull requests or searches plans. It writes `State` without `open_prs` and `in_flight_branches`, leaves clean-up by age to `resume`, and adds documentation flags only without `--auto`. On Claude Code the skill now states this session's ID. In a small made-up project the time from request to saved file fell from 22.5 to 16.4 seconds (median of three). (#311)
