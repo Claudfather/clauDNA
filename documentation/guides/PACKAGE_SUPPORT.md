@@ -112,7 +112,7 @@ Source package version: **0.42.0**. Generated declarations; native certification
 | [heist](../../skills/heist/SKILL.md) | Selected | Selected | Selected | 2 | None declared |
 | [index](../../skills/index/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [init-project](../../skills/init-project/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
-| [investigate-app](../../skills/investigate-app/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
+| [investigate-app](../../skills/investigate-app/SKILL.md) | Selected | Selected | Selected | 5 | None declared |
 | [ironclad](../../skills/ironclad/SKILL.md) | Selected | Selected | Selected | 7 | None declared |
 | [kindle](../../skills/kindle/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [modal](../../skills/modal/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
