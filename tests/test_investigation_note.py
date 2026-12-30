@@ -104,6 +104,11 @@ def test_going_on_says_six_lines_first():
     assert "Don't try the ruled-out again" in rules
 
 
+def test_the_mark_stays_on_a_line_when_the_note_is_picked_up():
+    rules = part("investigation-note.md", "## Going on from a note", "")
+    assert "A line that carries the mark keeps it in the six lines, and a ruled-out one that carries it may be tried." in rules
+
+
 def test_the_handover_line_is_named_only_where_claudlobby_is():
     rules = part("investigation-note.md", "## Handing it on", "## ")
     assert "Only where `claudlobby` is on the path" in rules

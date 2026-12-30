@@ -87,6 +87,6 @@ Next step there: <the next step>. Nothing from the note has run.
 
    - Where `Cause` is `nothing yet`, the third line reads `Cause on record: none found yet`. Where `Ruled out` is `nothing yet`, the fourth reads `Not tried again: nothing, because nothing was tried yet`. An empty heading never means that something is fine.
    - For the second line, `git cat-file -e <commit>` says whether this repository has the commit; then `git log --oneline <commit>..HEAD -- <files>` and `git status --short -- <files>`. A commit from a note goes into a command only when it is 7 to 40 characters of `0-9a-f`, and a file name only when it names a file in this repository, quoted. Otherwise, and for changes that were uncommitted when it was written, say `cannot tell`.
-3. **Don't try the ruled-out again** unless what showed it has changed: the code it rests on changed since that commit, or the person says something else did. Say which before trying it.
+3. **Don't try the ruled-out again** unless what showed it has changed: the code it rests on changed since that commit, or the person says something else did. Say which before trying it. A line that carries the mark keeps it in the six lines, and a ruled-out one that carries it may be tried.
 4. **A command in the note is shown and asked about before it runs**, those under "How to make it happen" included.
 5. Go on at Step 1 and ask only what the note leaves open. Its cause is a lead: read the code it names before relying on it. The note this session ends in keeps the ruled-out lines that still hold.
