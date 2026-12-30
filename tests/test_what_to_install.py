@@ -72,7 +72,7 @@ def test_the_address_is_asked_and_a_public_repository_gets_none():
     text = flat()
     assert "never guessed and never read from a setting, a file or the environment" in text
     assert "everyone who can read this repository can read it" in text
-    assert "gh repo view --json visibility --jq .visibility" in page()
+    assert "gh repo view --json nameWithOwner,visibility --jq '.nameWithOwner + \" \" + .visibility'" in page()
     assert "`PUBLIC`: don't ask for an address" in text
     assert "a password or a token" in text
 
@@ -92,7 +92,47 @@ def test_the_vault_lines_get_the_vault_and_point_at_it(tmp_path):
     env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1"}
     subprocess.run(["git", "init", "-q", str(vault)], check=True, env=env, timeout=30)
     [lines] = fenced(written()[1])
-    script = "\n".join(lines).replace("<address>", str(vault))
-    said = subprocess.run(["bash", "-euc", script + '\nprintf %s "$CLAUDRON_VAULT_PATH"'], check=True, env=env,
-                          capture_output=True, text=True, timeout=30).stdout
-    assert said == str(home / "project-vault") and (home / "project-vault" / ".git").is_dir()
+    for project in ("shop", "till"):  # a second project takes the part too
+        script = "\n".join(lines).replace("<address>", str(vault)).replace("<project>", project)
+        said = subprocess.run(["bash", "-euc", script + '\nprintf %s "$CLAUDRON_VAULT_PATH"'], check=True, env=env,
+                              capture_output=True, text=True, timeout=30).stdout
+        assert said == str(home / f"{project}-vault") and (home / f"{project}-vault" / ".git").is_dir()
+    assert "`<project>` is the project's name with only letters, digits, `.`, `_` and `-`" in flat()
+
+
+def test_somebody_with_a_vault_reads_how_to_keep_it_before_the_profile_line():
+    part = " ".join(written()[1].split())
+    words = ("If you already use a vault, leave your profile as it is and type the `export` line in the terminal "
+             "before you start Claude Code for this project.")
+    assert words in part and part.index(words) < part.index("in your shell profile too")
+
+
+def test_the_question_begins_with_the_repository_that_was_read():
+    assert 'Otherwise ask: "<repository> is <private or internal>. What address does a colleague clone' in flat()
+
+
+def test_a_part_that_is_there_is_asked_about_as_a_replacement():
+    text = flat()
+    assert 'and where both marks are there once and in order "Replace the part in <path>?"' in text
+    assert "With that question, name each line between the marks that the new part doesn't have." in text
+
+
+def test_a_linked_file_or_folder_is_seen_and_left_as_it_is(tmp_path):
+    assert ("Look with `ls -ld` at the file, or the new file's path, and at its folder. Where one of them is a link, "
+            "leave the file as it is, say where the link points and show the part.") in flat()
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "CONTRIBUTING.md").write_text("Theirs.\n")
+    (tmp_path / "CONTRIBUTING.md").symlink_to("elsewhere/CONTRIBUTING.md")
+    (tmp_path / ".github").symlink_to("elsewhere")
+
+    def listed(path: str) -> str:
+        return subprocess.run(["ls", "-ld", path], cwd=tmp_path, check=True, capture_output=True, text=True,
+                              timeout=30).stdout
+
+    assert " -> " in listed("CONTRIBUTING.md") and " -> " in listed(".github")
+    assert " -> " not in listed(".github/CONTRIBUTING.md")  # so the folder is looked at too
+
+
+def test_the_contributing_file_is_looked_for_in_small_letters_too():
+    which = page().split("\n## Which file\n", 1)[1].split("\n## ", 1)[0]
+    assert "`contributing.md`" in which
