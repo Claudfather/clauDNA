@@ -71,7 +71,7 @@ def test_only_reads_that_were_not_cut_say_that_nothing_was_merged_or_opened():
 
 def test_a_second_resume_of_a_session_reads_its_own_handoff():
     page = read("resume.md")
-    assert "ask with `--from-session <native-sid>` first" in page and "On `none`, ask again without it" in page
+    assert "Unless another session was named, this session's own handoff comes first: ask with `--from-session <native-sid>` first" in page and "On `none`, ask again without it" in page
 
 
 def test_the_legacy_import_names_the_session_workflow():
