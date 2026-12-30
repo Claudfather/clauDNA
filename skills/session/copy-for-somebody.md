@@ -54,7 +54,11 @@ Main branch: <name without its remote>, at <full commit>
 - **Repository** is the name of the folder that holds the common `.git`, not its path.
 - **Branch** reads `none, at <full commit>` when the status says `(detached)`.
 - **Main branch** is what `origin/HEAD` names, else `main` or `master` from the list, with the commit of its remote entry.
-- **Not pushed** has the commits (`branch.ab +N`), every changed or new file by its path, and the number of stashes. No `branch.upstream` line: look for the branch among the remote names. Where none has it, write `The branch <branch> was never pushed, as far as this computer knows.`
+- **Not pushed** has the commits, every changed or new file by its path, and the number of stashes, if there are any. For the commits, look at the branch's own entries among the remote names, such as `origin/<branch>`:
+  - One stands at the branch's commit: no line about commits.
+  - They stand at another commit, and `branch.upstream` names one of them: the number from `branch.ab +N`, or no line when it is 0. Otherwise `On the remote, the branch <branch> stands at another commit, as far as this computer knows.`
+  - There is none, with or without a `branch.upstream` line: `No remote has a branch <branch>, as far as this computer knows.`
+  - `(detached)`: no line when a remote entry stands at this commit, else `This commit may not be pushed: no branch of the remote stands at it, as far as this computer knows.`
 - **Stayed with me** has what this session used and what isn't committed in this repository: an ignored file, a file outside it, a note in a vault. Each has its name and kind (`note`, `plan`, `audit` or `vault note`), never its text.
 - These two sections are always there, with `Nothing.` when they are empty. Leave out any other empty section. A list of more than 20 lines ends after 20 with `and <N> more`.
 - A next step that needs something from "Not pushed" says so.
@@ -73,8 +77,9 @@ When it fails or isn't found, show nothing, write nothing and say `The copy coul
 
 ### 4. Choose the place
 
-The place is the one the person named, else `handoff-<repository>-<YYYY-MM-DD>.md` in the home folder. In a folder that they named, the file gets this name too. In the name, `-` stands for every character that isn't a letter, a digit, `.`, `_` or `-`. A path with a single quote in it can't be used: ask for another.
+The place is the one the person named, else `handoff-<repository>-<YYYY-MM-DD>.md` in the home folder. In a folder that they named, the file gets this name too. In the name, `-` stands for every character that isn't a letter, a digit, `.`, `_` or `-`. A path with a single quote in it can't be used: ask for another. Write it as a full path: in quotes, `~` stays a `~`.
 
+- Look with one `ls -ld` at its folder and at every folder above it. One of them is a link (`-> <target>`): put its target in its place and look again, until none is one. The place is the path without links.
 - Look with `ls -ld '<place>'`. Something stands there: take the next free name, such as `…-2.md`. A file is never replaced.
 - Does the place lie in a repository? Look with one `ls -d` for `.git` in its folder and in every folder above it. Go by the paths that it prints: it ends with an error as soon as one of them is missing. The look failed only when it says something other than `No such file or directory`.
 - It lies in this session's repository: `git check-ignore -- '<place>'` ends with 0 when Git ignores it. When Git doesn't, `gh repo view --json visibility --jq .visibility` tells whether the repository is public. The host may ask before it runs.
@@ -108,7 +113,7 @@ The first can end well without writing anything. Only when `diff` ended with 0, 
 
 After "Written", say too:
 - `You give it to Kim yourself. Kim starts with /claudna:session resume --from <file>, in their own checkout of <repository>.` Leave `<file>` as it stands here: it is where Kim saves the copy. Use the name that the person used. They named nobody: `You give it to the other person yourself. The other person starts with …`
-- "Not pushed" names something: `Only on this computer, so Kim can't see it: <what it names>.`
-- The place is one that the other person can open too: `Only your account can read the file.` It keeps the draft's mode.
+- "Not pushed" names something: `Only on this computer, so Kim can't see it: <what it names>.` For a line with `as far as this computer knows` say `Kim may not have this commit: <full commit>.` instead.
+- The place is one that the other person can open too: look with `ls -l '<place>'`. Nobody but its owner can read it: `Only your account can read the file.`
 
 At the end, written or not, clean up `<scratch>` as §1.1 of the guide says.

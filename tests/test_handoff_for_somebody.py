@@ -25,6 +25,16 @@ SKILL = REPO / "skills" / "session"
 COPY, FROM = "copy-for-somebody.md", "resume-from-file.md"
 NOT_CAPTURED = "What a handoff read with `--from` says is not captured as your own"
 
+# What the copy says about commits, by where the branch's own remote entries stand: the page's own words.
+SAME = "One stands at the branch's commit: no line about commits."
+COUNTED = "`branch.upstream` names one of them: the number from `branch.ab +N`, or no line when it is 0."
+ANOTHER = "Otherwise `On the remote, the branch <branch> stands at another commit, as far as this computer knows.`"
+NOWHERE = ("There is none, with or without a `branch.upstream` line: "
+           "`No remote has a branch <branch>, as far as this computer knows.`")
+DETACHED = ("`(detached)`: no line when a remote entry stands at this commit, "
+            "else `This commit may not be pushed: no branch of the remote stands at it, "
+            "as far as this computer knows.`")
+
 
 def page(name: str) -> str:
     return (SKILL / name).read_text(encoding="utf-8")
@@ -195,13 +205,68 @@ def test_a_commit_is_here_only_when_this_checkout_has_it(git):
     assert "exactly 40 characters from `0-9a-f`" in flat(FROM)
 
 
-def test_what_is_not_pushed_is_read_from_the_status(git):
+COMMIT = ("git commit -q --allow-empty -m more",)
+
+
+@pytest.mark.parametrize("steps, rule, ahead", [
+    ((), COUNTED, "+1"),
+    (("git reset -q --hard HEAD~2",), COUNTED, "+0"),
+    (("git checkout -q -b feat/a origin/main", *COMMIT, "git push -q origin feat/a"), SAME, "+1"),
+    (("git push -q origin --delete feat/retry",), NOWHERE, None),
+    (("git checkout -q -b feat/c", "git push -q origin feat/c:lee/c"), NOWHERE, None),
+    (("git checkout -q -b feat/c", "git push -q origin feat/c", *COMMIT), ANOTHER, None),
+    (("git checkout -q --detach", *COMMIT), DETACHED, None),
+    (("git checkout -q main", *COMMIT, "git push -q origin main", "git checkout -q --detach HEAD~1"), DETACHED, None),
+], ids=["ahead of its own entry", "behind its own entry", "its upstream is another branch", "deleted on the remote",
+        "pushed under another name", "pushed without an upstream, one commit since", "a commit on no branch",
+        "an older commit of main"])
+def test_not_pushed_goes_by_the_branchs_own_remote_entry(git, steps, rule, ahead):
+    for step in steps:
+        git("lee", *step.split())
     [status] = [c for c in commands(COPY) if c.startswith("git status")]
-    assert "# branch.ab +1 -0" in git("lee", *status.split())
-    git("lee", "git", "checkout", "-q", "-b", "feat/new")
-    assert not [line for line in git("lee", *status.split()) if line.startswith(("# branch.upstream", "# branch.ab"))]
+    names, commits = [git("lee", *c.split()) for c in commands(COPY) if "--branches --remotes" in c]
+    head = dict(line[2:].split(" ", 1) for line in git("lee", *status.split()) if line.startswith("# "))
+    remote = {name: commit for name, commit in zip(names, commits) if name.startswith("origin/")}
+    own = f"origin/{head['branch.head']}"
+    if head["branch.head"] == "(detached)":
+        assert head["branch.oid"] not in remote.values()
+        found = DETACHED
+    elif own not in remote:
+        found = NOWHERE
+    elif remote[own] == head["branch.oid"]:
+        found = SAME
+    else:
+        found = COUNTED if head.get("branch.upstream") == own else ANOTHER
+    assert found == rule
+    assert head.get("branch.ab", "").split()[:1] == ([ahead] if ahead else [])
+    assert "the branch's own entries among the remote names, such as `origin/<branch>`" in flat(COPY)
+    assert flat(COPY).count(rule) == 1
+
+
+def test_what_is_not_certain_is_not_called_only_here():
     text = flat(COPY)
-    assert "`branch.ab +N`" in text and "No `branch.upstream` line" in text
+    assert "`Only on this computer, so Kim can't see it: <what it names>.`" in text
+    assert "`Kim may not have this commit: <full commit>.`" in text
+
+
+def test_a_linked_folder_is_looked_at_where_it_leads(tmp_path):
+    (tmp_path / "shop" / ".git").mkdir(parents=True)
+    (tmp_path / "shop" / "inner").mkdir()
+    (tmp_path / "linked").symlink_to(Path("shop") / "inner")
+
+    def look(option: str, *paths: Path) -> str:
+        return subprocess.run(["ls", option, *map(str, paths)], capture_output=True, text=True).stdout
+
+    linked = tmp_path / "linked"
+    assert look("-d", linked / ".git", tmp_path / ".git") == ""
+    assert look("-ld", linked, tmp_path).count(" -> shop/inner\n") == 1
+    target = tmp_path / "shop" / "inner"
+    assert look("-d", target / ".git", target.parent / ".git") == f"{target.parent / '.git'}\n"
+    text = flat(COPY)
+    assert "Write it as a full path" in text
+    assert "`ls -ld` at its folder and at every folder above it" in text
+    assert "put its target in its place and look again, until none is one" in text
+    assert text.index("until none is one") < text.index("Does the place lie in a repository?")
 
 
 def test_a_file_that_stands_there_is_kept_and_not_called_written(git, tmp_path):
@@ -219,6 +284,26 @@ def test_a_file_that_stands_there_is_kept_and_not_called_written(git, tmp_path):
     run(write, taken)
     assert run(compare, taken) == 1
     assert taken.read_text() == "somebody's notes\n"
+
+
+def test_who_can_read_the_file_is_said_after_a_look(tmp_path):
+    [write] = [c for c in commands(COPY) if c.startswith("cp ")]
+    [look] = [c for c in commands(COPY) if c.startswith("ls -l ")]
+    draft, shown = tmp_path / "copy.md", []
+    draft.write_text("the copy\n")
+    for mode in (0o644, 0o600):
+        draft.chmod(mode)
+        place = str(tmp_path / f"{mode:o}.md")
+        for command in (write, look):
+            filled = command.replace("<scratch>", str(tmp_path)).replace("<place>", place)
+            done = subprocess.run(["sh", "-c", "umask 022; " + filled], capture_output=True, text=True)
+        shown.append(done.stdout[:10])
+    assert shown == ["-rw-r--r--", "-rw-------"]
+    assert "Nobody but its owner can read it: `Only your account can read the file.`" in flat(COPY)
+
+
+def test_a_yes_to_a_command_is_no_answer_to_the_hosts_own_question():
+    assert "A yes here doesn't stand for the host's own permission question." in flat(FROM)
 
 
 def test_help_names_both_options():
