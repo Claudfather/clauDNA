@@ -30,6 +30,7 @@ Code looked at: <repository> at <commit>, <YYYY-MM-DD>
 - All six headings, in this order. One with nothing under it says `nothing yet`; none is left out.
 - **Ruled out:** one line each, with what showed it.
 - **Cause:** file and function, at which commit. A cause that is only likely says so, and what would settle it.
+- **Only reported:** a line that rests only on what an issue, a comment or an earlier note says ends in `(as reported, not checked here)`.
 - **Commit:** `git rev-parse --short HEAD`, with `, with uncommitted changes` after it when `git status --short` lists any. Outside a repository, write `no repository`.
 - **No raw logs, no keys, no customers' names** (the investigation's own rule): say in your words what a log showed, and write "a customer" for a person.
 

@@ -58,6 +58,11 @@ def test_a_chat_only_run_makes_no_note():
     assert "`--output session` writes nothing, so it makes no note" in section
 
 
+def test_a_line_that_was_only_reported_says_so():
+    rules = part("investigation-note.md", "## Format", "## Before it is shown")
+    assert "a line that rests only on what an issue, a comment or an earlier note says ends in `(as reported, not checked here)`." in rules
+
+
 def test_the_redact_script_runs_before_the_note_is_shown():
     rules = part("investigation-note.md", "## Before it is shown", "## ")
     assert 'python3 -B "<claudna-root>/scripts/redact.py" <note-file>' in rules
