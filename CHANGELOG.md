@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-- **Planning starts from what you already decided.** `/claudna:kindle`, `forge`, `weigh-development-paths` and `investigate-app` first look the topic up in your Claudron vault. They tell you which notes fit, with title and date, and say when one is outdated or replaced. The spec, plan, comparison or findings then name the notes they build on, or say that there is no earlier note. It is one search that only reads. Without a vault, or when it does not answer, you see one line and the skill goes on. Where your wish and a note disagree, the skill says so and follows your wish.
+- **Planning starts from what you already decided.** `/claudna:kindle`, `forge`, `weigh-development-paths` and `investigate-app` first look the topic up in your Claudron vault. They tell you which notes fit, with title and date, and say when one is outdated or replaced. The spec, plan, comparison or findings then name the notes they build on, or say that there is no earlier note. It is one search that changes no note. Without a vault, or when it does not answer, you see one line and the skill goes on. Where your wish and a note disagree, the skill says so and follows your wish.
 
 ### Changed
 - **Moves to Claudron v0.13.0.** `contracts/claudron.ref` names v0.13.0, and output-guide §3 and the setup guide's session-loop link follow. `contracts/claudron.json` is unchanged.

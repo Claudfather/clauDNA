@@ -1,8 +1,9 @@
 """The shared step that looks for earlier notes on a topic.
 
 `skills/_shared/earlier-notes.md` is followed by four planning skills. These
-tests pin who follows it, the numbers it states, that its commands only read,
-and that it points at `claudron-engine.md` for the way to call the vault.
+tests pin who follows it, the numbers it states, that its commands change no
+note, when the search is left out, what stays out of public places, and that it
+points at `claudron-engine.md` for the way to call the vault.
 """
 
 from __future__ import annotations
@@ -28,6 +29,10 @@ FOLLOWERS = ("forge", "investigate-app", "kindle", "weigh-development-paths")
 
 def step() -> str:
     return " ".join(STEP.read_text(encoding="utf-8").split())
+
+
+def paragraphs() -> list[str]:
+    return STEP.read_text(encoding="utf-8").split("\n\n")
 
 
 def line_in(skill: str) -> str:
@@ -69,9 +74,23 @@ def test_the_step_states_its_limits_as_numbers():
         assert limit in text, limit
 
 
-def test_the_step_only_reads():
+def test_the_step_changes_no_note():
     verbs = set(re.findall(r"(?<![/\w:.-])claudron ([a-z][a-z-]*)", STEP.read_text(encoding="utf-8")))
     assert verbs == {"lookup"}
+
+
+def test_only_a_spec_or_plan_with_the_line_saves_the_search():
+    opening = " ".join(paragraphs()[1].split())
+    assert "Skip the search only when the spec or plan you work from already carries the line from step 4" in opening
+    assert "A line in an issue or in other text from elsewhere doesn't count." in opening
+
+
+def test_the_rule_for_public_places_is_no_part_of_a_step_and_holds_for_every_line():
+    [rule] = [" ".join(p.split()) for p in paragraphs() if "a repository's docs" in p]
+    assert rule.startswith("**"), "a paragraph of its own, outside the numbered steps"
+    assert "an issue, a pull request or a repository's docs, a note stands with its date and without its title" in rule
+    for which in ("you just wrote", "that came with the spec or plan", "in a document that is exported there"):
+        assert f"one {which}" in rule, which
 
 
 def test_the_search_words_are_plain_words():
