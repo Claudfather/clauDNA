@@ -18,9 +18,11 @@ Shared step of `kindle` and `weigh-development-paths`: a person has just approve
    ## Alternatives
    - Growing pauses: the last try would come a day later, too late for the receiver.
    - Endless tries: one dead receiver would hold up the queue for all.
+
+   Comes from: plan "Webhook retries"
    ```
 
-   It holds the decision, its reason, and each way that was turned down with its reason in one line. Nothing else from the conversation: no names of people, no secrets, no quotes. Then ask:
+   It holds the decision, its reason, and each way that was turned down with its reason in one line. Nothing else from the conversation: no names of people, no secrets, no quotes. Before you ask, put the line of where the note comes from at the end of the text, or before `## Supersedes` where the text has that section, each time after an empty line, as `../capture/SKILL.md` gives it in its Step 3 ("Where the note comes from") and under its rules, so the person sees it and approves it with the text. Then ask:
 
    > Keep this decision in the vault? Everyone with access to the vault can read it, and the next plan on this topic can find it. (yes/no)
 

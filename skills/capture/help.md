@@ -18,6 +18,8 @@ Saves knowledge to the vault: your note, outside content or what this session le
 | any other text | The text as a note. |
 | several URLs or paths, or notes you list as several | One note for each, shown in one list first. |
 
+A note from this session's own work gets one line, `Comes from: …`. It names the plan, pull request and task the session knows, as far as every reader of the vault may see them. A search can find the note by the pull request or the plan, written as in the line (`acme/webhooks#123`, `plan "Webhook retries"`). If you publish the note later, the line goes with it.
+
 ## Options
 
 | Option | Default | Values | What it does |
