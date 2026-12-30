@@ -111,8 +111,8 @@ def _origin() -> str:
 
 def test_only_git_saying_so_puts_a_vault_outside_any_repository():
     step = _origin()
-    assert ("Only git's own `not a git repository (or any of the parent directories)` says it is in none; after any "
-            "other error you can't tell.") in step
+    assert ("Only git's own `not a git repository (or any of the parent directories)`, or the same with "
+            "`(or any parent up to mount point …)`, says it is in none; after any other error you can't tell.") in step
     assert "| in no git repository, or its own repository with no remote: the person's alone | every part |" in step
     assert ("| a folder inside another repository | only that repository's own pull requests, issues and committed "
             "plan files |") in step
