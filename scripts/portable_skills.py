@@ -40,7 +40,7 @@ DIAGNOSTIC_SOURCES = {
     "skills/audit/access-path/access-path.md": "b9225f3207c31b9fdd7526704c4b9ba3b25fa64ff04220645a09d11689ac660e",
     "skills/audit/access-path/scan-categories.md":
         "1918a681e4730fa0ea36391b3be5562cc0c972b7db270450d4b529faf9ae5d53",
-    "skills/investigate-app/SKILL.md": "9bc6d1d8245c8c926aa7bb1b616dcfb14c7785749a6bb7b8c8a2aee34739ea3f",
+    "skills/investigate-app/SKILL.md": "c074186debe23aee049ec17781b27064503a63bcac09145a414b585ab30d9fc2",
     "skills/investigate-app/evidence-gathering-checklist.md":
         "99a8a4dd92c29e33d3523be65c08f42f65e92b543ec802b4640065bc4ed7727d",
     "skills/investigate-app/root-cause-tracing.md":
