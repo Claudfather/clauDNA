@@ -51,7 +51,7 @@ The default does not scan other caches, standalone skills, telemetry or the sess
 | absent | INFO | `not installed (optional)` | `pipx install 'git+https://github.com/Claudfather/Claudron.git@v0.13.0'` |
 | engine failure | WARN | `error:` and the first line of the answer | run `claudron status` in a terminal |
 
-The next line is always the table's, also where the answer says that a folder looks like a vault and prints a `migrate it` line. Claudron says that of any folder that holds a `shared/` or `_shared/` folder, a code project included, and the line makes that folder a vault. Name that line, with the folder's path, only where the user knows the folder as their vault. For any other folder say: don't run it. A probe that was not permitted makes the row `not checked`, INFO.
+The next line is always the table's, also where the answer says that a folder looks like a vault and prints a `migrate it` line. Claudron says that of any folder that holds a folder named `shared` or `_shared`, a code project included, and the line makes that folder a vault. Name that line, with the folder's path, only where the user knows the folder as their vault. For any other folder say: don't run it. A probe that was not permitted makes the row `not checked`, INFO.
 
 The following sections are targeted follow-ups when the user requests that evidence, not extra default scans. Cursor can use the direct CLI with `--host cursor`; this skill remains excluded from Cursor's manifest. See [package support](../../documentation/guides/PACKAGE_SUPPORT.md#local-package-doctor) for the full command and output contract.
 
