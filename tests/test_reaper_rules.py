@@ -104,3 +104,17 @@ def test_without_the_read_of_your_own_every_merged_line_has_number_and_date():
     page = read("resume.md")
     assert ("When only the read of your own fails, the count and the lines stay, each with number and merge date, "
             "and no title is guessed.") in page
+
+
+def test_a_pull_request_that_waits_for_review_shows_number_author_and_date():
+    page = (SESSION / "resume.md").read_text(encoding="utf-8")
+    reads = re.findall(r"`(gh pr list --search \"review-requested:@me\"[^`]*)`", page)
+    assert reads == ["gh pr list --search \"review-requested:@me\" --json number,author,updatedAt "
+                     "--jq '.[] | [.number, .author.login, .updatedAt] | @tsv'"]
+    assert "PRs awaiting your review: #N from @author, updated <date> In-progress plans:" in " ".join(page.split())
+
+
+def test_every_read_of_pull_requests_that_asks_for_titles_asks_for_your_own():
+    steps = (SESSION / "resume.md").read_text(encoding="utf-8").split("### 2. ")[1].split("### 3. ")[0]
+    titled = [read for read in re.findall(r"`(gh pr list [^`]*)`", steps) if "title" in read]
+    assert len(titled) == 2 and all(re.search(r'--author "?@me"? ', read) for read in titled)
