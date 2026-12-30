@@ -79,8 +79,9 @@ def test_the_default_branch_is_found_once_and_in_one_way():
 
 def test_a_tag_starts_at_the_oldest_commit_it_lacks():
     notes = _section("Notes mode")
-    assert "`git log --first-parent --format=%cI 'refs/tags/<tag>'..'origin/<default>'`" in notes
-    assert "the earliest date" in notes
+    assert "`git log --format=%cI 'refs/tags/<tag>'..'origin/<default>'`" in notes
+    assert "--first-parent" not in notes
+    assert "the earliest date" in notes and "compare dates as points in time" in notes
     assert "git log -1 --format=%cI" not in notes
     assert "A shallow clone (`git rev-parse --is-shallow-repository` prints `true`)" in notes
 
@@ -97,6 +98,34 @@ def test_a_tag_is_quoted_in_every_git_command():
     for command in commands:
         assert command.count("<tag>") == command.count("'refs/tags/<tag>'"), command
     assert _section("Notes mode").count("A name that holds a `'` goes into no command") == 2
+
+
+def test_without_a_remote_the_newest_tag_here_is_the_start():
+    notes = _section("Notes mode")
+    assert "(with no remote, skip these three commands and take the newest tag here)" in notes
+
+
+def test_a_moved_tag_does_not_stop_the_mode():
+    notes = _section("Notes mode")
+    assert "A tag that moved on the remote makes that fetch end in an error although the branch is renewed" in notes
+    assert "go on, this is not a remote you can't read" in notes
+
+
+def test_the_list_is_asked_small_first():
+    notes = _section("Notes mode")
+    assert '--search "sort:updated-desc" --limit 100 --json' in notes
+    assert ("When all 100 come back and the last was updated at or after that date, "
+            "run it again with `--limit 1000`.") in notes
+
+
+def test_a_list_cut_short_counts_at_least():
+    notes = _section("Notes mode")
+    assert 'When the list stops at 1000 and its last one was updated after that date, say "at least".' in notes
+
+
+def test_a_shallow_clone_with_auto():
+    notes = _section("Notes mode")
+    assert "With `--auto`, a named tag can't be used; with none named, take the last thirty days and say so." in notes
 
 
 def test_a_named_start_that_is_not_there_stops():
@@ -127,7 +156,7 @@ def test_what_is_passed_on_and_what_its_heading_names():
     notes = _section("Notes mode")
     assert "\"Only the heading and the lines are the text to pass on.\"" in notes
     assert "a heading that names the tag, or the date" in notes
-    assert 'where the tag\'s name holds something from "Never in the draft"' in notes
+    assert 'the tag\'s own date where the tag\'s name holds something from "Never in the draft"' in notes
     assert "saved as a document with its header (`title`, `type`, `status`, `owner`, `created`)" in notes
 
 
