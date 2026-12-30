@@ -16,7 +16,7 @@ SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 # changes outside the excerpts, e.g. a new prerequisite or a change to session output.
 PLANNING_SOURCES = {
     "weigh-development-paths": "2145a7a5ee36d23ac7beb0f440b39a7896126f836374e9a75d2a1a0ed5e021bf",
-    "forge": "a215f0cfb52e55a6220a92c17b51121c0b3c76cf44c0a60420c0f99c0e38654c",
+    "forge": "1b8e4d6965d109043d44b87bbb737d38790e130926032f819abb5e1bbd77cd50",
     "adversarial-review": "3aa0b35950920df336a3c547b684f13ea9528d32033a4cd6d5896123c85e6dbc",
     "product-vision": "41c87bfc9089c61e4f86c66af49a9927229452029ba77f877172043bec5faf50",
     "product-enhance": "3119fe918bb7cad933eb18422668246e95d2dfe6da7e9839b3fae3d7fb78b916",

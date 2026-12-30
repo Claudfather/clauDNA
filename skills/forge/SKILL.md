@@ -94,6 +94,8 @@ For each material risk, describe the trigger, impact and smallest proportionate 
 
 Forge authors in the **shared §4.1 publishable-doc contract** (`../_shared/output-guide.md` §3 frontmatter + §4.1 body) — the same contract the audit lenses (`/claudna:audit tech-debt`, `/claudna:audit security`, et al.) emit — so `/claudna:publish` can route it and `/build` can consume it. Forge's distinctive sections (Decision Forks, Architecture, Sequencing) ride **alongside** the §4.1 skeleton as added sections; publish validates the skeleton's presence, not its exclusivity.
 
+**Did it work?** The overview doc, or the only doc of a single-phase plan, ends its `## Summary` with one line that says how one will see whether the plan worked: follow [worked if](../_shared/worked-if.md). Phase docs don't carry it.
+
 A multi-phase plan is **one epic/overview doc + one §4.1 doc per phase** (§4.1 is "one phase per issue"; this mirrors the docs-plane `00_overview` + phase-docs pattern). A single-phase plan is one §4.1 doc.
 
 **Per-phase doc** — one phase = one issue / one PR's worth of work:
@@ -219,7 +221,7 @@ Forge is an *author*, not a publisher: it produces a §4.1 publishable doc and h
    3. After all phases publish, prepare a selected export edition in `<scratch>` (preserve the canonical epic unchanged) and append a `## Phase issues` table to that edition's body (`| Phase | Issue | Track |`, one row per phase with the real issue numbers) and re-publish that export edition via `/claudna:publish <epic-edition> --to github-issue --repo <repo> --update #E` so the family is navigable from the top.
    4. Decision riders (evaluate-later questions extracted from phases) publish as their own small issues and are listed under the epic's table as `Decision riders (not phases): #R1, #R2.`
    With `--output docs` the same family lands as `00_overview.md` + numbered phase docs in one directory — cross-links by filename instead of issue number. Single-phase plans skip this step entirely.
-5. Report the verified artifact path(s) or selected export URL(s) that `/claudna:publish` returns — for a multi-phase plan, the epic URL first, then the phase issues in order.
+5. Report the verified artifact path(s) or selected export URL(s) that `/claudna:publish` returns — for a multi-phase plan, the epic URL first, then the phase issues in order. For a person, add in one sentence that `/claudna:development-retro <plan>` later sets the `Worked if:` line against what happened.
 
 ### --auto
 

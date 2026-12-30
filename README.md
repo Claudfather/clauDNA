@@ -116,7 +116,7 @@ On a host without Claude Code's namespaced commands (Cursor, or an agent that re
 | `/worktree` | Manage git worktrees for parallel Claude sessions |
 | `/delegate` | Bounded task between Claude Code and Codex in an owned workspace; existing parent/child history and automatic bookkeeping cleanup |
 | `/sync-branches` | Fetch and merge origin/main into every branch and worktree across sibling repos |
-| `/development-retro` | Post-merge retrospective — systemic patterns, friction, breadcrumb trails |
+| `/development-retro` | Post-merge retrospective — systemic patterns, friction, breadcrumb trails; with a plan named, whether it worked |
 | `/weigh-development-paths` | Compare multiple viable approaches at a development junction |
 | `/adversarial-review` | Structured plan challenge with evidence and anti-groupthink guards |
 | `/forge` | Plan a multi-phase workstream — decision forks, phasing, spec/roadmap authoring |
