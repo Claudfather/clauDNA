@@ -15,7 +15,7 @@ SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 # These entries interleave interactive instructions with other modes. Review even
 # changes outside the excerpts, e.g. a new prerequisite or a change to session output.
 PLANNING_SOURCES = {
-    "weigh-development-paths": "a2da5450bb0ee20d44d0d2e2656d82384a09350c66b465e1e95d6bfc6ee8ee26",
+    "weigh-development-paths": "2145a7a5ee36d23ac7beb0f440b39a7896126f836374e9a75d2a1a0ed5e021bf",
     "forge": "a215f0cfb52e55a6220a92c17b51121c0b3c76cf44c0a60420c0f99c0e38654c",
     "adversarial-review": "3aa0b35950920df336a3c547b684f13ea9528d32033a4cd6d5896123c85e6dbc",
     "product-vision": "41c87bfc9089c61e4f86c66af49a9927229452029ba77f877172043bec5faf50",
@@ -740,7 +740,7 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
             "portable source outside shared scope")
     # The pinned audit source needs gh only for filing and repo-health.
     # Neither operation is part of the two portable lenses.
-    # The three planning sources need claudron only to look for earlier notes,
+    # The three planning sources need claudron only for their steps with the vault,
     # which the portable editions leave out.
     requirements = {"claudron": ["claudron>=0.2"], "audit": ["gh"], "forge": ["claudron"],
                     "weigh-development-paths": ["claudron"], "investigate-app": ["claudron"]}
