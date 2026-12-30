@@ -66,7 +66,7 @@ def test_the_reads_a_resume_adds_are_granted_and_take_nothing_from_the_handoff()
 
 
 def test_only_reads_that_were_not_cut_say_that_nothing_was_merged_or_opened():
-    assert "Nothing is kept from either read, and neither is cut: the one line" in read("resume.md")
+    assert "Nothing is kept in either list, merged or opened, and neither is cut: the one line" in read("resume.md")
 
 
 def test_a_second_resume_of_a_session_reads_its_own_handoff():

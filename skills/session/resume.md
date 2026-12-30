@@ -122,7 +122,7 @@ Omit any section with no data. Cap each list at 5. For Next Steps and Open Quest
 
 - Merged gives its count of those kept, then at most five lines, newest first (`mergedAt`): the number with its title when it stands in the read of your own, else with its merge date. Opened, still open gives its count alone.
 - A list is cut when its read returned 100 and even the last of them is from after the date (`updatedAt` for merged, `createdAt` for open): its count then reads `<n> or more`, such as `100 or more`.
-- Nothing is kept from either read, and neither is cut: the one line `No pull request was merged or opened since then.`
+- Nothing is kept in either list, merged or opened, and neither is cut: the one line `No pull request was merged or opened since then.`
 - A read fails (no remote, no `gh`, refused): the one line `Pull requests since then could not be read.` The rest of the briefing stands. When only the read of your own fails, the count and the lines stay, each with number and merge date, and no title is guessed. The count's line then says so: `Merged: <count> (your titles could not be read)`.
 
 ### 6. Suggest a focus
