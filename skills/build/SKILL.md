@@ -77,7 +77,7 @@ Resolve the plugin root per `../_shared/claudna-root.md`. For GitHub, read `gh i
 
 ### Step 1.5: Plan detail
 
-A report (`bug-report.md`) needs no plan: take that route in place of this step.
+A report (`bug-report.md`) needs no plan: take that route in place of Steps 1.5 to 5.
 
 Require `## Implementation Plan` and `### Steps` or equivalent actionable detail including the legacy Detailed Implementation Plan heading. A findings-only input returns `blocked` in unattended mode. Interactively offer to expand it through /claudna:forge before proceeding. Never improvise missing requirements.
 
