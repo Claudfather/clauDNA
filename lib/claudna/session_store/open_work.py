@@ -12,6 +12,9 @@ for, and a pointer under a ``runtime:`` key names no folder.
 * **Whose.** Every ``session.opened`` records its actor. A person sees the
   handoffs of sessions no bot ever opened; a bot (``BOT_ID``) sees those of
   sessions only it opened. The rest is counted, and its text isn't read.
+* **Taken over from a file.** ``continuity import`` leaves a receipt in the
+  session that ran it. That session's handoff is counted, and its text isn't
+  read; ``resume`` in its folder shows it.
 * **Private sessions** are neither shown nor counted.
 * **Text from a handoff is data.** Control and direction characters are written
   out as escapes, and an item is cut at :data:`ITEM_LENGTH`.
@@ -151,6 +154,14 @@ def _writer(owner: SessionHandle, events: list[dict], caller: tuple | None) -> s
     return "person" if actors and all(actors) else "unknown"
 
 
+def _took_over_a_file(owner: SessionHandle) -> bool:
+    """Whether this session ran ``continuity import``: its receipts stand in one folder per source."""
+    try:
+        return any(any(source.iterdir()) for source in (owner.paths.dir / "artifacts" / "imports").iterdir())
+    except FileNotFoundError:
+        return False
+
+
 def _stored_index(directory: Path) -> dict | None:
     """One folder's index as it stands in the store, or None when there is none. Its folder may be gone."""
     path = directory / "index.json"
@@ -189,7 +200,7 @@ def open_work(store: SessionStore, env: Mapping[str, str], *, since: str | None 
     actor = actor_from_env(env)
     caller = (actor["fleet"], actor["bot_id"]) if actor["kind"] == "bot" else None
     left = dict.fromkeys(("next_steps", "questions", "repositories", "nothing_open", "before_since", "older",
-                          "folder_gone", "bots", "unrecorded", "others", "unreadable"), 0)
+                          "from_a_file", "folder_gone", "bots", "unrecorded", "others", "unreadable"), 0)
     notes = [SWITCHED_OFF] if env.get("CLAUDNA_SESSION_STORE") == "0" else []
     root = store.root / "continuity"
     if root.is_symlink():
@@ -238,6 +249,9 @@ def open_work(store: SessionStore, env: Mapping[str, str], *, since: str | None 
                 if unseen is not None:
                     left[unseen] += 1
                     continue
+                if _took_over_a_file(owner):
+                    left["from_a_file"] += 1
+                    continue
                 saved, content = _content(store, ref)
                 steps, more_steps = _items(content, "Next Steps", NEXT_STEPS, now)
                 questions, more_questions = _items(content, "Open Questions", QUESTIONS, now)
@@ -283,6 +297,8 @@ def _left_out(left: dict) -> list[str]:
             *_count(left["nothing_open"], "repository with nothing open", "repositories with nothing open"),
             *_count(left["before_since"], "repository saved before `--since`", "repositories saved before `--since`"),
             *_count(left["older"], "older handoff of the same repository", "older handoffs of the same repositories"),
+            *_count(left["from_a_file"], "handoff taken over from a file (`resume` in its folder shows it)",
+                    "handoffs taken over from files (`resume` in their folders shows them)"),
             *_count(left["folder_gone"], "handoff whose folder is gone", "handoffs whose folders are gone"),
             *_count(left["bots"], "handoff by a bot", "handoffs by bots"),
             *_count(left["unrecorded"], "handoff without a recorded writer", "handoffs without a recorded writer"),

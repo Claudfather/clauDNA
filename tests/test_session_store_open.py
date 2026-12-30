@@ -7,6 +7,7 @@ so the pointers and the recorded openings are the store's own.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -227,6 +228,30 @@ def test_a_folder_with_two_workflow_names_shows_the_newest_that_can_be_read(stor
     assert "  next: from the first" in lines(store) and left_out(store) == {"unreadable": 1}
     first.paths.handoff.unlink()
     assert left_out(store) == {"unreadable": 2}
+
+
+def test_a_handoff_taken_over_from_a_file_is_only_counted(store, tmp_path, save, monkeypatch):
+    folder, other = tmp_path / "app", tmp_path / "other"
+    source = folder / ".claude" / "session.md"
+    source.parent.mkdir(parents=True)
+    source.write_text(document(folder, "2026-11-18T12:00:00Z", ("from the file",)))
+    start(store, "taker", folder)
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "taker")
+    taken = continuity.import_legacy(store, current_sid="taker", host="claude", scope=f"workspace:{folder}",
+                                     workflow="session", source=source, decision="initial",
+                                     source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                                     content=source.read_text())
+    assert taken["status"] == "found" and "from the file" in taken["handoff_path"].read_text()
+    assert lines(store) == ["No open work found.", "",
+                            "Left out: 1 handoff taken over from a file (`resume` in its folder shows it)."]
+    save("two", other, "go on")
+    assert "from the file" not in "\n".join(lines(store)) and left_out(store) == {"from_a_file": 1}
+    assert left_out(store, WREN) == {"others": 2}
+    save("next", folder, "a step of its own")
+    assert "  next: a step of its own" in lines(store) and left_out(store) == {}
+    store.session("next").set_private(True)
+    store.session("taker").set_private(True)
+    assert left_out(store) == {} and "from the file" not in "\n".join(lines(store))
 
 
 def test_a_handoff_from_codex_is_marked(store, tmp_path, save):
