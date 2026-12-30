@@ -11,7 +11,7 @@ Detailed definitions for each check performed by the repo-health skill.
 | **Current branch** | `git -C <repo> branch --show-current` |
 | **Working tree** | `git -C <repo> status --porcelain` (count modified/untracked/staged) |
 | **Open PRs (mine)** | `gh pr list -R <remote> --author @me --json number,title,updatedAt` |
-| **PRs to review** | `gh pr list -R <remote> --search "review-requested:@me" --json number,title,author` |
+| **PRs to review** | `gh pr list -R <remote> --search "review-requested:@me" --json number,author,updatedAt --jq 'map("#\(.number)" + (if [.author.login] - [null, "", "app/"] == [] then "" else " from @\(.author.login)" end) + (if (.updatedAt // "")[:4] > "0001" then ", updated \(.updatedAt[:10])" else "" end))[]'` |
 | **CI status** | `gh pr checks <number>` for open PRs, or `gh run list -R <remote> --limit 1` |
 | **Stale branches** | Local branches with no commits in 14+ days |
 | **In-progress plans** | Search `documentation/planning/` for `IN PROGRESS` markers (`../../_shared/documentation-standard.md` §5) |
@@ -74,7 +74,7 @@ Needs Attention
     📋 Pending plan: documentation/planning/phases/auth_2026-02-08/03_session.md
 
   api-server:
-    👀 PR #48 from @teammate waiting for your review
+    👀 PR #48 from @teammate (updated 2026-02-09) waiting for your review
     🔧 In-progress plan: documentation/planning/tech_debt/caching_2026-02-09/02_redis.md
 
   data-pipeline:
