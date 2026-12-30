@@ -336,6 +336,27 @@ def test_invalid_first_handoff_creates_no_owner_or_publication(store, workspace,
     assert not store.session("first").paths.dir.exists()
 
 
+def test_a_resume_copy_holds_the_date_it_was_made_from_beside_its_own(store, workspace, monkeypatch, capsys):
+    """`aged_from:` is one more header line: the store saves it, and `last_updated:` stays the time of the write."""
+    handle = opened(store, "current", workspace)
+    legacy = workspace / ".claude" / "session.md"
+    legacy.parent.mkdir()
+    legacy.write_text("old capture\n")
+    copy = handoff(workspace, "carried").replace(
+        "schema_version: 2\n", "schema_version: 2\naged_from: 2026-10-01T09:00:00Z\n")
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "current")
+    monkeypatch.setattr(sys, "stdin", io.StringIO(copy))
+
+    assert main(["handoff-write", "--session", "current", "--host", "claude", "--root", str(store.root),
+                 "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+
+    assert result["publish"]["status"] == "published" and result["legacy_copy"]["status"] == "written"
+    assert handle.paths.handoff.read_text() == copy and legacy.read_text() == copy
+    fields, _ = continuity._validate_handoff(copy)
+    assert fields["last_updated"] == "2026-11-16T12:00:00Z" and fields["aged_from"] == "2026-10-01T09:00:00Z"
+
+
 REFERENCES = (b"<!-- claudlobby first-adoption canonical references begin -->\r\n"
               b'{"task": "fixture"}\r\n<!-- claudlobby first-adoption canonical references end -->\r\n')
 # The byte 0xFF is not UTF-8: a block is kept whatever it holds.
