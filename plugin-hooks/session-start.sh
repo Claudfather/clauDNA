@@ -166,8 +166,8 @@ if [ -n "$BRANCH" ] && command -v gh > /dev/null 2>&1; then
         REVQ_F="$SCRATCH/review-requests"
         ( $TO gh pr list --author @me --limit 3 --json number,title,state \
             --template '{{range .}}#{{.number}} {{.title}} ({{.state}}){{"\n"}}{{end}}' > "$PRS_F" 2>/dev/null || true ) &
-        ( $TO gh pr list --search "review-requested:@me" --limit 3 --json number,title \
-            --template '{{range .}}#{{.number}} {{.title}}{{"\n"}}{{end}}' > "$REVQ_F" 2>/dev/null || true ) &
+        ( $TO gh pr list --search "review-requested:@me" --limit 3 --json number,author,updatedAt \
+            --jq 'map("#\(.number)" + (if [.author.login] - [null, "", "app/"] == [] then "" else " from @\(.author.login)" end) + (if (.updatedAt // "")[:4] > "0001" then ", updated \(.updatedAt[:10])" else "" end))[]' > "$REVQ_F" 2>/dev/null || true ) &
     fi
 fi
 
