@@ -182,7 +182,7 @@ uses the two selected files. It leaves them unchanged and starts no new investig
 | `/find-skills` | Discover and install new agent skills |
 | `/heist` | Raid a GitHub repo, or a local folder or file, for skills, config patterns, and novel approaches |
 | `/init-project` | Set up CLAUDE.md, CHANGELOG.md, and .claude/ for a new or existing project |
-| `/file-github-issue` | File a GitHub issue from a screenshot + short description |
+| `/file-github-issue` | File a GitHub issue from a short description, a pasted error or a screenshot |
 | `/github-activity-report` | GitHub activity stats (PRs, commits, contributors) over a time window |
 | `/using-claudna` | Orient in the skill set + Installation Health diagnostic (replaces the old skill-health diagnostic) |
 | `/promotion-intake` | Land a Claudosseum promotion package as a reviewable PR (validator-gated) |

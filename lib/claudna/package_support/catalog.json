@@ -380,7 +380,7 @@
       "requires_context": null
     },
     "file-github-issue": {
-      "description": "Use when a user wants to file a GitHub issue with a screenshot against a GitHub repo. Expected inputs: a screenshot, a short description, the target repo, and the page URL or app section where the issue was observed (the skill prompts for the URL if missing).",
+      "description": "Use when a user wants to file a GitHub issue from a sentence, pasted error or screenshot. Expected inputs: a short description, the target repo, and the page URL or app section where the issue was observed (the skill prompts for the URL if missing).",
       "hosts": [
         "claude-code",
         "codex",
@@ -1012,8 +1012,8 @@
     "skills/development-retro/SKILL.md": "e98e56ae86f60415e37f38cc917f1a05c029eccda001f3835f69e1cf9f86e975",
     "skills/extract-system-spec/SKILL.md": "8a8816ad0df037b941acf4484429201a7fedc30fbe22617b55ac1accf69cd9ce",
     "skills/extract-system-spec/extraction-prompt.md": "2f75570f392d75e3252612a708a55ab10701e0deb31c4a599a7ab769b2fdf830",
-    "skills/file-github-issue/SKILL.md": "498b3ee90bb67a11d8daf499f27b2fa0a52d5715da058f604c4a7ad90326038a",
-    "skills/file-github-issue/body-template.md": "6c7d9521f0e2ae84201d7077668759892319596b15c7d0bbdb4bf3ed77a596e9",
+    "skills/file-github-issue/SKILL.md": "699bee315fd5d2e28948cc39ec3be65725d387d4becbb1dd59fd7a9500c22a92",
+    "skills/file-github-issue/body-template.md": "a254ca60531dd34f038634c7d721c197df83aabcfd1acfeb209dcf95da9de09d",
     "skills/find-skills/SKILL.md": "ad38f603f99e6ca0dac405bd6a636b05811723851f3f4dbcde014111664b7b01",
     "skills/forge/SKILL.md": "1b8e4d6965d109043d44b87bbb737d38790e130926032f819abb5e1bbd77cd50",
     "skills/github-activity-report/SKILL.md": "88ab8797c75a3c541be21cef104992cd3eb1c7153d9155b95f410696199be737",
