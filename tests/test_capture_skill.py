@@ -99,7 +99,51 @@ def test_a_note_keeps_one_line_and_an_origin_already_recorded_gets_none():
 def test_a_kept_decision_is_shown_with_the_line_before_the_person_says_yes():
     text = (SKILL.parent / "_shared" / "keep-decision.md").read_text(encoding="utf-8")
     shown = text.split("2. **Show the note, then ask.**", 1)[1].split("\n3. **", 1)[0]
-    assert ("put the line of where the note comes from at the end of the text, or before `## Supersedes` where the text "
+    assert ("put the line of where the note comes from at the end of the text after an empty line, or before `## Supersedes` where the text "
             "has that section") in shown
     assert "`../capture/SKILL.md` gives it in its Step 3" in shown and "approves it with the text" in shown
     assert "### Where the note comes from" in _text("SKILL.md")
+
+
+def _origin() -> str:
+    return _text("SKILL.md").split("\n### Where the note comes from\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_only_git_saying_so_puts_a_vault_outside_any_repository():
+    step = _origin()
+    assert "Only git's own `not a git repository` says it is in none; after any other error you can't tell." in step
+    assert "| in no git repository, or its own repository with no remote: the person's alone | every part |" in step
+    assert ("| a folder inside another repository | only that repository's own pull requests, issues and committed "
+            "plan files |") in step
+
+
+def test_a_plan_in_an_issue_is_named_by_the_issue():
+    assert ("A plan that stands in an issue is named by that issue (`plan owner/repo#88`), not by its title."
+            ) in _origin()
+
+
+def test_the_line_stands_after_an_empty_line_and_a_handoff_number_needs_work():
+    step = _origin()
+    assert "at the end of its text after an empty line, so that a search for the pull request or the plan can find it" in step
+    assert "A number from a resumed handoff counts once you have worked on it in this session." in step
+    assert "- **Which notes.** A text given to capture or this session's learnings" in step
+    shared = (SKILL.parent / "_shared" / "keep-decision.md").read_text(encoding="utf-8")
+    assert "at the end of the text after an empty line" in shared
+    assert '\n\n   Comes from: plan "Webhook retries"\n   ```\n' in shared
+
+
+def test_an_addition_to_a_note_carries_no_line_either_way():
+    step = _text("SKILL.md").split("\n## Step 5:", 1)[1].split("\n## ", 1)[0]
+    assert "The addendum carries no `Comes from:` line, also when the text was approved with it." in step
+    assert ("write the body, without its `Comes from:` line also when the text was approved with it, to a file"
+            ) in step
+
+
+def test_the_report_has_a_row_for_the_line():
+    assert "Line:    <the note's `Comes from:` line; no row when it has none>" in _text("SKILL.md")
+
+
+def test_the_help_says_how_to_search_and_what_publishing_takes_along():
+    text = _text("help.md")
+    assert 'written as in the line (`acme/webhooks#123`, `plan "Webhook retries"`)' in text
+    assert "If you publish the note later, the line goes with it." in text
