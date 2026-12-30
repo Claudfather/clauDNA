@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 from conftest import CLI_ENV, fire
 
-from claudna.session_store import boundaries, continuity, open_work
+from claudna.session_store import boundaries, continuity, events, open_work
 from claudna.session_store.cli import main
 
 pytestmark = pytest.mark.usefixtures("quiet_hooks")
@@ -49,15 +49,39 @@ def start(store, sid, folder, env=CLI_ENV, host="claude"):
 @pytest.fixture
 def save(store, monkeypatch, capsys):
     """Open a session in ``folder`` and save its handoff there."""
-    def run(sid, folder, *steps, saved="2026-11-19T12:00:00Z", questions=(), env=CLI_ENV, host="claude"):
+    def run(sid, folder, *steps, opened=None, saved="2026-11-19T12:00:00Z", questions=(), env=CLI_ENV, host="claude",
+            publish="published"):
         folder.mkdir(parents=True, exist_ok=True)
-        start(store, sid, folder, env, host)
+        with monkeypatch.context() as clock:
+            if opened:
+                clock.setattr(events, "now_ts", lambda: opened)
+            start(store, sid, folder, env, host)
         variable = {"claude": "CLAUDE_SESSION_ID", "codex": "CODEX_THREAD_ID"}[host]
         monkeypatch.setenv(variable, sid)
         monkeypatch.setattr(sys, "stdin", io.StringIO(document(folder, saved, steps, questions)))
         assert main(["handoff-write", "--session", sid, "--host", host, "--root", str(store.root), "--json"]) == 0
-        assert json.loads(capsys.readouterr().out)["publish"]["status"] == "published"
+        assert json.loads(capsys.readouterr().out)["publish"]["status"] == publish
         monkeypatch.delenv(variable)
+        return store.session(sid)
+    return run
+
+
+@pytest.fixture
+def take_over(store, monkeypatch):
+    """Open a session in ``folder`` that takes its handoff over from a file there."""
+    def run(sid, folder, *steps, opened="2026-11-18T09:00:00.000Z", saved="2026-11-18T09:01:00Z"):
+        source = folder / ".claude" / "session.md"
+        source.parent.mkdir(parents=True)
+        source.write_text(document(folder, saved, steps))
+        with monkeypatch.context() as patch:
+            patch.setattr(events, "now_ts", lambda: opened)
+            patch.setenv("CLAUDE_SESSION_ID", sid)
+            start(store, sid, folder)
+            taken = continuity.import_legacy(store, current_sid=sid, host="claude", scope=f"workspace:{folder}",
+                                             workflow="session", source=source, decision="initial",
+                                             source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                                             content=source.read_text())
+        assert taken["status"] == "found" and steps[0] in taken["handoff_path"].read_text()
         return store.session(sid)
     return run
 
@@ -230,28 +254,76 @@ def test_a_folder_with_two_workflow_names_shows_the_newest_that_can_be_read(stor
     assert left_out(store) == {"unreadable": 2}
 
 
-def test_a_handoff_taken_over_from_a_file_is_only_counted(store, tmp_path, save, monkeypatch):
-    folder, other = tmp_path / "app", tmp_path / "other"
-    source = folder / ".claude" / "session.md"
-    source.parent.mkdir(parents=True)
-    source.write_text(document(folder, "2026-11-18T12:00:00Z", ("from the file",)))
-    start(store, "taker", folder)
-    monkeypatch.setenv("CLAUDE_SESSION_ID", "taker")
-    taken = continuity.import_legacy(store, current_sid="taker", host="claude", scope=f"workspace:{folder}",
-                                     workflow="session", source=source, decision="initial",
-                                     source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
-                                     content=source.read_text())
-    assert taken["status"] == "found" and "from the file" in taken["handoff_path"].read_text()
-    assert lines(store) == ["No open work found.", "",
-                            "Left out: 1 handoff taken over from a file (`resume` in its folder shows it)."]
-    save("two", other, "go on")
-    assert "from the file" not in "\n".join(lines(store)) and left_out(store) == {"from_a_file": 1}
+TAKEN = "2026-11-10T08:00:00Z — from the file"
+
+
+def test_a_handoff_from_a_session_that_took_one_over_from_a_file_is_only_counted(store, tmp_path, save, take_over):
+    folder = tmp_path / "app"
+    taker = take_over("taker", folder, TAKEN)
+    assert lines(store) == ["No open work found.", "", "Left out: 1 handoff from a session that took one over from a "
+                            "file, or a copy of one (`resume` in its folder shows it)."]
+    save("taker", folder, TAKEN, "2026-11-18T10:00:00Z — a step added later", saved="2026-11-18T10:01:00Z")
+    save("two", tmp_path / "other", "go on")
+    assert left_out(store) == {"from_a_file": 1} and "file" not in "".join(lines(store)[:-1])
     assert left_out(store, WREN) == {"others": 2}
-    save("next", folder, "a step of its own")
-    assert "  next: a step of its own" in lines(store) and left_out(store) == {}
-    store.session("next").set_private(True)
-    store.session("taker").set_private(True)
-    assert left_out(store) == {} and "from the file" not in "\n".join(lines(store))
+    taker.set_private(True)
+    assert left_out(store) == {}
+
+
+def test_a_copy_of_one_is_counted_until_its_session_saves_an_item_of_its_own(store, tmp_path, save, take_over):
+    folder, own = tmp_path / "app", "2026-11-18T12:30:00Z — a step of its own"
+    take_over("taker", folder, TAKEN)
+    save("first", folder, TAKEN, opened="2026-11-18T10:00:00.000Z", saved="2026-11-18T10:01:00Z")
+    assert left_out(store) == {"from_a_file": 1}
+    save("second", folder, TAKEN, opened="2026-11-18T11:00:00.000Z", saved="2026-11-18T11:01:00Z")
+    save("second", folder, TAKEN, saved="2026-11-18T12:00:00Z")
+    assert left_out(store) == {"from_a_file": 1}
+    save("second", folder, TAKEN, own, saved="2026-11-18T12:31:00Z")
+    assert "  next: a step of its own (1 day old)" in lines(store) and left_out(store) == {}
+    save("third", folder, TAKEN, own, opened="2026-11-18T13:00:00.000Z", saved="2026-11-18T13:01:00Z")
+    assert "  next: a step of its own (1 day old)" in lines(store) and left_out(store) == {}
+
+
+def test_a_copy_stays_counted_whatever_the_sessions_before_it_save_later(store, tmp_path, save, take_over):
+    folder, later = tmp_path / "app", "2026-11-18T10:30:00Z — a step added later"
+    take_over("taker", folder, TAKEN)
+    save("taker", folder, TAKEN, later, saved="2026-11-18T10:31:00Z")
+    save("first", folder, TAKEN, later, opened="2026-11-18T11:00:00.000Z", saved="2026-11-18T11:01:00Z")
+    save("second", folder, TAKEN, later, opened="2026-11-18T12:00:00.000Z", saved="2026-11-18T12:01:00Z")
+    save("first", folder, "2026-11-18T13:00:00Z — a step of its own", saved="2026-11-18T13:01:00Z", publish="conflict")
+    assert left_out(store) == {"from_a_file": 1}
+    store.session("taker").paths.handoff.unlink()
+    assert left_out(store) == {"from_a_file": 1}
+
+
+def test_a_copy_made_while_the_session_before_it_goes_on_is_counted(store, tmp_path, save, take_over):
+    folder, later = tmp_path / "app", "2026-11-18T10:30:00Z — a step added later"
+    take_over("taker", folder, TAKEN)
+    with pytest.MonkeyPatch.context() as clock:
+        clock.setattr(events, "now_ts", lambda: "2026-11-18T10:00:00.000Z")
+        start(store, "next", folder)
+    save("taker", folder, TAKEN, later, saved="2026-11-18T10:31:00Z")
+    save("next", folder, TAKEN, later, saved="2026-11-18T10:40:00Z")
+    assert left_out(store) == {"from_a_file": 1}
+
+
+def test_an_item_dated_ahead_does_not_make_a_copy_a_session_s_own(store, tmp_path, save, take_over):
+    folder, ahead = tmp_path / "app", "2026-11-18T10:30:00Z — from the file, dated ahead"
+    take_over("taker", folder, ahead)
+    save("first", folder, ahead, opened="2026-11-18T10:00:00.000Z", saved="2026-11-18T10:01:00Z")
+    assert left_out(store) == {"from_a_file": 1}
+    save("second", folder, ahead, opened="2026-11-18T11:00:00.000Z", saved="2026-11-18T11:01:00Z")
+    assert left_out(store) == {"from_a_file": 1}
+
+
+def test_a_start_record_that_leads_back_to_its_own_session_ends_the_search(store, tmp_path, save):
+    folder = tmp_path / "app"
+    save("one", folder, "an earlier step")
+    record = save("two", folder, "a step").paths.dir / continuity.START_PATH
+    named = json.loads(record.read_text())
+    named["reference_hash"] = continuity.reference_hash(open_work._pointer("two"))
+    record.write_text(json.dumps(named))
+    assert "  next: a step" in lines(store) and left_out(store) == {}
 
 
 def test_a_handoff_from_codex_is_marked(store, tmp_path, save):

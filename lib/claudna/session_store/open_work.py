@@ -13,8 +13,9 @@ for, and a pointer under a ``runtime:`` key names no folder.
   handoffs of sessions no bot ever opened; a bot (``BOT_ID``) sees those of
   sessions only it opened. The rest is counted, and its text isn't read.
 * **Taken over from a file.** ``continuity import`` leaves a receipt in the
-  session that ran it. That session's handoff is counted, and its text isn't
-  read; ``resume`` in its folder shows it.
+  session that ran it. That session's handoff is counted, not shown, and so is
+  the copy that ``resume`` makes of it in a later session, until that session
+  saves an item of its own. ``resume`` in its folder shows either.
 * **Private sessions** are neither shown nor counted.
 * **Text from a handoff is data.** Control and direction characters are written
   out as escapes, and an item is cut at :data:`ITEM_LENGTH`.
@@ -162,6 +163,47 @@ def _took_over_a_file(owner: SessionHandle) -> bool:
         return False
 
 
+def _pointer(sid: str) -> dict:
+    """The pointer to its folder's handoff that a session's save publishes."""
+    return {"kind": "handoff", "native_sid": sid, "relative_path": "handoff.md",
+            "workflow_selector": continuity.HANDOFF_WORKFLOW}
+
+
+def _span(store: SessionStore, sid: str) -> tuple[datetime, datetime] | None:
+    """When a session first opened and when it last saved its handoff, or None where that can't be read."""
+    try:
+        opened = next(event["ts"] for event in load_lifecycle(store.session(sid).paths).events
+                      if event["kind"] == "session.opened")
+        return _moment(opened), _moment(_content(store, _pointer(sid))[0])
+    except (*_UNREADABLE, StopIteration):
+        return None
+
+
+def _from_a_file(store: SessionStore, ref: dict, scope: dict, sessions: dict[str, str]) -> bool:
+    """Whether a session took this handoff over from a file, or it is a copy of such a one, or a copy of a copy.
+
+    A save replaces only the pointer that the session's start record names, so these records lead back from save to
+    save; ``sessions`` holds each session under the hash of its pointer. A session on the way that wrote an item
+    makes the handoff its own: one that is newer than its opening and than the save before it, and not newer than
+    its own last save.
+    """
+    line = [ref["native_sid"]]
+    while not _took_over_a_file(store.session(line[-1])):
+        source = sessions.get(continuity._read_start(store.session(line[-1]), scope)[1])
+        if source is None or source in line:
+            return False
+        line.append(source)
+    if len(line) == 1:
+        return True
+    dated = [_DATED.fullmatch(item) for item in bullets(_content(store, ref)[1], "")]
+    moments = [moment for moment in (_moment(match[1]) for match in dated if match) if moment]
+    spans = [_span(store, sid) for sid in line]
+    for span, before in zip(spans, spans[1:]):
+        if span and any(max(span[0], before[1] if before else span[0]) < moment <= span[1] for moment in moments):
+            return False
+    return True
+
+
 def _stored_index(directory: Path) -> dict | None:
     """One folder's index as it stands in the store, or None when there is none. Its folder may be gone."""
     path = directory / "index.json"
@@ -205,6 +247,7 @@ def open_work(store: SessionStore, env: Mapping[str, str], *, since: str | None 
     root = store.root / "continuity"
     if root.is_symlink():
         raise continuity.ContinuityError("continuity index directory is a symlink")
+    sessions = {continuity.reference_hash(_pointer(sid)): sid for sid in store.session_ids()}
     newest: dict[str, dict] = {}
     for directory in sorted(root.iterdir()) if root.is_dir() else ():
         if not _DIGEST.fullmatch(directory.name):
@@ -249,7 +292,7 @@ def open_work(store: SessionStore, env: Mapping[str, str], *, since: str | None 
                 if unseen is not None:
                     left[unseen] += 1
                     continue
-                if _took_over_a_file(owner):
+                if _from_a_file(store, ref, scope, sessions):
                     left["from_a_file"] += 1
                     continue
                 saved, content = _content(store, ref)
@@ -297,8 +340,9 @@ def _left_out(left: dict) -> list[str]:
             *_count(left["nothing_open"], "repository with nothing open", "repositories with nothing open"),
             *_count(left["before_since"], "repository saved before `--since`", "repositories saved before `--since`"),
             *_count(left["older"], "older handoff of the same repository", "older handoffs of the same repositories"),
-            *_count(left["from_a_file"], "handoff taken over from a file (`resume` in its folder shows it)",
-                    "handoffs taken over from files (`resume` in their folders shows them)"),
+            *_count(left["from_a_file"], "handoff from a session that took one over from a file, or a copy of one "
+                    "(`resume` in its folder shows it)", "handoffs from sessions that took one over from a file, "
+                    "or copies of one (`resume` in their folders shows them)"),
             *_count(left["folder_gone"], "handoff whose folder is gone", "handoffs whose folders are gone"),
             *_count(left["bots"], "handoff by a bot", "handoffs by bots"),
             *_count(left["unrecorded"], "handoff without a recorded writer", "handoffs without a recorded writer"),
