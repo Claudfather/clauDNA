@@ -771,7 +771,12 @@
         "codex"
       ],
       "path": "skills/using-claudna/SKILL.md",
-      "requires": [],
+      "requires": [
+        {
+          "cli": "claudron",
+          "reason": "Optional — the Vault row of Installation Health only; without it that row reads not installed"
+        }
+      ],
       "requires_context": null
     },
     "vercel": {
@@ -919,7 +924,7 @@
     "scripts/worktree_prune.py": "f5abfb75c916d935de78511fb6252117343b3f2058e9781049f0f3b1ac6d3700",
     "skills/_shared/audit-lens-contract.md": "f72d29192695caa78603722e2d42cc9f0fbf483a1999b414d7ab3710af9f7301",
     "skills/_shared/claudna-root.md": "a6a996a3011d47526b732f8e9062ca7056505733d2d07e92cb68bfd58ae09634",
-    "skills/_shared/claudron-engine.md": "746f7479a3467b69df66c453e5cd9344403590359888028ba98a2975150ea77e",
+    "skills/_shared/claudron-engine.md": "890605a2851822cc172845df85e1e2e0610e4aa73374dfff13de2505b1e6de2a",
     "skills/_shared/codex-tools.md": "598cbb9211c967626999c1ae9d3fd08e037083781f27c747c3b2053ae381e9ba",
     "skills/_shared/contracts/lens-result-contract.md": "eb79a1903f0ab1ed2f4ce6a865a370679659e1ea88c3f341b53d92e5b7c094dd",
     "skills/_shared/contracts/polish-result.md": "2fc92594e1137ab53c2ea5a1f6de4f40fc67feb939940f73aa583bc1060560b3",
@@ -1075,7 +1080,7 @@
     "skills/skill-scaffold/SKILL.md": "8b1e355533f37d73903a912fd20b59807d72416490e2219ad9417620e3d1e6b0",
     "skills/sync-branches/SKILL.md": "ee239925a37a71936497a6043b3c15e605037e9838baa37c319e25953f66aa04",
     "skills/synthesize/SKILL.md": "fb7231b650dc715d9e9c679093ef497605893e99d75b407854426d27db6e654e",
-    "skills/using-claudna/SKILL.md": "5630efe67a502c02f90374fb3577a459a150589fb0f02e8eaa125e4de4b8aa98",
+    "skills/using-claudna/SKILL.md": "454cf7acd625c97cadd655f9bc9cf6d022926aba2a306f5162157c8a73b6274a",
     "skills/vercel/SKILL.md": "60c4641a94c521c4975d1c95db6af7a9715cd792aea3d8c887c59a7c361766fb",
     "skills/vercel/deploy.md": "55b4060b19c20896f1db9c79b72eb52d3f971404482434771453e2511ade4449",
     "skills/vercel/logs.md": "8834192c4517e874ecb5f167ddf98858a510e4c889a9acfb9795f0ec9f9ce869",
