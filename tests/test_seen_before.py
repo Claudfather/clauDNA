@@ -177,11 +177,42 @@ def test_the_changelog_and_the_releases_show_only_lines_with_the_words(scratch):
     run(fetch, scratch, {"api repos/acme/shop/contents/CHANGELOG.md": changelog}, name="CHANGELOG.md")
     shown, _ = run(look, scratch, {})
     assert shown == "5:- Webhook retries stop after five tries (#41)\n"
-    [heading] = re.findall(r"`(head -n <line> [^`]*)`", page())
-    assert run(heading, scratch, {}, line="5")[0] == "## 1.4.0 - 2026-03-03\n"
+    assert run(heading(), scratch, {}, line="5")[0] == "## 1.4.0 - 2026-03-03\n"
     lines = "1.4.0 2026-03-03 | Fixes #41\n1.3.2 2026-02-01 | A new logo"
     run(releases, scratch, {"api repos/acme/shop/releases": lines})
     assert run(look_releases, scratch, {})[0] == "1.4.0 2026-03-03 | Fixes #41\n"
+
+
+def heading() -> str:
+    [command] = re.findall(r"`(head -n <line> [^`]*)`", page())
+    return command
+
+
+@pytest.mark.parametrize("changelog, line, version", [
+    ("# Changelog\n\n## [1.4.0] - 2026-03-03\n\n### Fixed\n\n- A retry stops\n", 7, "## [1.4.0] - 2026-03-03"),
+    ("## [1.4.0](x)\n\n### Bug Fixes\n\n* one\n\n### [1.3.2](y)\n\n### Bug Fixes\n\n* two\n", 11, "### [1.3.2](y)"),
+    ("History\n=======\n\n2.1 (2026-06-01)\n----------------\n\n* The last row is kept\n", 7, "2.1 (2026-06-01)"),
+    ("Version 2.1\n===========\n\n* The last row is kept\n", 4, "Version 2.1"),
+    ("## 1.4.0\n\n- one\n\n## [Unreleased]\n\n- two\n", 7, "## [Unreleased]"),
+])
+def test_the_version_of_a_changelog_line_is_found_in_its_heading(scratch, changelog, line, version):
+    (scratch / "changelog.txt").write_text(changelog)
+    assert run(heading(), scratch, {}, line=str(line))[0] == version + "\n"
+
+
+def test_without_a_file_the_changelog_and_the_releases_go_through_a_pipe(scratch):
+    [pipe] = re.findall(r"`(\| grep [^`]*)`", page())
+    _name, fetch, releases = commands("gh api")
+    changelog = "## 1.4.0\n\n- A webhook retry stops (#41)\n- A new logo\n"
+    answers = {"api repos/acme/shop/contents/CHANGELOG.md": changelog,
+               "api repos/acme/shop/releases": "1.4.0 2026-03-03 | Fixes #41\n1.3.2 2026-02-01 | A new logo"}
+    before = sorted(scratch.iterdir())
+    for command, shown in ((fetch, "3:- A webhook retry stops (#41)\n"),
+                           (releases, "1:1.4.0 2026-03-03 | Fixes #41\n")):
+        asked, _, _file = command.rpartition(" > ")
+        assert run(f"{asked} {pipe}", scratch, answers, name="CHANGELOG.md", word="webhook", number="41")[0] == shown
+    assert sorted(scratch.iterdir()) == before
+    assert "an error from `gh` in the output means that the place was not looked in" in flat()
 
 
 def test_the_changelog_is_named_only_by_a_plain_file_name():
@@ -193,14 +224,15 @@ def test_the_changelog_is_named_only_by_a_plain_file_name():
 
 
 def test_the_rule_for_the_words():
-    for said in ("two or three searches", "with different words", "never into a command's text",
-                 "Letters, digits, dots, hyphens and underscores only", "no word that begins with a hyphen",
-                 "no `AND`, `OR` or `NOT`"):
+    for said in ("two or three searches", "one to four words each", "with different words",
+                 "never into a command's text", "Letters, digits, dots, hyphens and underscores only",
+                 "no word that begins with a hyphen", "no `AND`, `OR` or `NOT`"):
         assert said in flat(), said
 
 
 def test_words_stand_in_a_command_only_while_investigating_and_only_where_no_file_can_be_written():
-    [rule] = [part for part in flat().split(". ") if part.startswith("Where no file can be written")]
+    start = "Where no file can be written while investigating"
+    [rule] = [part for part in flat().split(". ") if part.startswith(start)]
     for said in ("while investigating", "two to four plain words of your own", "letters, digits and hyphens only",
                  "each starting with a letter", "nothing copied"):
         assert said in rule, said
@@ -230,12 +262,17 @@ def test_fixed_in_comes_only_from_the_changelog_or_a_release():
 
 
 def test_each_place_that_was_not_looked_in_has_its_words():
-    for said in ("issues (switched off here)", "(gh is not signed in)", "(no answer)", "changelog (there is none)",
-                 "releases (there are none)", "(this is a fork)", "the vault (no Claudron here)",
-                 "changelog and releases (no file can be written here)"):
+    for said in ("issues (switched off here)", "everything on GitHub (gh is not signed in)", "(no answer)",
+                 "changelog (there is none)", "releases (there are none)", "(this is a fork)",
+                 "the vault (no Claudron here)"):
         assert said in flat(), said
     assert "never as \"nothing found\"" in flat()
     assert "Seen before? Can't say. Not looked in: " in flat()
+
+
+def test_an_open_issue_with_the_same_fault_speaks_against_a_fix_and_other_hits_are_left_out():
+    assert "When an open issue names the same fault, say that the fix may not hold." in flat()
+    assert "Leave out a hit whose title or line is about something else." in flat()
 
 
 def test_a_match_ends_nothing_and_a_note_or_a_task_stays_out_of_public_places():
