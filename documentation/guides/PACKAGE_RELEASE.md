@@ -491,14 +491,14 @@ The generated Claude descriptor uses the documented plugin source shape:
 
 ```json
 {
-  "source": "github",
-  "repo": "Claudfather/clauDNA",
+  "source": "url",
+  "url": "https://github.com/Claudfather/clauDNA.git",
   "sha": "<full-40-character-lowercase-commit-sha>"
 }
 ```
 
 Claude's [marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-sources)
-documents `sha` for GitHub plugin entries. The commit must remain reachable from
+documents `sha` for `url` plugin entries. The commit must remain reachable from
 the upstream repository. Keep the release tag pointing to the qualified commit;
 an existing or raced tag that peels to another commit is a hard failure, never a
 reason to rewrite it. Review and promote the descriptor separately through the
