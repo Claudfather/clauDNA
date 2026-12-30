@@ -92,3 +92,11 @@ def test_a_note_keeps_one_line_and_an_origin_already_recorded_gets_none():
     assert "What you add with `--update` carries none." in step
     assert "A text the person approved word for word gets nothing added to it." in step
     assert "Not a URL or a file (Step 1 records its origin), not a claim from `--review`" in step
+
+
+def test_a_kept_decision_is_shown_with_the_line_before_the_person_says_yes():
+    text = (SKILL.parent / "_shared" / "keep-decision.md").read_text(encoding="utf-8")
+    shown = text.split("2. **Show the note, then ask.**", 1)[1].split("\n3. **", 1)[0]
+    assert "end the text with the line of where the note comes from" in shown
+    assert "`../capture/SKILL.md` gives it in its Step 3" in shown and "approves it with the text" in shown
+    assert "### Where the note comes from" in _text("SKILL.md")
