@@ -436,6 +436,22 @@ def _read(args) -> int:
     return 0
 
 
+def _open(args) -> int:
+    """``open``: what is still open in every folder with a saved handoff (open_work.py), as text or JSON."""
+    from . import open_work
+
+    store = _store(args)
+    if store is None:
+        return 1
+    try:
+        data = open_work.open_work(store, os.environ, since=args.since, repo=args.repo, limit=args.limit)
+    except (ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(data, indent=2, sort_keys=True) if args.json else "\n".join(open_work.render(data)))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) == 3 and argv[0] == "release-notice":
@@ -583,6 +599,12 @@ def main(argv: list[str] | None = None) -> int:
     lst.add_argument("--limit", type=int, default=50)
     lst.add_argument("--json", action="store_true")
     lst.add_argument("--include-private", action="store_true", help="also list private sessions (marked)")
+    opn = sub.add_parser("open", help="next steps and open questions from the newest handoff of each repository",
+                         parents=[rooted])
+    opn.add_argument("--since", help=_SINCE_HELP)
+    opn.add_argument("--repo")
+    opn.add_argument("--limit", type=int, default=10, help="repositories shown (default 10)")
+    opn.add_argument("--json", action="store_true")
     for verb, text in (("show", "one session: its projection, segments, rollup and lineage"),
                        ("timeline", "one session's lifecycle and activity, in time order")):
         p = sub.add_parser(verb, help=text, parents=[rooted])
@@ -723,6 +745,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.verb in ("list", "show", "timeline", "failures"):
         return _read(args)
+    if args.verb == "open":
+        return _open(args)
     if args.verb == "sweep":
         from . import unclosed
 

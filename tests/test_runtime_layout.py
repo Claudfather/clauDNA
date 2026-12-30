@@ -133,6 +133,7 @@ SESSION_STORE_LAYERS = {
     "host_claude": 7,
     "host_codex": 7,
     "boundaries": 8,
+    "open_work": 8,
     "cli": 9,
     "__main__": 10,
 }
