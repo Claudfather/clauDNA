@@ -98,7 +98,6 @@ Every branch in every consumer that finds Claudron missing or unusable emits **t
 | `/claudna:publish --to vault` | `writing the raw tree; run /claudna:index` |
 | `/claudna:recall` | `scanning the raw tree's INDEX.md instead` |
 | `/claudna:kindle`, `/claudna:forge`, `/claudna:weigh-development-paths`, `/claudna:investigate-app` (the look for earlier notes) | `going on without earlier notes` |
-| `/claudna:kindle`, `/claudna:weigh-development-paths` (keeping an approved decision) | no notice of its own: no question is asked and nothing is kept |
 | `/claudna:index` | `treating the target as a raw tree, since engine-managed roots cannot be confirmed` |
 | `/claudna:init-project` (Step 6.5) | `offering a raw-tree scaffold instead of a vault` (absent), or `printing the vault-init remedy and writing nothing` (present-no-vault) |
 | `/claudna:claudron` (`lookup`, `status`, `doctor`) | `no fallback — reporting the verdict and stopping` |
@@ -109,7 +108,7 @@ Consumers quote their row rather than wording it themselves. One shape is the po
 
 One carve-out, and only one: **`/claudron status` prints the notice but leaves `errors[]` empty.** Reporting the verdict is that verb's entire purpose, so absence there is a successful result rather than a degradation — it carries the verdict in `artifacts.verdict` instead. Every other consumer in the table above is degrading when it prints the notice, and records it.
 
-`/claudna:using-claudna` is outside this rule: the `Vault` row of its Installation Health reports the verdict and the line that comes next, takes no fallback and prints no notice.
+`/claudna:using-claudna` is outside this rule: the `Vault` row of its Installation Health reports the verdict and the line that comes next, takes no fallback and prints no notice. Keeping an approved decision (`/claudna:kindle`, `/claudna:weigh-development-paths`) is outside it too: without a usable vault no question is asked, nothing is kept and no notice is printed.
 
 **`--auto` result vocabulary** (the block itself is orchestration-guide.md's "Structured Result Shape"): writing consumers carry `artifacts.engine` — `"claudron"` on the engine path, `"fallback"` when degraded to the raw tree; reporting verbs (`status`) carry the ladder outcome in `artifacts.verdict` — `absent` / `present-no-vault` / `present-with-vault`. Any degradation lands in `errors[]`. Silence is the only forbidden outcome.
 

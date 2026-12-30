@@ -24,7 +24,7 @@ Shared step of `kindle` and `weigh-development-paths`: a person has just approve
 
    > Keep this decision in the vault? Everyone with access to the vault can read it, and the next plan on this topic can find it. (yes/no)
 
-   When the decision replaces an earlier note, the question itself says it, before "(yes/no)": `It replaces the note "TITLE" of DATE.` Only then add `## Supersedes` with `[[TITLE]]` to the text. Without that sentence nothing is named as replaced. The earlier note itself stays unchanged.
+   When the decision replaces an earlier note, the question itself says it, before "(yes/no)": `It replaces the note "TITLE" of DATE.` Only then does the text you show end with `## Supersedes` and `[[TITLE]]`. Without that sentence nothing is named as replaced. The earlier note itself stays unchanged.
 3. **Only a clear yes writes.** It has to come from the person, after the question; "yes, but" with a change counts for the changed text. With anything else write nothing and go on.
-4. **`/claudna:capture` writes it**, nothing else does: `/claudna:capture --type decision` with the title, the text word for word, and `--project` with the repository's name when the decision is about this repository. When it answers that a note already covers this, nothing is written yet: put its question to the person, and add to a note or create a second one only on their word.
+4. **`/claudna:capture` writes it**, nothing else does: `/claudna:capture --type decision` with the title, the text word for word, and `--project` with the repository's name when the decision is about this repository. No summary, no links and no tags added. When it answers that a note already covers this, nothing is written yet: put its question to the person, and add to a note or create a second one only on their word.
 5. **An error?** Say the reason in one line, leave the note's text in the conversation, don't try again, and go on.
