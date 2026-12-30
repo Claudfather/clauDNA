@@ -3,6 +3,9 @@ name: forge
 user-invocable: true
 description: "Use when planning a workstream that spans multiple PRs, involves decision forks, or needs structured phasing before implementation — a technical spec, design document, initiative roadmap, or pre-implementation proposal. Not for single-PR changes with an obvious path; plain plan mode covers those."
 argument-hint: "[topic-or-issue-url | --reforge selection] [--output artifacts|github|docs|session] [--auto]"
+requires:
+  - cli: claudron
+    reason: "Optional — only the look for earlier notes; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1 and the skill goes on"
 ---
 
 # Forge
@@ -66,6 +69,7 @@ Read everything relevant:
 - **Topic input** — the user's description, issue body, or rough plan
 - **PROJECT_MISSION.md** — if it exists in the repo, read it. The plan must align with the north star.
 - **Existing plans** — inspect the current owner's selected plans or an explicit prior-session artifact validated through `../_shared/source-guide.md`. Use a selected scoped artifact pointer for cross-session discovery; never select latest or scan other session trees. Read project/legacy planning directories only when explicitly selected. Do not duplicate or contradict the selected authority.
+- **Earlier notes** — what was already decided on this topic: follow [earlier notes](../_shared/earlier-notes.md) and put its line into `## Context`. Not with `--reforge`.
 - **Codebase state** — read the actual code in the target area. Plans based on assumed architecture drift on contact with reality.
 - **Prior art** — in chat-only mode, use read-only tools with query arguments directly and return bounded summaries; do not allocate command files. For persisted output, write the keywords to `<keywords-file>`, a file in `<scratch>` (`../_shared/orchestration-guide.md` §1), with the Write tool, then `git log --all --oneline --grep="$(cat <keywords-file>)"` for past attempts. Check closed issues and merged PRs for context on what was tried before.
 

@@ -419,7 +419,12 @@
         "cursor"
       ],
       "path": "skills/forge/SKILL.md",
-      "requires": [],
+      "requires": [
+        {
+          "cli": "claudron",
+          "reason": "Optional — only the look for earlier notes; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1 and the skill goes on"
+        }
+      ],
       "requires_context": null
     },
     "github-activity-report": {
@@ -494,7 +499,12 @@
         "cursor"
       ],
       "path": "skills/investigate-app/SKILL.md",
-      "requires": [],
+      "requires": [
+        {
+          "cli": "claudron",
+          "reason": "Optional — only the look for earlier notes; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1 and the skill goes on"
+        }
+      ],
       "requires_context": null
     },
     "ironclad": {
@@ -521,7 +531,12 @@
         "cursor"
       ],
       "path": "skills/kindle/SKILL.md",
-      "requires": [],
+      "requires": [
+        {
+          "cli": "claudron",
+          "reason": "Optional — only the look for earlier notes; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1 and the skill goes on"
+        }
+      ],
       "requires_context": null
     },
     "modal": {
@@ -799,7 +814,12 @@
         "cursor"
       ],
       "path": "skills/weigh-development-paths/SKILL.md",
-      "requires": [],
+      "requires": [
+        {
+          "cli": "claudron",
+          "reason": "Optional — only the look for earlier notes; without Claudron that look degrades per the standard notice in ../_shared/claudron-engine.md §3.1 and the skill goes on"
+        }
+      ],
       "requires_context": null
     },
     "worktree": {
@@ -904,13 +924,14 @@
     "scripts/worktree_prune.py": "f5abfb75c916d935de78511fb6252117343b3f2058e9781049f0f3b1ac6d3700",
     "skills/_shared/audit-lens-contract.md": "f72d29192695caa78603722e2d42cc9f0fbf483a1999b414d7ab3710af9f7301",
     "skills/_shared/claudna-root.md": "a6a996a3011d47526b732f8e9062ca7056505733d2d07e92cb68bfd58ae09634",
-    "skills/_shared/claudron-engine.md": "c42c2ad652bee1779c905729cfb164f2782d0855b6095ab80de371730e7b61f1",
+    "skills/_shared/claudron-engine.md": "890605a2851822cc172845df85e1e2e0610e4aa73374dfff13de2505b1e6de2a",
     "skills/_shared/codex-tools.md": "598cbb9211c967626999c1ae9d3fd08e037083781f27c747c3b2053ae381e9ba",
     "skills/_shared/contracts/lens-result-contract.md": "eb79a1903f0ab1ed2f4ce6a865a370679659e1ea88c3f341b53d92e5b7c094dd",
     "skills/_shared/contracts/polish-result.md": "2fc92594e1137ab53c2ea5a1f6de4f40fc67feb939940f73aa583bc1060560b3",
     "skills/_shared/contracts/referee-handoff.md": "80eb8bc7ff8d143fdc87cbc79ac55dd4c00d33fcc3cab42f6490896f00f7afc5",
     "skills/_shared/contracts/synthesis-contract.md": "f4a36a4738d7ac3ac63a9e51c274af06cccacd476b101554ef5e0ddd0e3bbc3e",
     "skills/_shared/documentation-standard.md": "74220b079783b9e2c2bacd9c35bb3c09290d5acd6c1f8c37465c2971c3df647f",
+    "skills/_shared/earlier-notes.md": "2ad7212775f39dade68b6b522c4623ceb387224728d1520dfd56c95270e2c029",
     "skills/_shared/infra-cli-contract.md": "820e5db70c7b6da88cc97fa0fadf7b4013130f25c881c24e2c10347be1b935db",
     "skills/_shared/orchestration-guide.md": "0ff2b9df0198957d465261d9c8a9f9236e617d8d6be79e2f0a32b8fdd79b4566",
     "skills/_shared/output-guide.md": "eb43d61b96db708d1dd7e010af9397824e5084da4a4e9143f88642369580a174",
@@ -986,7 +1007,7 @@
     "skills/file-github-issue/SKILL.md": "5fe653e35af2b5aeca9b7780206c5b2c6e8c8bb7fd1d594be97711d5912f6ba8",
     "skills/file-github-issue/body-template.md": "fadd297c18c5a72635aeb396e5bac5f105296e22e5039d58d898fc3495bd3714",
     "skills/find-skills/SKILL.md": "ad38f603f99e6ca0dac405bd6a636b05811723851f3f4dbcde014111664b7b01",
-    "skills/forge/SKILL.md": "76ec769966b0eada2e192ab8ae490ebeac3f8628ca70bdb9806bc91949cce0df",
+    "skills/forge/SKILL.md": "a215f0cfb52e55a6220a92c17b51121c0b3c76cf44c0a60420c0f99c0e38654c",
     "skills/github-activity-report/SKILL.md": "88ab8797c75a3c541be21cef104992cd3eb1c7153d9155b95f410696199be737",
     "skills/github-activity-report/crawl.sh": "627b968f735b62ec55c98a814111ac19c4550e4c60919471b8799fa7513b025e",
     "skills/heist/SKILL.md": "20984b93d8867a6d802fa5908e592944c8f31c860dd5f77e8028d5fbef1ea073",
@@ -998,7 +1019,7 @@
     "skills/init-project/references/AGENTS_MD_TEMPLATE.md": "b43e3f08cf7ee50540d3464a2653eb7eec712110232cb01e56f1efc6a36e7bc0",
     "skills/init-project/references/CHANGELOG_TEMPLATE.md": "aca0763c2c50b4f8c4687a94c1761a081d95de07172972c8dd6ca498575989f4",
     "skills/init-project/references/CLAUDE_MD_TEMPLATE.md": "963784ef78464a7d00edff610b0ba2cc36a10c6ab9de510c3515efbe6b8106e0",
-    "skills/investigate-app/SKILL.md": "65fb2b1d7ad680002f7958df3d21321e44fb58853bf69df7d4fa67b444672667",
+    "skills/investigate-app/SKILL.md": "608c8a54fd15b7605dd9806faeeeeb171cea9c784f00154b4400ad2271a05060",
     "skills/investigate-app/defense-in-depth.md": "83b2e5511712640a76abefeeb8fa8d34aef5c2405da64e7c7faad01dd0c982bc",
     "skills/investigate-app/evidence-gathering-checklist.md": "99a8a4dd92c29e33d3523be65c08f42f65e92b543ec802b4640065bc4ed7727d",
     "skills/investigate-app/platform-detection-reference.md": "df098450b23fd332316648514b91451c960ccd4671cb4738af88bc2540462bff",
@@ -1011,7 +1032,7 @@
     "skills/ironclad/lenses/plan-health-audit.md": "450e55e6707e8c411cadf6702c69cf87863e3372e5f61a8c2a93031841ae6609",
     "skills/ironclad/lenses/precedent-check.md": "b1a78bb8286abe0bd13f9709d5b3fc65d0af087221f5aa118ee9393e49fbc843",
     "skills/ironclad/synthesis-handoff.md": "bbc1412c6b4d0c57562bffe8db016409ef132ebcc1c915c2c6dcb07b8964c64c",
-    "skills/kindle/SKILL.md": "a99316bfa2a466471c76cf3009d3ea07cd5bf032ad1691a3ffde0b5cd9dc41fe",
+    "skills/kindle/SKILL.md": "41fac33f864f47beeeb50c313f6f430a41c6ab89195e8fe61a7dc282da7e9118",
     "skills/modal/SKILL.md": "b9c311218b1cee1ee9d6d28c240193bb2c49261b80b0b1f502f64a92caa59917",
     "skills/modal/deploy.md": "ca592ed19df7fd329a2c6f4f2b7b6355ef68cff4617c2e4f34a81161c7a91fef",
     "skills/modal/logs.md": "7b1042c745b740cf124da45dc19417a9a13039607d09eb673ec9ae3eb0e2152a",
@@ -1065,7 +1086,7 @@
     "skills/vercel/logs.md": "8834192c4517e874ecb5f167ddf98858a510e4c889a9acfb9795f0ec9f9ce869",
     "skills/vercel/status.md": "f8e68bd8240de7a26a888fccfb1e79f1a9a344db44e3a752ed31175e9d924c14",
     "skills/verify-completion/SKILL.md": "8ead1f37e9e0ee45cd317d75146b632eb94bc5d8f7d56cd5818aaedf1b778226",
-    "skills/weigh-development-paths/SKILL.md": "75cc4f2cb50bc2cc9d00ebac9c6dea55eff222c26fd4fd33148d9f23df8eba04",
+    "skills/weigh-development-paths/SKILL.md": "a2da5450bb0ee20d44d0d2e2656d82384a09350c66b465e1e95d6bfc6ee8ee26",
     "skills/worktree/SKILL.md": "283275e8ff34f805feb1055f57aa8dc6b855476b4756ecaaf956d748e2d96184",
     "skills/worktree/bootstrap-commands.md": "0bb43b2a49fb014977b7ed4af77b01bcb8e5599225af27950eb5fc0184d7f3ae",
     "skills/worktree/common-pitfalls.md": "fb45ffacae7284a96245f6ddd349c0819fbc2b98fab591074ecdb1f483ed9524",

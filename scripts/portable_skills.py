@@ -15,8 +15,8 @@ SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 # These entries interleave interactive instructions with other modes. Review even
 # changes outside the excerpts, e.g. a new prerequisite or a change to session output.
 PLANNING_SOURCES = {
-    "weigh-development-paths": "75cc4f2cb50bc2cc9d00ebac9c6dea55eff222c26fd4fd33148d9f23df8eba04",
-    "forge": "76ec769966b0eada2e192ab8ae490ebeac3f8628ca70bdb9806bc91949cce0df",
+    "weigh-development-paths": "a2da5450bb0ee20d44d0d2e2656d82384a09350c66b465e1e95d6bfc6ee8ee26",
+    "forge": "a215f0cfb52e55a6220a92c17b51121c0b3c76cf44c0a60420c0f99c0e38654c",
     "adversarial-review": "3aa0b35950920df336a3c547b684f13ea9528d32033a4cd6d5896123c85e6dbc",
     "product-vision": "41c87bfc9089c61e4f86c66af49a9927229452029ba77f877172043bec5faf50",
     "product-enhance": "3119fe918bb7cad933eb18422668246e95d2dfe6da7e9839b3fae3d7fb78b916",
@@ -40,7 +40,7 @@ DIAGNOSTIC_SOURCES = {
     "skills/audit/access-path/access-path.md": "b9225f3207c31b9fdd7526704c4b9ba3b25fa64ff04220645a09d11689ac660e",
     "skills/audit/access-path/scan-categories.md":
         "1918a681e4730fa0ea36391b3be5562cc0c972b7db270450d4b529faf9ae5d53",
-    "skills/investigate-app/SKILL.md": "65fb2b1d7ad680002f7958df3d21321e44fb58853bf69df7d4fa67b444672667",
+    "skills/investigate-app/SKILL.md": "608c8a54fd15b7605dd9806faeeeeb171cea9c784f00154b4400ad2271a05060",
     "skills/investigate-app/evidence-gathering-checklist.md":
         "99a8a4dd92c29e33d3523be65c08f42f65e92b543ec802b4640065bc4ed7727d",
     "skills/investigate-app/root-cause-tracing.md":
@@ -740,7 +740,10 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
             "portable source outside shared scope")
     # The pinned audit source needs gh only for filing and repo-health.
     # Neither operation is part of the two portable lenses.
-    requirements = {"claudron": ["claudron>=0.2"], "audit": ["gh"]}
+    # The three planning sources need claudron only to look for earlier notes,
+    # which the portable editions leave out.
+    requirements = {"claudron": ["claudron>=0.2"], "audit": ["gh"], "forge": ["claudron"],
+                    "weigh-development-paths": ["claudron"], "investigate-app": ["claudron"]}
     texts = {}
     roles = {}
     for path in INPUTS:
