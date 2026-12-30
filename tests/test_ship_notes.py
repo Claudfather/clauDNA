@@ -7,6 +7,7 @@ data, and what never goes into the draft by itself.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -42,7 +43,7 @@ def test_it_ends_with_a_draft_and_writes_nothing():
 def test_it_starts_from_a_named_point_else_the_last_tag_else_it_asks():
     notes = _section("Notes mode")
     assert "`since <tag|date>`: from there." in notes
-    assert "git describe --tags --abbrev=0 origin/<default>" in notes
+    assert "git describe --tags --abbrev=0 'origin/<default>'" in notes
     assert "No tag: ask once for a tag or date. With `--auto`, take the last thirty days and say so" in notes
     assert "drop each one the tag already holds" in notes
 
@@ -63,3 +64,74 @@ def test_what_never_goes_into_the_draft_by_itself():
             "public, or how a security fix works.") in notes
     assert "A security fix gets no line until the person says." in notes
     assert "naming the pull request and the kind, not the name or the detail" in notes
+
+
+def _paragraph(start: str) -> str:
+    [found] = [p for p in _section("Notes mode").split("\n\n") if p.startswith(start)]
+    return found
+
+
+def test_the_default_branch_is_found_once_and_in_one_way():
+    notes = _section("Notes mode")
+    assert notes.count("git ls-remote --symref origin HEAD") == 1
+    assert "'+refs/heads/<default>:refs/remotes/origin/<default>'" in notes
+
+
+def test_a_tag_starts_at_the_oldest_commit_it_lacks():
+    notes = _section("Notes mode")
+    assert "`git log --first-parent --format=%cI 'refs/tags/<tag>'..'origin/<default>'`" in notes
+    assert "the earliest date" in notes
+    assert "git log -1 --format=%cI" not in notes
+    assert "A shallow clone (`git rev-parse --is-shallow-repository` prints `true`)" in notes
+
+
+def test_the_list_command_carries_no_text_of_its_own():
+    notes = _section("Notes mode")
+    assert '--search "sort:updated-desc"' in notes
+    assert "keep those whose `mergedAt` is at or after" in notes
+
+
+def test_a_tag_is_quoted_in_every_git_command():
+    commands = [c for c in re.findall(r"`(git [^`]*)`", _section("Notes mode")) if "<tag>" in c]
+    assert len(commands) >= 2
+    for command in commands:
+        assert command.count("<tag>") == command.count("'refs/tags/<tag>'"), command
+    assert _section("Notes mode").count("A name that holds a `'` goes into no command") == 2
+
+
+def test_a_named_start_that_is_not_there_stops():
+    notes = _section("Notes mode")
+    assert "A named tag that isn't there, or a date you can't read as one: say so in one sentence and stop." in notes
+
+
+def test_the_outcomes_with_auto():
+    auto = _paragraph("With `--auto`, ask nothing")
+    assert "`blocked` when GitHub can't be read or a named tag, date or branch can't be used" in auto
+    assert "`needs-input` when a question stands under the draft" in auto
+    assert "else `completed`" in auto
+    assert "bypassed" not in _section("Notes mode")
+    assert 'keep to the same "Never in the draft"' in auto
+
+
+def test_an_empty_period_is_completed_and_said():
+    notes = _section("Notes mode")
+    assert "Nothing merged since the start: say so in one sentence and stop." in notes
+    assert "When nothing was merged, that is `completed`, and the summary says so." in notes
+
+
+def test_no_figure():
+    assert 'No figure, and no "faster", "cheaper" or "more reliable", even where one says so.' in _section("Notes mode")
+
+
+def test_what_is_passed_on_and_what_its_heading_names():
+    notes = _section("Notes mode")
+    assert "\"Only the heading and the lines are the text to pass on.\"" in notes
+    assert "a heading that names the tag, or the date" in notes
+    assert 'where the tag\'s name holds something from "Never in the draft"' in notes
+    assert "saved as a document with its header (`title`, `type`, `status`, `owner`, `created`)" in notes
+
+
+def test_the_configuration_row_names_notes_mode():
+    [row] = [line for line in (REPO / "CONFIGURATION.md").read_text(encoding="utf-8").splitlines()
+             if line.startswith("| [ship](skills/ship/SKILL.md) |")]
+    assert "notes mode" in row

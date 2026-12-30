@@ -140,7 +140,7 @@ word, the help may be shown instead; send it again in other words.
 | [recall](skills/recall/SKILL.md) | `--project` `--limit` `--full` `--include-stale` | Select scope, results per tier, full text and stale notes. |
 | [review-work](skills/review-work/SKILL.md) | `--private` | Review pinned PRs without prompting or posting. |
 | [session](skills/session/SKILL.md) | `--auto` `--group` `--since` `--repo` `--bot` `--limit` `--json` `--wait-closed` | Choose interaction, filter [history](skills/session/history.md), group recurring failures or request structured output. |
-| [ship](skills/ship/SKILL.md) | `--auto` `--admin` | In merge mode, choose interaction and request scoped admin use. Checks still apply. |
+| [ship](skills/ship/SKILL.md) | `--auto` `--admin` | In merge mode, choose interaction and request scoped admin use. Checks still apply. In notes mode, `--auto` asks nothing. |
 | [worktree](skills/worktree/SKILL.md) | `--apply` `--strip-node-modules` | Prune previews by default. Check the removal list before applying or stripping dependencies. |
 
 For positional modes and prerequisites, use the [full skill catalog](documentation/guides/PACKAGE_SUPPORT.md#declared-support). For an individual store operation run `python3 -B "<loaded-package>/lib/claudna/session_store" --help`, then the selected verb with `--help`. Those arguments apply only to that command.
