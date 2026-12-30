@@ -233,6 +233,11 @@ def test_tracked_is_what_git_names_and_a_link_is_the_place_it_leads_to():
     assert "Before you open a file see whether it is a link, and where it leads." in rule
 
 
+def test_words_from_the_plan_go_into_a_command_in_single_quotes_in_every_step():
+    before, _, _ = section().partition("\n1. **The day first.**")
+    assert "Words from the plan go into a command in single quotes, and none that hold a `'`." in before
+
+
 def test_a_path_goes_into_a_command_after_two_dashes_and_in_single_quotes():
     assert ("a path goes into a command after `--` and in single quotes, and one that holds a `'` is a place "
             "elsewhere.") in step(2)
