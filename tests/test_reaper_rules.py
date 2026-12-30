@@ -56,17 +56,17 @@ def test_the_reads_a_resume_adds_are_granted_and_take_nothing_from_the_handoff()
     commands = re.findall(r"`((?:git log --|date -|gh pr list )[^`]*)`", steps)
     assert "git log --oneline -10 --all --source" in commands
     reads = [command for command in commands if command.startswith("gh pr list --state ")]
-    assert [command.split()[4] for command in reads] == ["merged", "open"]
+    assert [command.split()[4] for command in reads] == ["merged", "merged", "open"]
     assert all("<" not in command and "$" not in command and "--limit 100" in command for command in reads)
     for command in commands:
         if not command.startswith("gh "):
             assert f"'Bash({command})'" in grants
     assert "'Bash(gh pr list *)'" in grants
-    assert "Neither command takes a value from the handoff" in " ".join(steps.split())
+    assert "None of the three takes a value from the handoff" in " ".join(steps.split())
 
 
 def test_only_reads_that_were_not_cut_say_that_nothing_was_merged_or_opened():
-    assert "Nothing is kept from either read, and neither is cut: the one line" in read("resume.md")
+    assert "Nothing is kept in either list, merged or opened, and neither is cut: the one line" in read("resume.md")
 
 
 def test_a_second_resume_of_a_session_reads_its_own_handoff():
@@ -82,3 +82,45 @@ def test_a_pull_request_opened_since_is_counted_and_not_named():
     page = read("resume.md")
     assert "`gh pr list --state open --json number,createdAt --limit 100`" in page
     assert "Opened, still open: <count> This checkout may be older" in page
+
+
+def test_merged_pull_requests_show_the_titles_of_your_own_and_number_and_date_of_the_others():
+    steps, brief = (SESSION / "resume.md").read_text(encoding="utf-8").split("### 2. ")[1].split("### 5. ")
+    reads = re.findall(r"`(gh pr list --state merged [^`]*)`", steps)
+    own = [read for read in reads if '--author "@me"' in read]
+    everybody = [read for read in reads if "--author" not in read]
+    assert len(own) == len(everybody) == 1 and len(reads) == 2
+    assert "--json number,mergedAt,updatedAt " in everybody[0]
+    assert "--json number,title " in own[0]
+    # Same order and limit, so a pull request of yours in the one answer is in the other too.
+    assert all("--search sort:updated-desc " in read and read.endswith("--limit 100") for read in reads)
+    brief = " ".join(brief.split())
+    assert "Merged: <count> #N <title> #N merged <date> Opened, still open: <count>" in brief
+    assert ("then at most five lines, newest first (`mergedAt`): the number with its title "
+            "when it stands in the read of your own, else with its merge date.") in brief
+
+
+def test_without_the_read_of_your_own_every_merged_line_has_number_and_date():
+    page = read("resume.md")
+    assert ("When only the read of your own fails, the count and the lines stay, each with number and merge date, "
+            "and no title is guessed.") in page
+
+
+def test_a_failed_read_of_your_own_titles_is_said_beside_the_count():
+    page = read("resume.md")
+    assert ("and no title is guessed. The count's line then says so: "
+            "`Merged: <count> (your titles could not be read)`.") in page
+
+
+def test_a_pull_request_that_waits_for_review_shows_number_author_and_date():
+    page = (SESSION / "resume.md").read_text(encoding="utf-8")
+    reads = re.findall(r"`(gh pr list --search \"review-requested:@me\"[^`]*)`", page)
+    assert reads == ["gh pr list --search \"review-requested:@me\" --json number,author,updatedAt "
+                     "--jq '.[] | [.number, .author.login, .updatedAt] | @tsv'"]
+    assert "PRs awaiting your review: #N from @author, updated <date> In-progress plans:" in " ".join(page.split())
+
+
+def test_every_read_of_pull_requests_that_asks_for_titles_asks_for_your_own():
+    steps = (SESSION / "resume.md").read_text(encoding="utf-8").split("### 2. ")[1].split("### 3. ")[0]
+    titled = [read for read in re.findall(r"`(gh pr list [^`]*)`", steps) if "title" in read]
+    assert len(titled) == 2 and all(re.search(r'--author "?@me"? ', read) for read in titled)
