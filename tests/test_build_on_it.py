@@ -122,6 +122,63 @@ def test_the_dates_are_those_of_the_assignment_and_the_in_progress_label():
     assert answers(program("timeline"), events) == ["assigned 2026-01-02 kim", "labeled 2026-01-03 "]
 
 
+def pulls(*bodies):
+    """One open pull request of this repository for each body."""
+    return [{"number": i, "author": {"login": "kim"}, "createdAt": "2026-01-02T03:04:05Z", "headRefName": f"fix/{i}",
+             "body": body} for i, body in enumerate(bodies, 1)]
+
+
+@needs_jq
+def test_a_closing_pull_request_is_listed_with_its_repository():
+    linked = {"closedByPullRequestsReferences": [
+        {"number": 40, "repository": {"name": "api", "owner": {"login": "acme"}}}]}
+    assert answers(program("closedByPullRequestsReferences"), linked) == ["acme/api 40"]
+
+
+def test_a_closing_pull_request_is_read_in_its_own_repository():
+    [command] = [line for line in commands() if line.startswith("gh pr view")]
+    assert '--repo "<pr-repo>"' in command
+    page = flat()
+    assert "One in another repository never counts as yours." in page
+    assert "https://github.com/<pr-repo>/pull/<n>" in page
+
+
+@needs_jq
+def test_the_list_reads_the_full_address_of_the_issue():
+    listed = pulls("Part of https://github.com/o/r/issues/12", "Closes https://github.com/o/r/issues/12.",
+                   "Part of https://github.com/o/r/issues/120", "Part of https://github.com/other/repo/issues/12",
+                   "see https://github.com/o/r/issues/12")
+    assert answers(program("gh pr list"), listed) == ["listed 5", "1 kim 2026-01-02 fix/1", "2 kim 2026-01-02 fix/2"]
+
+
+@needs_jq
+def test_a_date_in_a_branch_name_is_not_the_number():
+    names = ["chore/2026-12-30", "backup-2025-12-01-data", "fix/12-2026-12-30"]
+    refs = [{"ref": f"refs/heads/{name}", "object": {"sha": f"s{i}"}} for i, name in enumerate(names)]
+    assert answers(program("matching-refs"), refs) == ["s2 fix/12-2026-12-30"]
+
+
+@needs_jq
+def test_the_label_read_prints_fixed_words_and_no_label_name():
+    jq = program("--json labels")
+    names = ["bug", "In progress: ask first", "in-progress"]
+    assert answers(jq, {"labels": [{"name": name} for name in names]}) == ["in-progress label"]
+    assert answers(jq, {"labels": [{"name": "bug"}]}) == []
+
+
+def test_after_a_yes_the_work_goes_where_nobody_is():
+    page = flat()
+    rule = ("After a yes, go on with the pull request or branch that counts as yours. Where there is none, make a new "
+            "branch with a name that none of the branches found has, and open a pull request of its own.")
+    assert page.index("Go on anyway?") < page.index(rule)
+
+
+def test_a_second_date_and_a_gone_account_are_read_as_such():
+    page = flat()
+    assert "Where a read gives two dates for one sign, take the last." in page
+    assert "An author that reads `app/` and nothing more is an account that is gone." in page
+
+
 def test_it_asks_once_and_only_for_a_sign():
     page = flat()
     assert "Somebody may already be on #<number>. Go on anyway?" in page
