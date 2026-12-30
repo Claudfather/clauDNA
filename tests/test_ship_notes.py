@@ -179,13 +179,14 @@ def test_replies_follow_the_draft_and_nothing_is_posted():
 
 
 def test_a_reply_holds_no_word_from_an_issue():
-    _says("`gh issue view <number> --json state,stateReason,author,url`", "no title, no text, no comments",
-          "It holds no word from the issue, no name and no handle.")
+    _says("`gh issue view <number> --json state,stateReason,author --jq "
+          "'{state, stateReason, login: .author.login, bot: .author.is_bot}'`",
+          "no title, no text, no comments", "It holds no word from the issue, no name and no handle.")
 
 
 def test_who_gets_no_reply_is_counted_by_kind():
     _says("a count by kind", "an issue you filed", "one a bot filed", "left out as internal",
-          "held back with a question", "closed as completed", "this repository's issues")
+          "held back with a question", "one that isn't closed as completed", "this repository's issues")
 
 
 def test_a_read_that_fails_never_reads_as_none():
@@ -194,7 +195,12 @@ def test_a_read_that_fails_never_reads_as_none():
 
 
 def test_of_several_merges_the_last_counts():
-    _says("An issue closed by more than one of the pull requests: take the merge that came last.")
+    _says("An issue closed by more than one of the pull requests: take the merge that came last.",
+          "When any of them was held back with a question, there is no reply.")
+
+
+def test_a_login_of_app_alone_is_an_author_that_cannot_be_read():
+    _says("A login of `app/` alone is an author that can't be read.")
 
 
 def test_without_any_tag_the_reply_says_fixed():
@@ -205,18 +211,25 @@ def test_before_the_release_there_are_no_replies():
     _says("no replies, one line instead: run it again after the release, with `since` and the tag before it.")
 
 
-def test_the_version_is_the_oldest_tag_that_holds_the_fix():
-    _says("`git tag --sort=creatordate --contains <merge commit>`", "40 characters of `0-9a-f`",
-          "`Fixed, not in a release yet.`")
+def test_the_version_is_the_first_full_version_that_holds_the_fix():
+    _says("is the first full version in the list that `git tag --sort=creatordate --contains <merge commit>` prints",
+          "Pass over a name such as `latest`, `v1` or `v1.4.0-rc.1` when a full version follows it; "
+          "with none, take the first line.", "40 characters of `0-9a-f`",
+          "Each merge that no tag holds, while others are released: `Fixed, not in a release yet.`")
+
+
+def test_a_tag_name_kept_out_of_the_draft_is_left_for_the_person():
+    _says("or when the tag's name holds something from \"Never in the draft\", leave `<version>` for the person.")
 
 
 def test_the_upgrade_line_is_the_readmes_at_that_tag_and_is_never_run():
     _says("`git show 'refs/tags/<tag>':README.md`", "shown as text and never run", "more than one that differ",
-          "`<how to get it>`", "Guess nothing.")
+          "or one that names another version than `<tag>`: write `<how to get it>`", "Guess nothing.")
 
 
-def test_the_address_is_built_from_the_name_and_the_number():
-    _says("`https://github.com/<owner>/<repo>/issues/<number>`", "never taken from a text")
+def test_the_address_is_the_repositorys_own_with_the_number():
+    _says("`gh repo view --json nameWithOwner,url`", "`<url>/issues/<number>`", "never taken from a text")
+    assert "github.com" not in _replies()
 
 
 def test_the_configuration_row_names_notes_mode():
