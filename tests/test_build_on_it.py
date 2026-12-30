@@ -51,9 +51,10 @@ def test_the_step_stands_before_any_work_on_an_issue():
 
 
 def test_every_command_only_reads():
-    assert len(commands()) >= 9 and not any(line.startswith("git ") for line in commands())
+    assert len(commands()) >= 10
     for command in commands():
-        assert command.startswith(READS), command
+        # The one git command lists the branches here; other forms of it can change them.
+        assert command.startswith(READS) or command == "git branch --list", command
         assert not re.search(r" (-X|--method|-f|-F|--field|--raw-field|--input)[ =]", command), command
 
 
@@ -91,6 +92,28 @@ def test_a_closing_pull_request_counts_only_while_it_is_open():
 
 
 @needs_jq
+def test_the_list_does_not_print_the_branch_name_of_a_pull_request_from_a_fork():
+    listed = [{"number": i, "author": {"login": "kim"}, "createdAt": "2026-01-02T03:04:05Z",
+               "headRefName": "fix/12", "isCrossRepository": fork, "body": "Part of #12"}
+              for i, fork in ((1, True), (2, False))]
+    assert answers(program("gh pr list"), listed) == [
+        "listed 2", "1 kim 2026-01-02 a fork's branch", "2 kim 2026-01-02 fix/12"]
+
+
+@needs_jq
+def test_a_closing_pull_request_from_a_fork_comes_without_its_branch_name():
+    one = {"number": 7, "state": "OPEN", "author": {"login": "kim"}, "createdAt": "2026-01-02T03:04:05Z",
+           "headRefName": "fix/12", "isCrossRepository": True}
+    assert answers(program("gh pr view"), one) == ["7 kim 2026-01-02 a fork's branch"]
+
+
+def test_both_pull_request_reads_ask_whether_it_comes_from_a_fork():
+    for read in ("gh pr list", "gh pr view"):
+        [command] = [line for line in commands() if line.startswith(read)]
+        assert "isCrossRepository" in command.split(" --jq ")[0], command
+
+
+@needs_jq
 def test_the_dates_are_those_of_the_assignment_and_the_in_progress_label():
     events = [{"event": "assigned", "created_at": "2026-01-02T00:00:00Z", "assignee": {"login": "kim"}},
               {"event": "labeled", "created_at": "2026-01-03T00:00:00Z", "label": {"name": "In Progress"}},
@@ -110,7 +133,16 @@ def test_your_own_work_is_not_somebody():
     page = flat()
     assert "Goes on with your pull request #<n>." in page and "Goes on with your branch `<name>`." in page
     assert "If your login can't be read, count each sign as somebody else's" in page
-    assert "checked out" not in page  # a branch you only look at is not yours
+
+
+def test_a_login_alone_does_not_make_a_branch_or_pull_request_yours():
+    page = flat()
+    assert "git branch --list" in commands()
+    assert "counts as yours only when this checkout has its branch" in page
+    assert "a `+` marks a branch that is checked out in another worktree" in page
+    assert "under your own login too" in page
+    assert "a branch or pull request that counts as yours" in page  # what the label rests on
+    assert "Bash(git branch " in raw("SKILL.md")
 
 
 def test_a_read_that_fails_or_is_cut_never_counts_as_nobody():

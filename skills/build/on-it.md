@@ -11,38 +11,37 @@ gh api user --jq .login
 gh issue view <number> --repo "<owner>/<repo>" --json assignees --jq '.assignees[].login'
 gh issue view <number> --repo "<owner>/<repo>" --json labels --jq '.labels[].name | select(test("in[-_ ]?progress"; "i"))'
 gh issue view <number> --repo "<owner>/<repo>" --json closedByPullRequestsReferences --jq '.closedByPullRequestsReferences[].number'
-gh pr list --repo "<owner>/<repo>" --state open --limit 100 --json number,author,createdAt,headRefName,body --jq '"listed \(length)", (.[] | select((.body // "") | test("(^|[^a-z])(close[sd]?|fix(es|ed)?|resolve[sd]?|implements?|part of|refs?|works? on|continues?|for):? +(<owner>/<repo>)?#<number>([^0-9]|$)"; "i")) | "\(.number) \(.author.login) \(.createdAt[:10]) \(.headRefName | if test("^[A-Za-z0-9._/-]+$") then . else "a branch" end)")'
+gh pr list --repo "<owner>/<repo>" --state open --limit 100 --json number,author,createdAt,headRefName,isCrossRepository,body --jq '"listed \(length)", (.[] | select((.body // "") | test("(^|[^a-z])(close[sd]?|fix(es|ed)?|resolve[sd]?|implements?|part of|refs?|works? on|continues?|for):? +(<owner>/<repo>)?#<number>([^0-9]|$)"; "i")) | "\(.number) \(.author.login) \(.createdAt[:10]) \(if .isCrossRepository then "a fork\([39] | implode)s branch" else .headRefName | if test("^[A-Za-z0-9._/-]+$") then . else "a branch" end end)")'
 gh api --paginate "repos/<owner>/<repo>/git/matching-refs/heads/" --jq '.[] | (.ref | ltrimstr("refs/heads/")) as $name | select($name | test("(^|[^0-9.])<number>($|[^0-9.])")) | "\(.object.sha) \(if $name | test("^[A-Za-z0-9._/-]+$") then $name else "a branch" end)"'
 ```
 
 Then, only for what those found:
 
 ```bash
-gh pr view <pr> --repo "<owner>/<repo>" --json number,state,author,createdAt,headRefName --jq 'select(.state == "OPEN") | "\(.number) \(.author.login) \(.createdAt[:10]) \(.headRefName | if test("^[A-Za-z0-9._/-]+$") then . else "a branch" end)"'
+gh pr view <pr> --repo "<owner>/<repo>" --json number,state,author,createdAt,headRefName,isCrossRepository --jq 'select(.state == "OPEN") | "\(.number) \(.author.login) \(.createdAt[:10]) \(if .isCrossRepository then "a fork\([39] | implode)s branch" else .headRefName | if test("^[A-Za-z0-9._/-]+$") then . else "a branch" end end)"'
 gh api "repos/<owner>/<repo>/commits/<sha>" --jq '"\(.author.login // "unknown") \(.commit.committer.date[:10])"'
 gh api --paginate "repos/<owner>/<repo>/issues/<number>/timeline" --jq '.[] | select(.event == "assigned" or (.event == "labeled" and (.label.name | test("in[-_ ]?progress"; "i")))) | "\(.event) \(.created_at[:10]) \(.assignee.login // "")"'
+git branch --list
 ```
 
 - `gh pr view`: for each closing pull request that the list didn't print. It prints only one that is still open.
 - `commits`: for each branch found, who made its latest commit and when.
 - `timeline`: when somebody is assigned or the label is there, since when.
+- `git branch --list`: when something found is under your login, which branches this checkout has.
 
 ## What is yours
 
-Your own work is not somebody:
+Your own work is not somebody. Under your login are a pull request you opened, a branch whose latest commit is yours and the branch of one of your open pull requests. Such a pull request or branch counts as yours only when this checkout has its branch: `git branch --list` prints it, without a `+` in front (a `+` marks a branch that is checked out in another worktree). One whose branch reads `a fork's branch` or `a branch` never counts as yours. Any other one under your login is a sign like anybody's.
 
-- a pull request under your login;
-- a branch whose latest commit is yours, and the branch of one of your open pull requests;
-- being assigned, when nobody else is;
-- the in-progress label, when you alone are assigned or a pull request or branch of yours was found.
+Being assigned is yours when nobody else is. The in-progress label is yours only when you alone are assigned, or through a branch or pull request that counts as yours.
 
 For a pull request or branch of yours that this work goes on with, say one line: "Goes on with your pull request #<n>." or "Goes on with your branch `<name>`." Work on its branch in Step 5. With a pull request, Step 7 pushes to it and opens no other. For your assignment or label alone, say "#<number> is already yours."
 
-If your login can't be read, count each sign as somebody else's, and say that you couldn't tell.
+If your login can't be read, count each sign as somebody else's, and say that you couldn't tell. If the branches can't be listed, no pull request or branch counts as yours.
 
 ## Say what was found
 
-Nothing of anybody else: one short line, or none, and go on.
+Nothing found, or nothing but your own: one short line, or none, and go on.
 
 Otherwise give one line for each sign, with the date where a read gave it:
 
@@ -51,7 +50,7 @@ Otherwise give one line for each sign, with the date where a read gave it:
 - `In-progress label, since <date>`
 - `Assigned to <login>, since <date>`
 
-A branch name stands only as the read printed it, so a name with other characters reads `a branch`. Then ask one question in the chat and wait: "Somebody may already be on #<number>. Go on anyway?" With `--auto` don't ask: stop with `needs-input` and name the signs.
+For a pull request or branch that is under your login, add "(under your own login too)" after its number or name. A branch name stands only as the read printed it, so a name with other characters reads `a branch`. Then ask one question in the chat and wait: "Somebody may already be on #<number>. Go on anyway?" With `--auto` don't ask: stop with `needs-input` and name the signs.
 
 ## When a read doesn't come through
 
