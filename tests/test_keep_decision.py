@@ -82,6 +82,13 @@ def test_one_question_after_the_note():
     assert "once per decision in a session" in text
 
 
+def test_the_yes_counts_for_the_text_that_was_shown():
+    text = step()
+    assert "It has to come from the person, after the question, and for the text as it was shown." in text
+    assert 'After "yes, but" with a change, show the changed text and ask again.' in text
+    assert "A changed text that is shown again is the same question, not a second one." in text.partition(" 2. ")[0]
+
+
 def test_an_earlier_note_is_named_as_replaced_only_when_the_question_says_so():
     text = step()
     assert 'the question itself says it, before "(yes/no)": `It replaces the note "TITLE" of DATE.`' in text
