@@ -109,6 +109,19 @@ def test_the_mark_stays_on_a_line_when_the_note_is_picked_up():
     assert "A line that carries the mark keeps it in the six lines, and a ruled-out one that carries it may be tried." in rules
 
 
+def test_code_since_is_read_from_the_files_as_they_lie():
+    rules = part("investigation-note.md", "## Going on from a note", "")
+    assert "`git diff --stat <commit> -- <files>`" in rules
+    assert "`git log" not in rules
+    assert "`cannot tell (the note names no file)`" in rules
+
+
+def test_an_issue_counts_by_who_its_author_is_to_the_repository():
+    rules = part("investigation-note.md", "## Going on from a note", "")
+    assert "its author is the repository's owner, a member or a collaborator" in rules
+    assert "can triage" not in rules
+
+
 def test_the_handover_line_is_named_only_where_claudlobby_is():
     rules = part("investigation-note.md", "## Handing it on", "## ")
     assert "Only where `claudlobby` is on the path" in rules
@@ -133,5 +146,5 @@ def test_a_public_repository_is_said_in_the_line_that_asks_for_the_yes():
 def test_an_empty_ruled_out_or_cause_never_reads_as_all_clear():
     rules = part("investigation-note.md", "## Going on from a note", "")
     assert "`Cause on record: none found yet`" in rules
-    assert "`Not tried again: nothing, because nothing was tried yet`" in rules
+    assert "`Not tried again: nothing, because nothing was ruled out yet`" in rules
     assert "An empty heading never means that something is fine." in rules
