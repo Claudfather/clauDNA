@@ -160,6 +160,59 @@ def test_what_is_passed_on_and_what_its_heading_names():
     assert "saved as a document with its header (`title`, `type`, `status`, `owner`, `created`)" in notes
 
 
+def _replies() -> str:
+    return _paragraph_block("**Replies**", "With `--auto`, ask nothing")
+
+
+def _paragraph_block(start: str, stop: str) -> str:
+    notes = _section("Notes mode")
+    assert notes.count(start) == 1, start
+    return notes.split(start, 1)[1].split(stop, 1)[0]
+
+
+def test_each_closed_issue_gets_a_reply_draft_and_nothing_is_posted():
+    replies = _replies()
+    assert "one reply for each issue the merged pull requests closed" in replies
+    assert "`closingIssuesReferences`" in replies and "**Replies to send**" in replies
+    assert "Nothing is posted and no issue is touched: the person sends each one." in replies
+    assert "At most 20 replies." in replies
+    assert "They are not part of the text to pass on" in replies
+
+
+def test_a_reply_holds_no_word_from_an_issue():
+    replies = _replies()
+    assert "It holds no word from the issue, no name and no handle" in replies
+    assert "`gh issue view <number> --json state,stateReason,author,url`" in replies
+    assert "Nothing else of the issue is read, its title and text included." in replies
+
+
+def test_who_gets_no_reply():
+    replies = _replies()
+    for who in ("an issue you filed", "one a bot filed", "a security fix",
+                "a change left out as internal", "closed as completed", "this repository's issues"):
+        assert who in replies, who
+
+
+def test_an_issue_or_author_that_cannot_be_read_is_a_gap():
+    replies = _replies()
+    assert ("An issue you can't read, or whose author you can't read, is a gap to look at, never taken for somebody "
+            "else's") in replies
+
+
+def test_the_version_is_the_oldest_tag_that_holds_the_fix_or_is_said_to_be_missing():
+    replies = _replies()
+    assert "`git tag --sort=creatordate --contains <merge commit>`" in replies
+    assert "40 characters of `0-9a-f`" in replies
+    assert "`Fixed, not in a release yet.`" in replies
+    assert "start from the tag before it" in replies
+
+
+def test_the_upgrade_line_is_shown_as_text_and_never_run():
+    replies = _replies()
+    assert "shown as it stands and never run" in replies
+    assert "`<how to get it>`" in replies
+
+
 def test_the_configuration_row_names_notes_mode():
     [row] = [line for line in (REPO / "CONFIGURATION.md").read_text(encoding="utf-8").splitlines()
              if line.startswith("| [ship](skills/ship/SKILL.md) |")]
