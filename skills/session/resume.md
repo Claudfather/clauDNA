@@ -1,5 +1,7 @@
 Invoked by /claudna:session in resume mode — restore short-burst context fast at the start of a new session. Counterpart to the `handoff` mode.
 
+With `--from FILE`, follow [`resume-from-file.md`](./resume-from-file.md) instead and stop reading here.
+
 Target: under 30 seconds. With `--auto` (headless): skip step 7 (the user-focus question); import the selected legacy source silently on the first import, preserving the source. Use a verified native SID and host; if either is unavailable, stop continuity resolution and report `handoff_path: null`.
 
 ## Steps
