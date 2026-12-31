@@ -13,12 +13,12 @@ decisions, and what lies under ``investigations/``. A ``00_`` file and the
   by its file names, and its text isn't read.
 * **Private sessions** are neither shown nor counted.
 * **Went elsewhere** is what a receipt says. ``publish`` leaves them in a session,
-  in no fixed form. One counts when the same part of it holds the document's
-  path, its SHA-256, a place and a word of :data:`WENT_OUT`, each as a value of
-  its own, and no word of failure. What a slice, a finding or a review in it says
-  is said of that alone. A file in ``documentation/`` has to be there still. The
-  same bytes on a branch of a remote server, as of the last fetch, count too; Git
-  reads them and fetches nothing.
+  in no fixed form. One counts when the document's path, its SHA-256, a place and
+  a word of :data:`WENT_OUT` stand side by side in it, each as a value of its own:
+  in one object, one row or one block of lines. What stands over them, under them
+  or in another part adds nothing, but a word of failure there counts. A file in
+  ``documentation/`` has to be there still. The same bytes on a branch of a remote
+  server, as of the last fetch, count too; Git reads them and fetches nothing.
 * **Cannot tell** is said in the document's own row, with the reason: every other
   record that has its SHA-256 and names a place outside. One that names none
   says nothing.
@@ -71,7 +71,6 @@ _TAGGED = re.compile(r"^tags:.*(?:\n\s*-.*)*", re.MULTILINE)
 _RECORD_SUFFIXES = ("", ".json", ".jsonl", ".md", ".txt", ".yaml", ".yml", ".toml")
 DOCS = "documentation/"
 WENT_OUT = ("published", "posted", "exported", "uploaded")  #: the only words that say that a document went out
-RESULT = ("result", "destination")  #: the parts of a receipt that speak of its source without naming it
 _PLACES = (("the vault", re.compile(r"(?:the )?vault(?::\s.*)?", re.IGNORECASE)),
            (DOCS, re.compile(r"(?:.*/)?documentation/.*")),
            ("Notion", re.compile(r"https://(?:[\w-]+\.)*notion\.(?:so|site|com)/\S*")),
@@ -87,23 +86,23 @@ _NO_SUCCESS = re.compile(r"(?<![a-z])(?:failed|failure|fails|errors?|unknown|unc
                          r"not)(?![a-z])",
                          re.IGNORECASE)
 _HASH = re.compile(r"\b[0-9a-f]{64}\b")
-_FIELD = re.compile(r"\s*(?:[-*+]\s+)?([^:]{1,40}):[*_`]*\s+(.*)")
+_FIELD = re.compile(r"""(\s*(?:[-*+]\s+)?)([*_`]*)(["']?\w[^:*`]{0,39})(?::\2|\2:)\s+(\S.*)""")  #: "- **Name:** value"
 _AROUND = " \t\r`*\"'<>,;"
 _SERVER = re.compile(r"(?!file:)[^/\s]+:")
 
 
 class Claim(NamedTuple):
-    """What one part of a record says went out."""
+    """What one entry of a record says went out."""
     documents: set[str]
     hashes: set[str]
     places: list[tuple[str, str]]
-    kept: bool  #: it names the private area and nothing outside
 
 
 class Record(NamedTuple):
     said: str
     hashes: set[str]
     place: str | None  #: a place outside that it names, whatever it says of it
+    kept: bool  #: it says that the document went to the private area, and names nothing outside
     claims: list[Claim]
 
 
@@ -218,139 +217,110 @@ def _families(paths: list[Path]) -> list[list[Path]]:
     return found
 
 
-def _tree(text: str) -> object:
-    """A record as parts within parts: JSON as it is, any other text as blocks of lines, a row as its cells."""
+def _parts(text: str) -> object:
+    """A record as JSON, or as a list of its lines of JSON, its rows, its blocks and its other lines.
+
+    A block is lines "name: value" in one column. Any other line ends it: an empty one, a heading, a name alone, one
+    that stands further in. A list of one-line items is a block, and so is an item with more lines under its text.
+    """
     try:
         return json.loads(text)
     except (ValueError, RecursionError):
         pass
-    blocks: list[list] = [[]]
+    parts: list = []
+    block: list = []
+    column = items = 0
     for line in text.splitlines():
-        if not line.strip():
-            blocks.append([])
-        elif line.startswith("{"):
-            try:
-                blocks[-1].append(json.loads(line))
-            except (ValueError, RecursionError):
-                blocks[-1].append(line)
-        else:
-            fields = [(cell, _FIELD.fullmatch(cell)) for cell in line.split("|")]
-            cells = [{field[1].strip(_AROUND): field[2]} if field else cell for cell, field in fields]
-            blocks[-1].append(cells if len(cells) > 1 else cells[0])
-    return blocks
+        field = _FIELD.fullmatch(line.expandtabs())
+        if field:
+            item = bool(field[1].strip())
+            if not block or len(field[1]) != column or (items < len(block) if item else items > 1):
+                block, column, items = [], len(field[1]), 0
+                parts.append(block)
+            block.append((field[3], field[4]))
+            items += item
+            continue
+        block = []
+        try:
+            parts.append(json.loads(line) if line.startswith("{") else line.split("|") if "|" in line else [line])
+        except (ValueError, RecursionError):
+            parts.append([line])
+    return parts
+
+
+def _pairs(node: object) -> list[tuple[str | None, object]]:
+    """The names and values that stand side by side in a part. One without a value, ``"error": null``, says nothing."""
+    pairs = node.items() if isinstance(node, dict) else (
+        one if isinstance(one, tuple) else (None, one) for one in (node if isinstance(node, list) else [node]))
+    return [(name, inner if isinstance(inner, (dict, list)) else str(inner).rstrip(_AROUND + ".").lstrip(_AROUND))
+            for name, inner in pairs if inner]
 
 
 def _said(node: object) -> Iterator[str]:
-    """What a part says, value by value. A key without a value, such as ``"error": null``, says nothing."""
-    if isinstance(node, dict):
-        for key, inner in node.items():
-            if inner:
-                yield from _of_key(key, inner)
-                yield from _said(inner)
-    elif isinstance(node, list):
-        for inner in node:
-            yield from _said(inner)
-    elif node is not None:
-        yield str(node).rstrip(_AROUND + ".").lstrip(_AROUND)
-
-
-def _of_key(key: str, inner: object) -> tuple[str, ...]:
-    return (f"{key}:", key) if inner is True or "/" in key or key.lower() == "vault" else (f"{key}:",)
-
-
-def _told(node: object, artifacts: re.Pattern) -> tuple[list[str], bool]:
-    """What a part says of the document in it or over it, and whether it names one.
-
-    A part within it that names none, such as a slice, a finding or a review, has a result of its own: it gives its
-    words of failure and its hashes only, unless it is called one of ``RESULT``.
-    """
-    if not isinstance(node, (dict, list)):
-        said = list(_said(node))
-        return said, any(map(artifacts.fullmatch, said))
-    told, names = [], False
-    for key, inner in node.items() if isinstance(node, dict) else ((None, inner) for inner in node):
-        if key is not None and not inner:
-            continue
-        said, named = _told(inner, artifacts)
-        if key is not None:
-            said, named = [*_of_key(key, inner), *said], named or bool(artifacts.fullmatch(key))
-        if not (named or _is_result(inner, key)):
-            said = [value for value in said if _NO_SUCCESS.search(value) or _HASH.fullmatch(value)]
-        told += said
-        names = names or named
-    return told, names
-
-
-def _is_result(part: object, key: str | None) -> bool:
-    """Whether a part that names no document speaks of the one over it: a value, a line such as "Status: posted"."""
-    if not isinstance(part, (dict, list)):
-        return True
-    if key is not None:
-        return key.lower() in RESULT
-    if isinstance(part, dict):
-        return len(part) == 1
-    return any(isinstance(line, dict) and len(line) == 1 and next(iter(line)).lower() in RESULT for line in part)
-
-
-def _repeats(node: object, artifacts: re.Pattern) -> bool:
-    """Whether a list in this part names documents in more than one entry, such as the rows of a table."""
-    inner = list(node.values()) if isinstance(node, dict) else node if isinstance(node, list) else []
-    naming = [one for one in inner if any(map(artifacts.fullmatch, _said(one)))]
-    return isinstance(node, list) and len(naming) > 1 or any(_repeats(one, artifacts) for one in naming)
-
-
-def _statements(node: object, above: list[str], artifacts: re.Pattern) -> Iterator[list[str]]:
-    """What a record says of one document at a time: the largest part that names one once, and what stands over it."""
-    named = {value for value in _said(node) if artifacts.fullmatch(value)}
-    if len(named) < 2 and not _repeats(node, artifacts):
-        if named:
-            yield above + _told(node, artifacts)[0]
-        return
-    keyed = isinstance(node, dict)
-    parts = [({key: inner}, inner, [f"{key}:"]) for key, inner in node.items()] if keyed else [
-        (inner, inner, []) for inner in node]
-    apart, beside = [], []
-    for part, inner, key in parts:
-        documents = {value for value in _said(part) if artifacts.fullmatch(value)}
-        if len(documents) > 1 or _repeats(inner, artifacts):
-            apart.append((inner, key))
-        elif documents:
-            apart.append((part, []))
+    """All that a part says, name by name and value by value."""
+    for name, inner in _pairs(node):
+        if name:
+            yield f"{name}:"
+        if isinstance(inner, str):
+            yield inner
         else:
-            beside += _told(part, artifacts)[0]
-    # What stands beside one list of documents is said of them all. Beside documents one by one, it can be anybody's.
-    of_all = keyed and len(apart) == 1
-    shared = [value for value in beside if not _HASH.search(value) and (of_all or _NO_SUCCESS.search(value))]
-    for part, key in apart:
-        yield from _statements(part, above + shared + key, artifacts)
+            yield from _said(inner)
+
+
+def _sort(node: object, artifacts: re.Pattern, entries: list[tuple[list[str], list[str]]], beside: list[str]) -> None:
+    """Sort a record into its entries and what stands beside them.
+
+    An entry is a part with a document's path among its own values: these, and all that is said in it.
+    """
+    pairs = _pairs(node)
+    values = [inner for _, inner in pairs if isinstance(inner, str)]
+    if any(map(artifacts.fullmatch, values)):
+        entries.append((values, list(_said(node))))
+        return
+    beside += values + [f"{name}:" for name, _ in pairs if name]
+    for _, inner in pairs:
+        if not isinstance(inner, str):
+            _sort(inner, artifacts, entries, beside)
 
 
 def _record(text: str, titles: set[str], root: str) -> Record:
     """A file that may be a receipt, read once. A path and a listed title are no words of it."""
-    tree = _tree(text)
+    parts, artifacts = _parts(text), re.compile(re.escape(root) + r"/.*/artifacts/.*\.md")
+    entries: list[tuple[list[str], list[str]]] = []
+    beside: list[str] = []
     try:
-        said = list(_said(tree))
-        statements = list(_statements(tree, [], re.compile(re.escape(root) + r"/.*/artifacts/.*\.md")))
+        said = list(_said(parts))
+        _sort(parts, artifacts, entries, beside)
     except RecursionError:
-        said, statements = [text], []
-    claims = []
-    for values in statements:
-        inside = [value for value in values if value.startswith(root + "/")]
-        outside = [value for value in values if not value.startswith(root + "/")]
-        words = " ".join(word for value in outside if value not in titles for word in value.split() if "/" not in word)
-        if _NO_SUCCESS.search(words) or not any(value.lower() in WENT_OUT for value in outside):
-            continue
-        places = [(name, value) for name, pattern in _PLACES for value in outside if pattern.fullmatch(value)]
-        private = any(re.search(r"\bartifacts?\b(?!.*[:/])", value, re.IGNORECASE) for value in outside)
-        if not (private and places):
-            hashes = {found for value in values for found in _HASH.findall(value)}
-            kept = (private or len(inside) > 1) and not any("/" in value for value in outside)
-            claims.append(Claim(set(inside), hashes, places, kept))
-    others = "\n".join(value for value in said if not value.startswith(root + "/"))
-    words = " ".join(word for word in re.sub(re.escape(root) + r"/\S*", " ", others).split()
+        said, entries = [text], []
+
+    def failed(values: list[str]) -> bool:
+        return bool(_NO_SUCCESS.search(" ".join(
+            word for value in values if value not in titles and not value.startswith(root + "/")
+            for word in value.split() if "/" not in word)))
+
+    def private(values: list[str]) -> bool:
+        return any(re.search(r"\bartifacts?\b(?!.*[:/])", value, re.IGNORECASE) for value in values)
+
+    def went_out(values: list[str]) -> bool:
+        return any(value.lower() in WENT_OUT for value in values) and not failed(values)
+
+    others = [value for value in said if not value.startswith(root + "/")]
+    words = " ".join(word for word in re.sub(re.escape(root) + r"/\S*", " ", "\n".join(others)).split()
                      if "/" not in word or _ADDRESS.search(word))
     place = next((name for name, pattern in _MENTIONS if pattern.search(words)), None)
-    return Record("\n".join(said), set(_HASH.findall(text)), place, claims)
+    inside = {value for value in said if value.startswith(root + "/")}
+    kept = went_out(said) and (private(others) or len(inside) > 1) and not any("/" in value for value in others)
+    claims = []
+    for values, all_said in [] if failed(beside) else entries:
+        documents = {value for value in values if artifacts.fullmatch(value)}
+        outside = [value for value in values if not value.startswith(root + "/")]
+        if len(documents) > 1 or failed(all_said) or not went_out(outside) or private(outside):
+            continue
+        places = [(name, value) for name, pattern in _PLACES for value in outside if pattern.fullmatch(value)]
+        if places or not kept:
+            claims.append(Claim(documents, {found for value in values for found in _HASH.findall(value)}, places))
+    return Record("\n".join(said), set(_HASH.findall(text)), place, kept, claims)
 
 
 def _judge(document: Document, records: list[Record], published: float | None, folder: Path) -> None:
@@ -358,6 +328,7 @@ def _judge(document: Document, records: list[Record], published: float | None, f
     digest, named = hashlib.sha256(document.data).hexdigest(), str(document.path)
     older = missing = unclear = unnamed = kept = None
     for record in records:
+        kept = kept or record.kept and digest in record.hashes
         for claim in record.claims:
             if digest not in claim.hashes:
                 older = older or (claim.places and claim.hashes and named in claim.documents and claim.places[0][0])
@@ -367,8 +338,6 @@ def _judge(document: Document, records: list[Record], published: float | None, f
                     document.place = place
                     return
                 missing = True
-            elif claim.kept:
-                kept = True
             else:
                 unnamed = True
         if digest in record.hashes or (record.hashes and named in record.said):

@@ -74,7 +74,7 @@ def sha256(path: Path) -> str:
 
 
 def receipt(handle, source: Path, destination: str, status="published", name="receipt-1.json", digest=None) -> Path:
-    return put(handle, name, json.dumps({"sources": [{"path": str(source), "sha256": digest or sha256(source)}],
+    return put(handle, name, json.dumps({"path": str(source), "sha256": digest or sha256(source),
                                          "destination": destination, "status": status}))
 
 
@@ -285,7 +285,8 @@ def test_every_other_word_reads_cannot_tell(store, shop, session, word):
     ("| {path} | {digest} | " + ISSUE + " | published |", "GitHub"),
     ("Title: Why it failed\nSource: {path}\nSHA-256: {digest}\nWhere: vault\nStatus: published", "the vault"),
     ("- Source: `{path}`\n- SHA-256: `{digest}`\n\n- Result: **published**, " + ISSUE, None),
-    ("- Source: `{path}`\n- SHA-256: `{digest}`\n\n- Result: " + ISSUE + "\n- Status: **published**.", "GitHub"),
+    ("- Source: `{path}`\n- SHA-256: `{digest}`\n\n- Result: " + ISSUE + "\n- Status: **published**.", None),
+    ("- Source: `{path}`\n- SHA-256: `{digest}`\n- Result: " + ISSUE + "\n- Status: **published**.", "GitHub"),
     ("- **Source:** `{path}`\n- **SHA-256:** `{digest}`\n- **Where:** vault\n- **Status:** published", "the vault"),
     ("Plan: {path}\nSHA-256: {digest}\n\n| Slice | Issue | Status |\n|---|---|---|\n"
      "| 1 | " + ISSUE + " | published |", None),
@@ -297,6 +298,13 @@ def test_every_other_word_reads_cannot_tell(store, shop, session, word):
     ("| {path} | {digest} | " + ISSUE + " | published |\n| {path} | {digest} | vault | waiting |", "GitHub"),
     ("| {digest} | " + ISSUE + " | published |", None),
     ("Saved `{path}`, SHA-256 {digest}, published in the vault", None),
+    ("## Receipt\nSource: {path}\nSHA-256: {digest}\nWhere: " + ISSUE + "\nStatus: published\n\nOne plan.",
+     "GitHub"),
+    ("receipts:\n  - source: {path}\n    sha256: {digest}\n    where: " + ISSUE + "\n    status: published", "GitHub"),
+    ("```json\n{{\n  \"path\": \"{path}\",\n  \"sha256\": \"{digest}\",\n  \"url\": \"" + ISSUE + "\",\n"
+     "  \"status\": \"published\"\n}}\n```", "GitHub"),
+    ("The check failed.\n\nSource: {path}\nSHA-256: {digest}\nWhere: " + ISSUE + "\nStatus: published", None),
+    ("Source: {path}\nSHA-256: {digest}\nWhere: " + ISSUE + "\nStatus: published\nChecks:\n  keys: failed", None),
 ])
 def test_a_receipt_in_plain_text(store, shop, session, lines, place):
     document = put(session("one", shop), "documentation/v1.2 of the vault, not failed.md", text("Why it failed"))
@@ -304,6 +312,47 @@ def test_a_receipt_in_plain_text(store, shop, session, lines, place):
     data = look(store, shop)
     assert data["elsewhere"] == ({place: 1} if place else {})
     assert place or data["documents"][0]["cannot_tell"] == unclear("the vault" if "vault" in lines else "GitHub")
+
+
+@pytest.mark.parametrize("below", [
+    "slices:\n  - slice: 1\n    where: {issue}\n    status: published",
+    "slices:\n- slice: 1\n  where: {issue}\n  status: published",
+    "review:\n  where: {issue}\n  status: posted",
+    "review:\n\twhere: {issue}\n\tstatus: posted",
+    "result:\n  where: {issue}\n  status: published",
+    "## Slice 1\nwhere: {issue}\nstatus: published",
+    "## Slice: 1\nwhere: {issue}\nstatus: published",
+    "**Slice 1**\nwhere: {issue}\nstatus: published",
+    "**Slice 1: the queue**\nwhere: {issue}\nstatus: published",
+    "Slice 1:\nwhere: {issue}\nstatus: published",
+    "Slice 1: \nwhere: {issue}\nstatus: published",
+    "Slice 1\n-------\nwhere: {issue}\nstatus: published",
+    "\nresult: {issue}\nstatus: published",
+    "{{\"slice\": 1, \"where\": \"{issue}\", \"status\": \"published\"}}",
+])
+@pytest.mark.parametrize("above", ["plan: {path}\nsha256: {digest}\n", "- plan: {path}\n  sha256: {digest}\n",
+                                   "- plan: {path}\n- sha256: {digest}\n"])
+def test_what_stands_in_another_entry_is_not_said_of_the_document(store, shop, session, above, below):
+    document = put(session("one", shop), "a.md", text())
+    put(store.session("one"), "record.yaml", (above + below).format(
+        path=document, digest=sha256(document), issue=ISSUE))
+    assert reason(store, shop) == unclear("GitHub")
+
+
+@pytest.mark.parametrize("lines, gone", [
+    ("plan: {path}\nsha256: {digest}\n  where: {issue}\n  status: published", False),
+    ("plan: {path}\nsha256: {digest}\n- where: {issue}\n- status: published", False),
+    ("- plan: {path}\n  sha256: {digest}\n- slice: 1\n  where: {issue}\n  status: published", False),
+    ("- plan: {path}\n- sha256: {digest}\n- slice: 1\n  where: {issue}\n  status: published", False),
+    ("- plan: {path}\n  sha256: {digest}\n  where: {issue}\n  status: published", True),
+    ("- plan: {path}\n- sha256: {digest}\n- where: {issue}\n- status: published", True),
+])
+def test_an_item_with_more_lines_is_an_entry_and_so_is_a_list_of_short_ones(store, shop, session, lines, gone):
+    document = put(session("one", shop), "a.md", text())
+    put(store.session("one"), "record.yaml", lines.format(path=document, digest=sha256(document), issue=ISSUE))
+    data = look(store, shop)
+    assert data["elsewhere"] == ({"GitHub": 1} if gone else {})
+    assert gone or data["documents"][0]["cannot_tell"] == unclear("GitHub")
 
 
 @pytest.mark.parametrize("record, place", [
@@ -316,6 +365,7 @@ def test_a_receipt_in_plain_text(store, shop, session, lines, place):
     ({"slice": {"number": 1, "issue": ISSUE, "status": "published"}}, "GitHub"),
     ({"findings": [{"text": "Say it", "issue": ISSUE, "status": "posted"}]}, "GitHub"),
     ({"review": {"issue": ISSUE, "status": "posted"}}, "GitHub"),
+    ({"result": {"issue": ISSUE, "status": "published"}}, "GitHub"),
     ({"result": f"{ISSUE}#issuecomment-1", "status": "posted"}, "GitHub"),
     ({"status": "published", "links": [ISSUE]}, "GitHub"),
     ({"destination": "vault", "status": "published", "dry_run": True}, "the vault"),
@@ -342,15 +392,18 @@ WENT, KEPT = {"url": ISSUE, "status": "published"}, {"url": ISSUE, "status": "al
 
 @pytest.mark.parametrize("record, gone", [
     ([{**SOURCES[0], **WENT}, {**SOURCES[1], **KEPT}], ["a"]),
-    ({"results": [{"source": SOURCES[0], "result": WENT}, {"source": SOURCES[1], "result": KEPT}]}, ["a"]),
-    ({"{a}": {"sha256": "{A}", **WENT}, "{b}": {"sha256": "{B}", **KEPT}}, ["a"]),
+    ({"receipts": [{**SOURCES[0], **WENT}, {**SOURCES[1], **KEPT}]}, ["a"]),
+    ([{**SOURCES[0], **WENT}, {**SOURCES[1], **WENT, "error": "no answer"}], ["a"]),
+    ({"receipts": [{**SOURCES[0], **WENT}, {**SOURCES[1], **WENT}], "error": "no answer"}, []),
+    ({"results": [{"source": SOURCES[0], "result": WENT}, {"source": SOURCES[1], "result": KEPT}]}, []),
+    ({"{a}": {"sha256": "{A}", **WENT}, "{b}": {"sha256": "{B}", **KEPT}}, []),
     ("| Source | SHA-256 | Where | Status |\n|---|---|---|---|\n"
      f"| {{a}} | {{A}} | {ISSUE} | published |\n| {{b}} | {{B}} | {ISSUE} | already there |\n", ["a"]),
     ("\n".join(json.dumps(one) for one in ({**SOURCES[0], **WENT}, {**SOURCES[1], **KEPT})), ["a"]),
     ("Source: {a}\nSHA-256: {A}\nWhere: vault\nStatus: published\n\n"
      "Source: {b}\nSHA-256: {B}\nWhere: vault\nStatus: already there\n", ["a"]),
-    ({"sources": SOURCES, "destination": ISSUE, "status": "published"}, ["a", "b"]),
-    ({"sources": SOURCES, "destination": {"kind": "issue", "url": ISSUE}, "status": "published"}, ["a", "b"]),
+    ({"sources": SOURCES, "destination": ISSUE, "status": "published"}, []),
+    ({"sources": SOURCES, "destination": {"kind": "issue", "url": ISSUE}, "status": "published"}, []),
     ({"sources": SOURCES, "destination": ISSUE, "status": "published", "errors": [{"file": "b.md"}]}, []),
     ({"sources": SOURCES, "review": {"url": ISSUE, "status": "posted"}}, []),
     ({"failed": SOURCES, "destination": ISSUE, "status": "published"}, []),
@@ -381,7 +434,7 @@ def test_a_receipt_for_a_place_that_is_not_known_reads_cannot_tell(store, shop, 
 def test_what_changed_in_the_copy_is_no_result(store, shop, session):
     document = put(session("one", shop), "a.md", text())
     put(store.session("one"), "receipt.json", json.dumps({
-        "source": {"path": str(document), "sha256": sha256(document)}, "result": {"url": ISSUE, "status": "published"},
+        "path": str(document), "sha256": sha256(document), "url": ISSUE, "status": "published",
         "changes": [{"line": 3, "was": "a"}, {"line": 9, "was": "b"}]}))
     assert look(store, shop)["elsewhere"] == {"GitHub": 1}
 
@@ -389,8 +442,8 @@ def test_what_changed_in_the_copy_is_no_result(store, shop, session):
 def test_a_document_that_went_out_with_a_picture(store, shop, session):
     document = put(session("one", shop), "a.md", text())
     put(store.session("one"), "receipt.json", json.dumps({
-        "sources": [{"path": str(document), "sha256": sha256(document)}, {"path": "queue.png", "sha256": "0" * 64}],
-        "destination": ISSUE, "status": "published"}))
+        "receipts": [{"path": str(document), "sha256": sha256(document), **WENT},
+                     {"path": "queue.png", "sha256": "0" * 64, **WENT}]}))
     assert look(store, shop)["elsewhere"] == {"GitHub": 1}
 
 
@@ -461,8 +514,19 @@ def test_publish_without_a_record_reads_cannot_tell_when_it_ran_after_the_file(s
                                       "tool_response": {"success": True}},
                       store=store, env=CLI_ENV, host=boundaries.HOSTS["claude"])
     assert reason(store, shop) == words
+    put(one, "receipt-1.json", json.dumps({"source": {"path": str(document), "sha256": sha256(document)},
+                                           "result": {"destination": "artifacts", "status": "published"}}))
+    assert reason(store, shop) is None
     receipt(one, document, "artifacts")
     assert reason(store, shop) is None
+
+
+def test_a_receipt_for_the_private_area_does_not_hide_the_one_beside_it(store, shop, session):
+    document = put(session("one", shop), "a.md", text())
+    entry = {"path": str(document), "sha256": sha256(document), "status": "published"}
+    put(store.session("one"), "receipts.json", json.dumps([{**entry, "destination": "artifacts"},
+                                                           {**entry, "destination": ISSUE}]))
+    assert look(store, shop)["elsewhere"] == {"GitHub": 1}
 
 
 def test_the_same_bytes_on_a_remote_branch_take_it_off_the_list(store, shop, session):
