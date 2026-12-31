@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Moves to Claudron v0.13.0.** `contracts/claudron.ref` names v0.13.0, and output-guide §3 and the setup guide's session-loop link follow. `contracts/claudron.json` is unchanged.
 - **Lint and the Python 3.9 tests cover more.** `make lint` now includes `plugin-hooks/`, and `make test-runtime` runs five more test files ([#508](https://github.com/Claudfather/clauDNA/issues/508)).
+- **Every skill Claude can pick has a routing sentence.** `tests/fixtures/routing-matrix.yaml` has a row for each now, and a test fails when a new skill comes without one. The new sentences were written from a situation, not from the skill's description. The release steps in CONTRIBUTING.md name the whole check, `scripts/routing_eval.py --all`, to run once before each release, and say what to do with a miss.
 - **Waiting reviews show number, author and date.** Pull requests that wait for your review are shown with number, author and date at session start and in repo-health too.
 
 ### Fixed

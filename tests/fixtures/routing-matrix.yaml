@@ -2,7 +2,14 @@
 #
 # One row per skill retired by the consolidation epic, phrased in that
 # skill's distinctive symptom vocabulary, plus cross-family disambiguation
-# rows. Two verification layers:
+# rows. The section "Every other skill" gives one row to each further skill
+# Claude can pick, so every such skill has a row;
+# tests/test_routing_fixtures.py holds that. The seven skills that only a
+# person starts (`disable-model-invocation: true`) have none on purpose:
+# cleanup-legacy-install, extract-system-spec, github-activity-report, heist,
+# init-project, skill-scaffold, synthesize.
+#
+# Two verification layers:
 #
 #   1. CI (deterministic): tests/test_routing_fixtures.py asserts every row's
 #      anchor `keywords` appear (case-insensitive substrings) in the expected
@@ -262,6 +269,113 @@ rows:
     expect: audit
     mode: design
     phase: cross
+
+  # --- Every other skill Claude can pick ---
+  # These sentences weren't written from the descriptions. For each skill
+  # somebody wrote down a situation, without the skill's name and without three
+  # words in a row of its description; a Claude without this plugin then wrote
+  # what a developer would type there. Make a new row the same way. A miss in
+  # the live check is a finding: don't reword a sentence until it passes.
+  - utterance: "I'm swapping the job queue this weekend (stop workers Saturday, copy open jobs over, start new ones Sunday), so tell me what could go wrong that I haven't thought of."
+    keywords: [plan, hidden failure modes]
+    expect: adversarial-review
+    phase: post-epic
+  - utterance: "Implement the login attempt limit as described in docs/login-limit.md, with tests."
+    keywords: [implementing, plan]
+    expect: build
+    phase: post-epic
+  - utterance: "Write up in our team notes why payment messages arrived twice (the provider resends them if we don't answer within ten seconds), so the next person who hits this can find it."
+    keywords: [save knowledge, vault]
+    expect: capture
+    phase: post-epic
+  - utterance: "Show me the notes in our shared lessons store that mention clock drift."
+    keywords: [search, vault]
+    expect: claudron
+    phase: post-epic
+  - utterance: "I changed two of the SQL models for the sales tables, so rebuild those two tables in Snowflake and get their data checks passing."
+    keywords: [dbt, Snowflake]
+    expect: dbt
+    phase: post-epic
+  - utterance: "I'm not convinced by another AI's explanation of this deadlock, so get a second opinion on the same code from a model by a different company."
+    keywords: [cross-provider, opinions]
+    expect: delegate
+    phase: post-epic
+  - utterance: "Finish the four remaining parts of docs/multi-currency.md, in order, without waiting for me to kick off each one."
+    keywords: [delivering, spec]
+    expect: deliver
+    phase: post-epic
+  - utterance: "That PR that just went in took four days instead of one, so look back at what went badly and tell me what to do differently next time."
+    keywords: [PR has been merged, friction]
+    expect: development-retro
+    phase: post-epic
+  - utterance: "File a bug on acme/shop that the export button on the billing page does nothing in Safari, so someone else can pick it up."
+    keywords: [file a GitHub issue]
+    expect: file-github-issue
+    phase: post-epic
+  - utterance: "Is there a ready-made add-on that turns a long chat log into meeting minutes, and if so, can you install it for me?"
+    keywords: [finding, installing]
+    expect: find-skills
+    phase: post-epic
+  - utterance: "We're moving sign-in from our own passwords to an outside provider over several PRs, with two things still undecided, so write out the whole plan step by step before anyone starts."
+    keywords: [multiple PRs, decision forks]
+    expect: forge
+    phase: post-epic
+  - utterance: "Update the overview page in docs/runbooks so it matches what's actually in the folder, since five pages were added and two renamed."
+    keywords: [INDEX.md, docs]
+    expect: index
+    phase: post-epic
+  - utterance: "Customers have been getting an error page on payment in the live shop since this morning, so find out why."
+    keywords: [broken in production]
+    expect: investigate-app
+    phase: post-epic
+  - utterance: "I want customers to be able to pause their subscription, but nothing's decided, so let's talk it through and pin down exactly what it should do before any code."
+    keywords: [ideation, requirements]
+    expect: kindle
+    phase: post-epic
+  - utterance: "My PR has nine review comments, so address them, request another review, and keep going until nobody has anything left to say."
+    keywords: [open PR, fixes]
+    expect: polish
+    phase: post-epic
+  - utterance: "The booking app's been live for a year and people grumble about the calendar, reminders and search, so give me a ranked list of what to improve, including what other booking apps can do that we can't."
+    keywords: [enhancement, existing product]
+    expect: product-enhance
+    phase: post-epic
+  - utterance: "This folder watcher that sends mail works well, so give me a handful of ideas for what else it could become with the parts it already has."
+    keywords: [explore, candidate features]
+    expect: product-vision
+    phase: post-epic
+  - utterance: "Put docs/why-postgres.md into Notion so the rest of the company can read it."
+    keywords: [Notion page, destination]
+    expect: publish
+    phase: post-epic
+  - utterance: "Click through the app on localhost:3000 in a browser and show me what's broken, with screenshots."
+    keywords: [browser, bug-hunting]
+    expect: qa
+    phase: post-epic
+  - utterance: "Before I touch the rate limiter, tell me what the team settled about it and what mistakes we've made with it, so I don't repeat them."
+    keywords: [already know, prior decisions]
+    expect: recall
+    phase: post-epic
+  - utterance: "Tests are green, so commit this, push it and open a PR."
+    keywords: [commit, PR]
+    expect: ship
+    phase: post-epic
+  - utterance: "I've been off for three weeks, so bring all nine repos in ~/code up to date without losing any of my unfinished work."
+    keywords: [up to date, git repos]
+    expect: sync-branches
+    phase: post-epic
+  - utterance: "The date bug is supposedly fixed for the third time, so prove to me it actually is."
+    keywords: [fixed, confirming]
+    expect: verify-completion
+    phase: post-epic
+  - utterance: "Should the order emails be sent from the web app itself or from a separate small service? Tell me which fits this project better and why before we write anything."
+    keywords: [approaches, architecture choices]
+    expect: weigh-development-paths
+    phase: post-epic
+  - utterance: "I need to do an urgent fix in a second folder without disturbing my half-done change here, so set that up."
+    keywords: [isolation, worktree]
+    expect: worktree
+    phase: post-epic
 
 # Utterances that must resolve to no clauDNA skill: the picker over-firing is
 # a routing failure too. Read only by scripts/routing_eval.py.

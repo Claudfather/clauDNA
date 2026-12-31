@@ -105,7 +105,7 @@ Every skill must satisfy [SKILL_CONTRACT.md](./SKILL_CONTRACT.md). The short ver
 - No hardcoded paths to `~/.claude/skills/`, `~/.claude/commands/`, or `~/.claude/agents/`
 - `name` is globally unique across the repo
 - Update the explicit Cursor and Codex manifest lists according to each host's eligibility rules in [SKILL_CONTRACT §2.2](SKILL_CONTRACT.md#22-host-and-context-scoping).
-- Regenerate the support inventory with `python3 scripts/generate_package_support.py` and update routing fixtures when the change affects routing behavior.
+- Regenerate the support inventory with `python3 scripts/generate_package_support.py` and update routing fixtures when the change affects routing behavior. A skill Claude can pick needs a row in `tests/fixtures/routing-matrix.yaml`, with a sentence that a person would type; the comment above the newest rows says how to come by one.
 
 When a skill combines research or reviews, check its [approved role](documentation/guides/SYNTHESIS.md#approved-placements)
 and [test access to shared instructions](documentation/guides/SKILL_AUTHORING_GUIDE.md#testing-shared-instructions).
@@ -166,6 +166,14 @@ Maintainers running from a plain shell use `scripts/release.sh --standalone` to 
 ```
 
 The script preflights the isolated development interpreter and package support generator, bumps all three `plugin.json` manifests together, regenerates the support catalog/table, rewrites the CHANGELOG's `[Unreleased]` section under the new version, then commits the release outputs. It qualifies that exact commit before creating a local tag. It refuses to start if manifest versions disagree or the support projection is stale; set up the release virtual environment, run `make deps`, regenerate and commit as needed before releasing. `--dry-run` validates without changing files, commits or tags. See the [package release guide](documentation/guides/PACKAGE_RELEASE.md) for qualification commands, receipts, and native acceptance limits.
+
+**Run the whole routing check once before each release**, on the commit you are about to release:
+
+```bash
+python3 scripts/routing_eval.py --all --standalone --budget-usd 6 --out /absolute/private/routing-all.jsonl
+```
+
+It is paid. Use the newest Claude Code, as somebody who installs it today has it; `--claude-bin` takes its path if another one comes first on your `PATH`, and the output names the version. Each sentence of `tests/fixtures/routing-matrix.yaml` goes three times to a Claude that has only this plugin, and passes when the expected skill is picked first at least twice; the two controls pass when at least twice none of its skills is picked. A miss is a finding: open an issue unless one is open for it, with the sentence, the expected skill and what was picked instead, and let whoever releases decide whether the release waits. Don't change the sentence or the expected skill to make it pass, and don't repeat the run for a better number.
 
 **What a marketplace user receives.** The Claude Code marketplace entry (`.claude-plugin/marketplace.json`) names `{"source": "github", "repo": "Claudfather/clauDNA"}` with no `ref` or `sha`, so it **tracks the default branch**: on a version bump a user fetches the head of the default branch at fetch time, not necessarily the exact commit that bumped the version. Package receipts bind release artifacts to a commit; they do not change this live catalog. Packaging emits a separate SHA-pinned Claude descriptor for owner review and promotion. Native installation and execution still require their own receipts. Cursor and Codex receive no guessed pin fields.
 
