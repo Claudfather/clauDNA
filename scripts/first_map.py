@@ -146,9 +146,9 @@ def in_documentation(top: str) -> tuple[str, dict | None]:
     return (read(path) if os.path.isfile(path) else ""), None
 
 
-def in_vault(root: str, name: str) -> list[tuple[str, str]] | None:
-    """(path, text) of the notes kept as this project's map; None if the search failed."""
-    command = ["claudron", "--vault", root, "lookup", TAG, "--project", name]
+def in_vault(root: str, name: str, tag: str = TAG) -> list[tuple[str, str]] | None:
+    """(path, text) of this project's notes with the tag; None if the search failed."""
+    command = ["claudron", "--vault", root, "lookup", tag, "--project", name]
     command += ["--include-expired", "--limit", "1000", "--json"]
     try:
         done = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=60)
@@ -160,7 +160,7 @@ def in_vault(root: str, name: str) -> list[tuple[str, str]] | None:
     base = os.path.realpath(root) + os.sep
     notes = []
     for result in results:
-        if result.get("tier") != f"project:{name}" or TAG not in (result.get("tags") or []):
+        if result.get("tier") != f"project:{name}" or tag not in (result.get("tags") or []):
             continue
         path = os.path.realpath(os.path.join(root, str(result.get("path", ""))))
         if not path.startswith(base):

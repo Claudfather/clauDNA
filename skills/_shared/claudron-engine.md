@@ -111,7 +111,7 @@ One carve-out, and only one: **`/claudron status` prints the notice but leaves `
 
 `/claudna:using-claudna` is outside this rule: the `Vault` row of its Installation Health reports the verdict and the line that comes next, takes no fallback and prints no notice. Keeping an approved decision (`/claudna:kindle`, `/claudna:weigh-development-paths`) is outside it too: without a usable vault no question is asked, nothing is kept and no notice is printed.
 
-The look whether a bug was seen before (`/claudna:file-github-issue`) prints no notice either: it names the vault among the places it couldn't look in.
+The look whether a bug was seen before (`/claudna:file-github-issue`) and `/claudna:recall --why` print no notice either: each names the vault among the places it couldn't look in.
 
 **`--auto` result vocabulary** (the block itself is orchestration-guide.md's "Structured Result Shape"): writing consumers carry `artifacts.engine` — `"claudron"` on the engine path, `"fallback"` when degraded to the raw tree; reporting verbs (`status`) carry the ladder outcome in `artifacts.verdict` — `absent` / `present-no-vault` / `present-with-vault`. Any degradation lands in `errors[]`. Silence is the only forbidden outcome.
 

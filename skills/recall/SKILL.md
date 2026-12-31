@@ -2,7 +2,7 @@
 name: recall
 user-invocable: true
 description: "Use before starting substantive work in a repo — surfaces what the fleet and this project already know (prior decisions, patterns, conventions) so you don't rework solved problems. Orientation briefing over `claudron recall`; falls back to scanning INDEX.md when Claudron is absent. First verb in the knowledge loop. To search the vault by term, use /claudna:claudron lookup; to save new knowledge, use /claudna:capture. Replaces /remember."
-argument-hint: "[query terms] [--project <name>] [--limit <n>] [--full] [--include-stale]"
+argument-hint: "[query terms] [--project <name>] [--limit <n>] [--full] [--include-stale] [--why <path>:<line>]"
 requires:
   - cli: claudron>=0.2
     reason: "Claudron CLI — `recall` assembles the briefing (conventions + project/fleet tiers); without it, recall falls back to the frozen INDEX.md scan"
@@ -24,6 +24,7 @@ Parse `$ARGUMENTS`:
 - `--limit <n>` — notes **per tier** (default 5 → up to 5 project + 5 fleet).
 - `--full` — read and show the body of the top match in each tier, not just its one-line summary.
 - `--include-stale` — include terminal-status notes (`stale` / `superseded` / `completed` / `archived`) that Step 2 otherwise filters out. Applies on **both** the engine path and the fallback.
+- `--why <path>:<line>` — why is this line like this? Read [`why.md`](./why.md) and follow only that page, none of the steps below.
 
 ## Step 0: Detection ladder
 
