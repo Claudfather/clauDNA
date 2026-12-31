@@ -136,13 +136,13 @@ def read(path: str) -> str:
         return ""
 
 
-def in_documentation(top: str) -> tuple[str, dict | None]:
+def in_documentation(top: str, page: str = PAGE) -> tuple[str, dict | None]:
     """The text of the page in the repository, or the link that stands in its place."""
-    for part in (os.path.dirname(PAGE), PAGE):
+    for part in (os.path.dirname(page), page):
         path = os.path.join(top, part)
         if os.path.islink(path):
             return "", {"path": part, "points_to": one_line(os.readlink(path))}
-    path = os.path.join(top, PAGE)
+    path = os.path.join(top, page)
     return (read(path) if os.path.isfile(path) else ""), None
 
 

@@ -107,6 +107,8 @@ def _vault(tmp_path: Path, notes: list[tuple[str, str, list[str], str]]) -> Path
         "import json, sys\n"
         "args = sys.argv[1:]\n"
         f"open({str(tmp_path / 'asked')!r}, 'a').write(' '.join(args) + '\\n')\n"
+        "if args[0] == 'status':\n"
+        f"    print(json.dumps({{'data': {{'root': {str(vault)!r}}}}})); sys.exit(0)\n"
         f"reply = json.load(open({str(reply)!r}))\n"
         "limit = int(args[args.index('--limit') + 1])\n"
         "reply['data']['results'] = reply['data']['results'][:limit]\n"

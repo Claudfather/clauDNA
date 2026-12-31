@@ -29,7 +29,7 @@ DISCOVERY_REFERENCES = {
 # The offline routes deliberately omit live collection, publication and plan
 # phases. Review changes to those requirements even outside the excerpts.
 DIAGNOSTIC_SOURCES = {
-    "skills/audit/SKILL.md": "d90da3ffba5ea0feb6608ec257c651bb8d37d46ce240f59e99a06a1050cd75b9",
+    "skills/audit/SKILL.md": "58ee9751b3304dcc416ea2e9f1a6b6bd33b76dba329b89ebb5ba4fbcdb20a86b",
     "skills/_shared/audit-lens-contract.md": "4cb188eed8d4475b880fdcbfb957b9f075823a9ea9e4703438e7c963a5810551",
     "skills/_shared/contracts/lens-result-contract.md":
         "eb79a1903f0ab1ed2f4ce6a865a370679659e1ea88c3f341b53d92e5b7c094dd",
