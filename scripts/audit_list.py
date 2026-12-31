@@ -193,7 +193,8 @@ def next_steps(answer: dict) -> list[str]:
     return [
         now,
         f'Before issues are filed: read {last}, part "Before issues are filed".',
-        f"After the lens's last step: read {PAGES / 'closing.md'} and follow it.",
+        f"After the lens's last step, in the same turn: read {PAGES / 'closing.md'} and follow it. "
+        "The lens's report isn't the audit's end, and neither is what was mended after a pick.",
     ]
 
 

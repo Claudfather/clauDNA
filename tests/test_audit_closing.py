@@ -176,6 +176,12 @@ def test_the_lenss_own_question_comes_first_and_answers_only_itself(skill, page)
     assert "A no to the lens's plans is no answer to it: ask then too." in part(page, LIST)
 
 
+def test_a_lenss_report_is_not_the_audits_end(skill):
+    after = skill.split("**After the lens's last step,**")[1].split("\n")[0]
+    assert "Where it asks nothing more, neither its report nor what it mended after a pick is the audit's end:" in after
+    assert "go on with `closing.md` in the same turn." in after
+
+
 def test_nothing_is_written_without_a_clear_yes(page):
     text = part(page, LIST)
     assert text.index("**End your answer with `show`,**") < text.index("**Yes:** run `keep`")

@@ -443,7 +443,9 @@ def test_the_answer_names_the_next_step_before_everything_else(tmp_path):
     assert next(iter(answer)) == "next"
     assert answer["next"][0] == "Nothing is kept from an earlier audit of this kind: say nothing about a list."
     assert f"{pages / 'last-list.md'}" in answer["next"][1] and answer["next"][1].startswith("Before issues are filed")
-    assert f"{pages / 'closing.md'}" in answer["next"][2] and answer["next"][2].startswith("After the lens's last step")
+    after = answer["next"][2]
+    assert f"{pages / 'closing.md'}" in after and after.startswith("After the lens's last step, in the same turn")
+    assert after.endswith("The lens's report isn't the audit's end, and neither is what was mended after a pick.")
     _keep(tmp_path, repo, [_finding()])
     now = f"Now, before the lens: read {pages / 'last-list.md'}"
     assert _find(tmp_path, repo)["next"][0].startswith(now)

@@ -52,7 +52,7 @@ python3 -B "${CLAUDE_PLUGIN_ROOT}/scripts/audit_list.py" find --lens <lens> --se
 
 **Before issues are filed** (`--output github`), the lens's own or through `/claudna:publish`, read `last-list.md`, part "Before issues are filed", and follow it. It names the findings that aren't filed.
 
-**After the lens's last step,** and not before, read `closing.md` and follow it: three things for this week, and the list for the next audit. Where the lens asks something at its end, such as whether to write plans, ask that alone; the last step is what follows the answer, a no included. With `--auto`, read it before you give the result.
+**After the lens's last step,** and not before, read `closing.md` and follow it: three things for this week, and the list for the next audit. Where the lens asks something at its end, such as whether to write plans, ask that alone; the last step is what follows the answer, a no included. Where it asks nothing more, neither its report nor what it mended after a pick is the audit's end: go on with `closing.md` in the same turn. With `--auto`, read it before you give the result.
 
 Lenses that fan out dispatch research subagents. Where the host has no dispatch primitive, they scan inline and sequentially instead — one shared fallback, defined in `../_shared/orchestration-guide.md` §14 and bound for audit by `../_shared/audit-lens-contract.md`. Dispatch stays the preferred path.
 
