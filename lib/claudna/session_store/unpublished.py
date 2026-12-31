@@ -15,9 +15,10 @@ decisions, and what lies under ``investigations/``. A ``00_`` file and the
 * **Went elsewhere** is what a receipt says. ``publish`` leaves them in a session,
   in no fixed form. One counts when the same part of it holds the document's
   path, its SHA-256, a place and a word of :data:`WENT_OUT`, each as a value of
-  its own, and no word of failure. A file in ``documentation/`` has to be there
-  still. The same bytes on a branch of a remote server, as of the last fetch,
-  count too; Git reads them and fetches nothing.
+  its own, and no word of failure. What a slice, a finding or a review in it says
+  is said of that alone. A file in ``documentation/`` has to be there still. The
+  same bytes on a branch of a remote server, as of the last fetch, count too; Git
+  reads them and fetches nothing.
 * **Cannot tell** is said in the document's own row, with the reason: every other
   record that has its SHA-256 and names a place outside. One that names none
   says nothing.
@@ -70,10 +71,11 @@ _TAGGED = re.compile(r"^tags:.*(?:\n\s*-.*)*", re.MULTILINE)
 _RECORD_SUFFIXES = ("", ".json", ".jsonl", ".md", ".txt", ".yaml", ".yml", ".toml")
 DOCS = "documentation/"
 WENT_OUT = ("published", "posted", "exported", "uploaded")  #: the only words that say that a document went out
-_PLACES = ((DOCS, re.compile(r"(?:.*/)?documentation/.*")),
-           ("the vault", re.compile(r"(?:the )?vault(?::\s.*)?", re.IGNORECASE)),
+RESULT = ("result", "destination")  #: the parts of a receipt that speak of its source without naming it
+_PLACES = (("the vault", re.compile(r"(?:the )?vault(?::\s.*)?", re.IGNORECASE)),
+           (DOCS, re.compile(r"(?:.*/)?documentation/.*")),
            ("Notion", re.compile(r"https://(?:[\w-]+\.)*notion\.(?:so|site|com)/\S*")),
-           ("GitHub", re.compile(r"https://[^/\s]+/[^/\s]+/[^/\s]+/issues/\d+(?:#\S*)?")))
+           ("GitHub", re.compile(r"https://[^/\s]+/[^/\s]+/[^/\s]+/issues/\d+")))  # with a # it is a comment
 _ADDRESS = re.compile(r"https://[^/\s]+/[^/\s]+/[^/\s]+/(?:issues|pull)/\d|https://(?:[\w-]+\.)*notion\.|"
                       r"\bdocumentation/")
 _MENTIONS = (("Notion", re.compile(r"\bnotion\b", re.IGNORECASE)),
@@ -81,11 +83,11 @@ _MENTIONS = (("Notion", re.compile(r"\bnotion\b", re.IGNORECASE)),
              (DOCS, re.compile(r"\bdocumentation/")),
              ("the vault", re.compile(r"\bvault\b", re.IGNORECASE)))
 _NO_SUCCESS = re.compile(r"(?<![a-z])(?:failed|failure|fails|errors?|unknown|uncertain|partial|rejected|refused|"
-                         r"blocked|unavailable|cancell?ed|pending|skipped|declined|denied|aborted|dry[- ]run|"
+                         r"blocked|unavailable|cancell?ed|pending|skipped|declined|denied|aborted|dry[-_ ]?run|"
                          r"not)(?![a-z])",
                          re.IGNORECASE)
 _HASH = re.compile(r"\b[0-9a-f]{64}\b")
-_FIELD = re.compile(r"\s*(?:[-*+]\s+)?([^:]{1,40}):\s+(.*)")
+_FIELD = re.compile(r"\s*(?:[-*+]\s+)?([^:]{1,40}):[*_`]*\s+(.*)")
 _AROUND = " \t\r`*\"'<>,;"
 _SERVER = re.compile(r"(?!file:)[^/\s]+:")
 
@@ -217,7 +219,7 @@ def _families(paths: list[Path]) -> list[list[Path]]:
 
 
 def _tree(text: str) -> object:
-    """A record as parts within parts: JSON as it is, any other text as blocks of lines of cells."""
+    """A record as parts within parts: JSON as it is, any other text as blocks of lines, a row as its cells."""
     try:
         return json.loads(text)
     except (ValueError, RecursionError):
@@ -233,27 +235,61 @@ def _tree(text: str) -> object:
                 blocks[-1].append(line)
         else:
             fields = [(cell, _FIELD.fullmatch(cell)) for cell in line.split("|")]
-            blocks[-1].append([{field[1]: field[2]} if field else cell for cell, field in fields])
+            cells = [{field[1].strip(_AROUND): field[2]} if field else cell for cell, field in fields]
+            blocks[-1].append(cells if len(cells) > 1 else cells[0])
     return blocks
 
 
-def _said(node: object, several: bool = True) -> Iterator[str]:
-    """What a part says, value by value. A key without a value, such as ``"error": null``, says nothing.
-
-    Without ``several``, a list of more than one object gives its words of failure only: each is a result of its own.
-    """
+def _said(node: object) -> Iterator[str]:
+    """What a part says, value by value. A key without a value, such as ``"error": null``, says nothing."""
     if isinstance(node, dict):
         for key, inner in node.items():
             if inner:
-                yield f"{key}:"
-                yield from (key,) if inner is True or "/" in key or key.lower() == "vault" else ()
-                yield from _said(inner, several)
+                yield from _of_key(key, inner)
+                yield from _said(inner)
     elif isinstance(node, list):
-        apart = not several and sum(isinstance(inner, dict) and len(inner) > 1 for inner in node) > 1
         for inner in node:
-            yield from (value for value in _said(inner, several) if not apart or _NO_SUCCESS.search(value))
+            yield from _said(inner)
     elif node is not None:
         yield str(node).rstrip(_AROUND + ".").lstrip(_AROUND)
+
+
+def _of_key(key: str, inner: object) -> tuple[str, ...]:
+    return (f"{key}:", key) if inner is True or "/" in key or key.lower() == "vault" else (f"{key}:",)
+
+
+def _told(node: object, artifacts: re.Pattern) -> tuple[list[str], bool]:
+    """What a part says of the document in it or over it, and whether it names one.
+
+    A part within it that names none, such as a slice, a finding or a review, has a result of its own: it gives its
+    words of failure and its hashes only, unless it is called one of ``RESULT``.
+    """
+    if not isinstance(node, (dict, list)):
+        said = list(_said(node))
+        return said, any(map(artifacts.fullmatch, said))
+    told, names = [], False
+    for key, inner in node.items() if isinstance(node, dict) else ((None, inner) for inner in node):
+        if key is not None and not inner:
+            continue
+        said, named = _told(inner, artifacts)
+        if key is not None:
+            said, named = [*_of_key(key, inner), *said], named or bool(artifacts.fullmatch(key))
+        if not (named or _is_result(inner, key)):
+            said = [value for value in said if _NO_SUCCESS.search(value) or _HASH.fullmatch(value)]
+        told += said
+        names = names or named
+    return told, names
+
+
+def _is_result(part: object, key: str | None) -> bool:
+    """Whether a part that names no document speaks of the one over it: a value, a line such as "Status: posted"."""
+    if not isinstance(part, (dict, list)):
+        return True
+    if key is not None:
+        return key.lower() in RESULT
+    if isinstance(part, dict):
+        return len(part) == 1
+    return any(isinstance(line, dict) and len(line) == 1 and next(iter(line)).lower() in RESULT for line in part)
 
 
 def _repeats(node: object, artifacts: re.Pattern) -> bool:
@@ -268,25 +304,25 @@ def _statements(node: object, above: list[str], artifacts: re.Pattern) -> Iterat
     named = {value for value in _said(node) if artifacts.fullmatch(value)}
     if len(named) < 2 and not _repeats(node, artifacts):
         if named:
-            yield above + list(_said(node, several=False))
+            yield above + _told(node, artifacts)[0]
         return
-    if isinstance(node, dict):
-        parts = [({key: inner}, inner) for key, inner in node.items()]
-    else:
-        parts = [(inner, inner) for inner in node]
-    apart, shared = [], list(above)
-    for part, inner in parts:
-        said = list(_said(part))
-        number = len({value for value in said if artifacts.fullmatch(value)})
-        if number:
-            apart.append(inner if number > 1 or _repeats(inner, artifacts) else part)
-        elif isinstance(inner, list) or (isinstance(inner, dict) and
-                                         any(isinstance(value, (dict, list)) for value in inner.values())):
-            shared += [value for value in said if _NO_SUCCESS.search(value)]  # it doesn't say whose results these are
+    keyed = isinstance(node, dict)
+    parts = [({key: inner}, inner, [f"{key}:"]) for key, inner in node.items()] if keyed else [
+        (inner, inner, []) for inner in node]
+    apart, beside = [], []
+    for part, inner, key in parts:
+        documents = {value for value in _said(part) if artifacts.fullmatch(value)}
+        if len(documents) > 1 or _repeats(inner, artifacts):
+            apart.append((inner, key))
+        elif documents:
+            apart.append((part, []))
         else:
-            shared += said
-    for part in apart:
-        yield from _statements(part, shared, artifacts)
+            beside += _told(part, artifacts)[0]
+    # What stands beside one list of documents is said of them all. Beside documents one by one, it can be anybody's.
+    of_all = keyed and len(apart) == 1
+    shared = [value for value in beside if not _HASH.search(value) and (of_all or _NO_SUCCESS.search(value))]
+    for part, key in apart:
+        yield from _statements(part, above + shared + key, artifacts)
 
 
 def _record(text: str, titles: set[str], root: str) -> Record:

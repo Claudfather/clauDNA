@@ -249,6 +249,7 @@ def unclear(place: str) -> str:
     ("{shop}/documentation/planning/queue.md", "documentation/"),
     ("vault", "the vault"),
     ("vault: /home/a/vault/_shared/queue.md", "the vault"),
+    ("vault: /home/a/vault/documentation/queue.md", "the vault"),
 ])
 @pytest.mark.parametrize("sid", ["one", "later"])
 def test_a_receipt_takes_a_document_off_the_list(store, shop, session, destination, place, sid):
@@ -285,6 +286,11 @@ def test_every_other_word_reads_cannot_tell(store, shop, session, word):
     ("Title: Why it failed\nSource: {path}\nSHA-256: {digest}\nWhere: vault\nStatus: published", "the vault"),
     ("- Source: `{path}`\n- SHA-256: `{digest}`\n\n- Result: **published**, " + ISSUE, None),
     ("- Source: `{path}`\n- SHA-256: `{digest}`\n\n- Result: " + ISSUE + "\n- Status: **published**.", "GitHub"),
+    ("- **Source:** `{path}`\n- **SHA-256:** `{digest}`\n- **Where:** vault\n- **Status:** published", "the vault"),
+    ("Plan: {path}\nSHA-256: {digest}\n\n| Slice | Issue | Status |\n|---|---|---|\n"
+     "| 1 | " + ISSUE + " | published |", None),
+    ("Plan: {path}\nSHA-256: {digest}\n| 1 | " + ISSUE + " | published |", None),
+    ("Plan: {path}\nSHA-256: {digest}\n\nSlice: 1\nIssue: " + ISSUE + "\nStatus: published", None),
     ("| {path} | {digest} | " + ISSUE + " | published | the check failed |", None),
     ("| {path} | {digest} | " + ISSUE + " |", None),
     ("| {path} | {digest} | here | published |\n| {path} | {digest} | vault | waiting |", None),
@@ -306,6 +312,13 @@ def test_a_receipt_in_plain_text(store, shop, session, lines, place):
     ({"verdict": "accepted", "findings": [{"text": f"The same as {ISSUE}", "state": "published"}]}, "GitHub"),
     ({"verdict": "accepted", "findings": [{"text": "the vault has a note"}]}, "the vault"),
     ({"slices": [{"slice": 1, "pr": "https://github.com/acme/shop/pull/12", "status": "published"}]}, "GitHub"),
+    ({"slices": [{"slice": 1, "issue": ISSUE, "status": "published"}]}, "GitHub"),
+    ({"slice": {"number": 1, "issue": ISSUE, "status": "published"}}, "GitHub"),
+    ({"findings": [{"text": "Say it", "issue": ISSUE, "status": "posted"}]}, "GitHub"),
+    ({"review": {"issue": ISSUE, "status": "posted"}}, "GitHub"),
+    ({"result": f"{ISSUE}#issuecomment-1", "status": "posted"}, "GitHub"),
+    ({"status": "published", "links": [ISSUE]}, "GitHub"),
+    ({"destination": "vault", "status": "published", "dry_run": True}, "the vault"),
     ({"destination": "github-pr", "status": "published", "result": "https://github.com/acme/shop/pull/12"}, "GitHub"),
     ({"destination": "artifacts", "status": "published", "links": [ISSUE]}, "GitHub"),
     ({"results": [{"to": "here", "status": "published"}, {"to": "vault", "status": "waiting"}]}, "the vault"),
@@ -339,6 +352,12 @@ WENT, KEPT = {"url": ISSUE, "status": "published"}, {"url": ISSUE, "status": "al
     ({"sources": SOURCES, "destination": ISSUE, "status": "published"}, ["a", "b"]),
     ({"sources": SOURCES, "destination": {"kind": "issue", "url": ISSUE}, "status": "published"}, ["a", "b"]),
     ({"sources": SOURCES, "destination": ISSUE, "status": "published", "errors": [{"file": "b.md"}]}, []),
+    ({"sources": SOURCES, "review": {"url": ISSUE, "status": "posted"}}, []),
+    ({"failed": SOURCES, "destination": ISSUE, "status": "published"}, []),
+    ({"plan": "{a}", "plan_sha256": "{A}", "review": "{b}", "review_sha256": "{B}", **WENT}, []),
+    ("\n".join(json.dumps(one) for one in (*SOURCES, {"slice": 1, **WENT})), []),
+    ("Source: {a}\nSHA-256: {A}\n\nResult: " + ISSUE + "\nStatus: published\n\n"
+     "Source: {b}\nSHA-256: {B}\n\nResult: waiting\n", []),
     ({"sources": SOURCES, "results": [WENT, KEPT]}, []),
 ])
 def test_in_a_record_of_two_documents_each_has_its_own_result(store, shop, session, record, gone):
@@ -364,6 +383,14 @@ def test_what_changed_in_the_copy_is_no_result(store, shop, session):
     put(store.session("one"), "receipt.json", json.dumps({
         "source": {"path": str(document), "sha256": sha256(document)}, "result": {"url": ISSUE, "status": "published"},
         "changes": [{"line": 3, "was": "a"}, {"line": 9, "was": "b"}]}))
+    assert look(store, shop)["elsewhere"] == {"GitHub": 1}
+
+
+def test_a_document_that_went_out_with_a_picture(store, shop, session):
+    document = put(session("one", shop), "a.md", text())
+    put(store.session("one"), "receipt.json", json.dumps({
+        "sources": [{"path": str(document), "sha256": sha256(document)}, {"path": "queue.png", "sha256": "0" * 64}],
+        "destination": ISSUE, "status": "published"}))
     assert look(store, shop)["elsewhere"] == {"GitHub": 1}
 
 
