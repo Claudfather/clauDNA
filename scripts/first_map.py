@@ -67,7 +67,8 @@ def this_project() -> tuple[str | None, dict]:
     last = re.split(r"[/:]", url.rstrip("/"))[-1].removesuffix(".git") if url else ""
     name = last or os.path.basename(top or os.getcwd())
     head = git("rev-parse", "--verify", "-q", "HEAD", cwd=top) if top else None
-    status = git("--no-optional-locks", "status", "--porcelain", "--", ".", f":(exclude){PAGE}", cwd=top) if top else None
+    ask = ("--no-optional-locks", "status", "--porcelain", "--", ".", f":(exclude){PAGE}")
+    status = git(*ask, cwd=top) if top else None
     return top, {
         "name": name if SAFE_NAME.fullmatch(name) else None,
         "repository": address_path(url) if url else None,
