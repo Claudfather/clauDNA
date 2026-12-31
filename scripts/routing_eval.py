@@ -48,8 +48,6 @@ PREFIX = "claudna:"
 #: right to Claude Code's built-in skills or to none.
 DEFAULT_MODEL = "sonnet"
 TIMEOUT_S = 90  #: one attempt is one model turn; a run that takes longer is stuck
-#: Per-attempt spend cap passed to ``claude`` (lowered to what the run's budget has left).
-ATTEMPT_CAP_USD = 0.25
 #: Errored attempts in a row that end the run: by then it's setup (auth, network), not routing.
 MAX_ERRORS_IN_A_ROW = 3
 #: Environment the child inherits by name or prefix; everything else is dropped.
@@ -100,15 +98,18 @@ def load_cases(path: Path | None = None, *, all_rows: bool = False) -> list[Case
     return cases + [Case(c["utterance"], None) for c in doc.get("controls") or []]
 
 
-def build_command(utterance: str, *, claude_bin: str, model: str, cap_usd: float = ATTEMPT_CAP_USD) -> list[str]:
+def build_command(utterance: str, *, claude_bin: str, model: str) -> list[str]:
     """One isolated attempt: this checkout's plugin and no other settings, MCP or tools but Skill.
 
     The same isolation the session store's summarizer gives its child
     (``lib/claudna/session_store/summarize.py``), except the one tool it keeps.
+    No spend limit for the attempt: Claude Code tells Claude about one, and a
+    user's session has none. One turn and :data:`TIMEOUT_S` bound an attempt,
+    the budget in :func:`evaluate` bounds the run.
     """
     return [claude_bin, "-p", utterance, "--plugin-dir", str(REPO_ROOT), "--setting-sources", "",
             "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--tools", "Skill",
-            "--max-turns", "1", "--max-budget-usd", f"{cap_usd:.2f}", "--no-session-persistence",
+            "--max-turns", "1", "--no-session-persistence",
             "--output-format", "stream-json", "--verbose", "--model", model]
 
 
@@ -138,15 +139,15 @@ def scratch_repo(work: Path) -> None:
         pass
 
 
-#: Result subtypes that end a run normally here: the pick is made in the first turn.
-NORMAL_STOPS = ("error_max_turns", "error_max_budget_usd")
+#: The result subtype that ends a run normally here: the pick is made in the first turn.
+NORMAL_STOP = "error_max_turns"
 
 
 def parse_stream(text: str) -> Attempt:
     """The first Skill call in a stream-json transcript, and the run's cost.
 
     Non-JSON lines are dropped (a CLI can print warnings on stdout). A run
-    that hit ``--max-turns`` or its spend cap is normal here (:data:`NORMAL_STOPS`).
+    that hit ``--max-turns`` is normal here (:data:`NORMAL_STOP`).
     """
     records = []
     for line in text.splitlines():
@@ -164,7 +165,7 @@ def parse_stream(text: str) -> Attempt:
     if result is None:
         return Attempt(skill, args, 0.0, error="no result record: the run died or the output isn't stream-json")
     error = None
-    if result.get("is_error") and result.get("subtype") not in NORMAL_STOPS:
+    if result.get("is_error") and result.get("subtype") != NORMAL_STOP:
         error = f"run failed: {result.get('subtype')}"
     return Attempt(skill, args, float(result.get("total_cost_usd") or 0.0), error)
 
@@ -227,9 +228,7 @@ def evaluate(cases: list[Case], *, runs: int, need: int, model: str, claude_bin:
                 if spent >= budget_usd:
                     log(f"budget of ${budget_usd:.2f} spent: stopping")
                     return verdicts, spent, True
-                cap = max(0.01, min(ATTEMPT_CAP_USD, budget_usd - spent))
-                out, err = runner(build_command(case.utterance, claude_bin=claude_bin, model=model, cap_usd=cap),
-                                  env, work)
+                out, err = runner(build_command(case.utterance, claude_bin=claude_bin, model=model), env, work)
                 attempt = parse_stream(out)
                 if attempt.error is not None and err.strip():
                     lines = err.strip().splitlines()  # a timeout leads with its reason; else the last line says most
