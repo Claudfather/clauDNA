@@ -131,6 +131,7 @@ def test_a_new_note_reaches_the_vault_by_a_file(page, tmp_path):
 def test_a_word_of_the_script_is_said_as_the_script_says_it(skill, last, page):
     script = (ROOT / "scripts" / "audit_list.py").read_text(encoding="utf-8")
     words = ("same", "changed", "no file", "not kept", "vault_error", "link", "other_file", "source", "at", "n")
+    words += ("security_lines",)
     words += ("next", "commands", "folder", "issues", "page", "show", "keep", "error")
     words += ("file", "not_filed", "also", "not_searched")
     for word in words:

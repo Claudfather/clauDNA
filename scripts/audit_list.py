@@ -31,7 +31,7 @@ from pathlib import Path
 
 from first_map import READ_AT, REPOSITORY, address_path, git, in_documentation, in_vault, one_line, read
 from first_map import this_project, this_projects
-from redact import MASK
+from redact import MASK, redact_text
 
 TAG = "audit-list"
 LENSES = ("security", "tech-debt", "booby-traps", "docs", "design", "access-path", "data-model")
@@ -44,7 +44,7 @@ TEXTS = ("file", "name", "kind", "finding")
 KNOWN_READERS = ("no repository", "no remote", "private")
 WHAT = "Open or left with its date | file | name | kind | finding | its lines, as a checksum | reason of the person"
 NOT_HERE = "Security findings are never listed here."
-ODD = ("vault_error", "link", "other_file")
+ODD = ("vault_error", "link", "other_file", "security_lines")
 PACKAGE = Path(__file__).resolve().parents[1]
 PAGES = PACKAGE / "skills" / "audit"
 READ_BY = {
@@ -91,6 +91,7 @@ class Files:
         out = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=top) or ""
         self.names = sorted({name for name in out.split("\0") if name and self.plain(name)})
         self.texts: dict[str, list[str]] = {}
+        self.clean: dict[str, set[str]] = {}
 
     def plain(self, name: str) -> bool:
         path = os.path.join(self.top, name)
@@ -103,8 +104,14 @@ class Files:
             self.texts[name] = [line.strip() for line in read(os.path.join(self.top, name)).split("\n")]
         return self.texts[name]
 
+    def masked(self, name: str, lines: list[str]) -> bool:
+        """Whether a secret is masked in one of these lines."""
+        if name not in self.clean:
+            self.clean[name] = set(redact_text("\n".join(self.lines(name))).split("\n"))
+        return any(line not in self.clean[name] for line in lines)
+
     def mark(self, name: str, span: str) -> str | None:
-        """The checksum of some lines, such as "40-48" or "12", or None when they can't be read."""
+        """The checksum of some lines, such as "40-48" or "12"; "-" where one is masked, None for no such lines."""
         asked = re.fullmatch(r"(\d+)(?:-(\d+))?", span)
         if not asked or name not in self.names:
             return None
@@ -115,6 +122,8 @@ class Files:
             lines.pop()
         if not lines:
             return None
+        if self.masked(name, lines):
+            return "-"
         mark = f"{checksum(lines[0])[:6]}-{checksum(chr(10).join(lines))[:10]}/{len(lines)}"
         times = len(spots(self.lines(name), MARK.fullmatch(mark)))
         return mark + (f"x{times}" if times > 1 else "")
@@ -237,10 +246,14 @@ def find(lens: str, keep_lines: bool = False) -> dict:
             if source == "documentation" and os.path.isfile(os.path.join(top, place)) and "link" not in answer:
                 answer["other_file"] = place
             continue
+        if source == "documentation":  # No security finding is kept there, so such a line is none of the list.
+            entries = [entry for entry in kept["entries"] if not entry["security"]]
+            if len(entries) < len(kept["entries"]):
+                answer["security_lines"] = len(kept["entries"]) - len(entries)
+            kept["entries"] = entries
         files, renamed = Files(top), renames(kept["commit"], top)
         for entry in kept["entries"]:
             entry |= stand_now(entry, files, renamed)
-            entry["security"] = entry["security"] and source == "vault"
             if not keep_lines:
                 del entry["mark"], entry["line"]
         found = {"found": True, "source": source, "path": path, "commit": kept["commit"], "date": kept["date"]}
@@ -264,17 +277,42 @@ def visibility(url: str) -> str:
     return {"PRIVATE": "private", "INTERNAL": "private", "PUBLIC": "public"}.get(said, "not found out")
 
 
+def in_a_repository(folder: str) -> bool | None:
+    """Whether a folder lies in a repository, or None when Git gives no answer about it."""
+    env = os.environ | {"LC_ALL": "C", "GIT_DISCOVERY_ACROSS_FILESYSTEM": "1"}
+    try:
+        command = ["git", "rev-parse", "--show-toplevel"]
+        done = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True, errors="replace")
+    except OSError:
+        return None
+    if done.returncode == 0:
+        return True
+    return False if re.search(r"^fatal: not a git repository \(or any ", done.stderr, re.M) else None
+
+
+def addresses(folder: str) -> list[str] | None:
+    """Every address a repository fetches from or pushes to, `origin` first, or None when Git gives no answer."""
+    remotes = git("remote", cwd=folder)
+    if remotes is None:
+        return None
+    names = sorted(remotes.splitlines(), key=lambda name: name != "origin")
+    kinds = (("--all",), ("--push", "--all"))
+    said = [git("remote", "get-url", *kind, name, cwd=folder) for name in names for kind in kinds]
+    return list(dict.fromkeys("".join(said).splitlines())) if all(said) else None
+
+
 def readers(folder: str) -> tuple[str, str | None]:
-    """Who can read the repository a folder lies in, and its name. The widest of its remotes counts."""
-    if git("rev-parse", "--show-toplevel", cwd=folder) is None:
+    """Who can read the repository a folder lies in, and its name. The widest of its addresses counts."""
+    inside = in_a_repository(folder)
+    if inside is False:
         return "no repository", None
-    remotes = (git("remote", cwd=folder) or "").split()
-    if not remotes:
-        return "no remote", None
-    remotes.sort(key=lambda name: name != "origin")
-    urls = [(git("remote", "get-url", name, cwd=folder) or "").strip() for name in remotes]
-    seen = [visibility(url) for url in urls]
-    return next((s for s in ("public", "not found out") if s in seen), "private"), address_path(urls[0])
+    urls = addresses(folder) if inside else None
+    if not urls:
+        return "not found out" if urls is None else "no remote", None
+    seen = [(visibility(url), address_path(url)) for url in urls]
+    who = next((s for s in ("public", "not found out") if s in dict(seen)), "private")
+    names = list(dict.fromkeys(name for said, name in seen if said == who and name))
+    return who, "` or `".join(names[:1] if who == "public" else names) or None
 
 
 class Refused(Exception):
@@ -310,6 +348,9 @@ def account(given: dict, kept: dict) -> None:
     entries = kept.get("entries", [])
     named = [*given["kept"], *given["gone"], *(f["was"] for f in given["findings"] if "was" in f)]
     numbers = {entry["n"] for entry in entries}
+    if named and not numbers and "vault_error" in kept:
+        say = "the vault gives no answer now, so its list can't be read: run this command again"
+        raise Refused(f"{say}; if it gives none again, file nothing and say why")
     if named and not numbers:
         raise Refused("there is no kept list yet: leave out `was`, `kept` and `gone`")
     unknown = [str(n) for n in named if n not in numbers]
@@ -362,9 +403,9 @@ def one_name_each(given: dict, files: Files) -> None:
 
 
 def closed_issues(repo: str, finding: dict) -> list[tuple[int, str, str]] | None:
-    """Number, reason and date of the closed issues that name the finding's file and name; None without an answer."""
+    """Number, reason and date of the closed issues with the finding's file and name in title or text, or None."""
     words = [" ".join(re.sub(r'["\\]', " ", finding[key]).split()) for key in ("file", "name")]
-    search = " ".join(f'"{word}"' for word in words if word)
+    search = " ".join([*(f'"{word}"' for word in words if word), "in:title,body"])
     command = ["gh", "issue", "list", "--repo", repo, "--state", "closed", "--limit", "20"]
     command += [f"--search={search}", "--json", "number,stateReason,closedAt"]
     try:
@@ -486,7 +527,10 @@ def page(lens: str, folder: str, place: str | None) -> dict:
     if not top or not project["head"] or not project["name"]:
         return nothing_to_ask("No list can be kept here for the next audit: the project has no commit or no name.")
     given, kept = asked(folder), find(lens, keep_lines=True)
-    vault, named = kept["vault"], place
+    if "vault_error" in kept:
+        say = "No list is kept for the next audit: the vault gave no answer, so what is kept there isn't known."
+        return nothing_to_ask(say)
+    vault = kept["vault"]
     place = place or kept.get("source") or ("vault" if vault else "documentation")
     if place == "vault" and not vault:
         raise Refused("there is no vault here")
@@ -503,7 +547,9 @@ def page(lens: str, folder: str, place: str | None) -> dict:
     account(given, kept)
     today = date.today().isoformat()
     lines, left_out = list_lines(given, entries, Files(top), today, secret_too)
-    if not lines and not entries:
+    dropped = kept.get("security_lines", 0)
+    left_out += dropped
+    if not lines and not entries and not dropped:
         nothing = "No list is kept for the next audit: there is nothing to put into it."
         return nothing_to_ask(*([not_in_it(left_out)] if left_out else []), nothing)
     text = [f"Read at commit {project['head']} on {today}", f"Repository: {project['repository'] or 'no origin'}"]
@@ -519,8 +565,6 @@ def page(lens: str, folder: str, place: str | None) -> dict:
     write(out, body)
     if place == "documentation":
         where, keep = f"`{goes_to}`", copy_to(out, os.path.join(top, goes_to))
-        if "vault_error" in kept and not named:
-            odd.append("The vault gave no answer, so the place is `documentation/`.")
         if "other_file" in kept:
             odd.append(f"`{goes_to}` is there and isn't this project's list. A yes replaces it.")
     else:

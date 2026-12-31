@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -66,17 +68,36 @@ def _shop(tmp_path: Path) -> Path:
     return repo
 
 
-def _gh(tmp_path: Path, visibility: str | None) -> None:
-    """A stand-in `gh` that knows one visibility, or fails."""
+def _gh(tmp_path: Path, visibility: str | None, public: str = "-") -> None:
+    """A stand-in `gh` that knows one visibility, or fails. One repository can be public all the same."""
     (tmp_path / "bin").mkdir(exist_ok=True)
     stub = tmp_path / "bin" / "gh"
     say = f"echo '{{\"visibility\":\"{visibility}\"}}'" if visibility else "exit 1"
-    stub.write_text(f'#!/bin/sh\necho "$*" >> {tmp_path / "gh-asked"}\n{say}\n')
+    but = f"[ \"$3\" = {public} ] && echo '{{\"visibility\":\"PUBLIC\"}}' && exit"
+    stub.write_text(f'#!/bin/sh\necho "$*" >> {tmp_path / "gh-asked"}\n{but}\n{say}\n')
     stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
 
 
-def _closed(tmp_path: Path, issues: dict[str, tuple[int, str, str]], down: bool = False) -> None:
-    """A stand-in `gh` with closed issues: a word of the search, its number, why it was closed, who opened it."""
+def _git_fails(tmp_path: Path, folder: Path, verb: str, words: str) -> None:
+    """A stand-in `git` that fails with these words at one verb in one folder; else the real one answers."""
+    stub = tmp_path / "bin" / "git"
+    here = f'[ "$PWD" = "{os.path.realpath(folder)}" ] && [ "$1" = {verb} ]'
+    stub.write_text(f'#!/bin/sh\nif {here}; then echo "{words}" >&2; exit 128; fi\nexec {shutil.which("git")} "$@"\n')
+    stub.chmod(0o755)
+
+
+def _silent(tmp_path: Path, verb: str) -> None:
+    """The stand-in `claudron` gives no answer to this verb any more."""
+    stub = tmp_path / "bin" / "claudron"
+    text = stub.read_text()
+    stub.write_text(text.replace("args = sys.argv[1:]\n", f"args = sys.argv[1:]\nif {verb!r} in args: sys.exit(4)\n"))
+
+
+def _closed(tmp_path: Path, issues: dict, down: bool = False, commented: tuple = ()) -> None:
+    """A stand-in `gh` with closed issues: a word of the search, its number, why it was closed, who opened it.
+
+    The word stands in the title or the text, or for the `commented` numbers in a comment only.
+    """
     (tmp_path / "bin").mkdir(exist_ok=True)
     stub = tmp_path / "bin" / "gh"
     stub.write_text(
@@ -91,7 +112,8 @@ def _closed(tmp_path: Path, issues: dict[str, tuple[int, str, str]], down: bool 
         f"if {down}: sys.exit(1)\n"
         "search = next(a for a in args if a.startswith('--search='))\n"
         "print(json.dumps([{'number': n, 'stateReason': why, 'closedAt': '2026-10-02T09:00:00Z', 'title': 'A title'}\n"
-        "                  for word, (n, why, who) in issues.items() if word in search]))\n"
+        "                  for word, (n, why, who) in issues.items() if word in search\n"
+        f"                  and not (n in {commented!r} and search.endswith(' in:title,body'))]))\n"
     )
     stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
 
@@ -245,6 +267,26 @@ def test_a_security_finding_never_goes_into_documentation(tmp_path):
     assert text.count(SENTENCE) == 1
 
 
+def test_a_security_line_in_documentation_is_not_read_and_not_written_again(tmp_path):
+    repo = _shop(tmp_path)
+    _keep(tmp_path, repo, [_finding()])
+    path = repo / "documentation" / "audit-list-tech-debt.md"
+    line = 'left 2026-01-02, security | src/pay.py | login() | odd input | Some words | - | reason given: "fine"\n'
+    text = path.read_text()
+    path.write_text(text.replace("```text\n", "```text\n" + line))
+    answer = _find(tmp_path, repo)
+    assert ([entry["name"] for entry in answer["entries"]], answer["security_lines"]) == (["refund()"], 1)
+    _vault(tmp_path, [])
+    for place in ("documentation", "vault"):
+        answer = _page(tmp_path, repo, [_finding(was=2)], "--place", place)
+        assert "login()" not in (tmp_path / "list.md").read_text()
+        assert "Not in this list: 1 security finding." in answer["show"]
+    path.write_text(text[: text.index("```text\n")] + "```text\n" + line + "```\n")
+    answer = _page(tmp_path, repo, [], "--place", "documentation")
+    _yes(tmp_path, repo, answer)
+    assert "login()" not in path.read_text(), "a yes to the empty list takes the line out"
+
+
 def test_the_security_lens_looks_and_keeps_in_the_vault_only(tmp_path):
     repo = _shop(tmp_path)
     _keep(tmp_path, repo, [_finding(left="fine")])
@@ -293,6 +335,74 @@ def test_one_remote_that_is_public_makes_the_vault_public(tmp_path):
     _gh(tmp_path, "PRIVATE")
     answer = _page(tmp_path, repo, [_finding()], "--place", "vault")
     assert answer["readers"] == "not found out"
+
+
+@pytest.mark.parametrize("how", ["--add", "--push"])
+def test_every_address_of_a_remote_counts(tmp_path, how):
+    repo = _shop(tmp_path)
+    vault = _vault(tmp_path, [])
+    _git(tmp_path, vault, "init", "-q")
+    _git(tmp_path, vault, "remote", "add", "origin", "https://github.com/acme/notes.git")
+    _git(tmp_path, vault, "remote", "set-url", how, "origin", "https://github.com/acme/more-notes.git")
+    findings = [_finding(), _finding(name="login()", security=True)]
+    _gh(tmp_path, "PRIVATE")
+    answer = _page(tmp_path, repo, findings, "--place", "vault")
+    assert (answer["readers"], answer["left_out"]) == ("private", 0)
+    assert "Everybody with access to `acme/notes` or `acme/more-notes` can read it." in answer["show"][-1]
+    _gh(tmp_path, "PRIVATE", public="acme/more-notes")
+    answer = _page(tmp_path, repo, findings, "--place", "vault")
+    assert (answer["readers"], answer["left_out"]) == ("public", 1)
+    assert "Everyone can read it: `acme/more-notes` is public." in answer["show"][-1]
+
+
+@pytest.mark.parametrize(
+    ("verb", "words"),
+    [
+        ("rev-parse", "fatal: this folder can't be used"),
+        ("rev-parse", "fatal: not a git repository: /gone/notes"),
+        ("remote", "fatal: bad config line 1 in file .git/config"),
+    ],
+)
+def test_where_git_gives_no_answer_the_readers_are_not_found_out(tmp_path, verb, words):
+    repo = _shop(tmp_path)
+    vault = _vault(tmp_path, [])
+    _git(tmp_path, vault, "init", "-q")
+    _git_fails(tmp_path, vault, verb, words)
+    answer = _page(tmp_path, repo, [_finding(), _finding(name="login()", security=True)], "--place", "vault")
+    assert (answer["readers"], answer["left_out"]) == ("not found out", 1)
+    assert "login()" not in (tmp_path / "list.md").read_text()
+
+
+def test_a_vault_in_no_repository_is_read_by_who_can_open_it(tmp_path):
+    repo = _shop(tmp_path)
+    _vault(tmp_path, [])
+    answer = _page(tmp_path, repo, [_finding(name="login()", security=True)], "--place", "vault")
+    assert (answer["readers"], answer["left_out"]) == ("no repository", 0)
+
+
+@pytest.mark.parametrize("verb", ["status", "lookup"])
+def test_no_list_is_kept_while_the_vault_gives_no_answer(tmp_path, verb):
+    repo = _shop(tmp_path)
+    _vault(tmp_path, [])
+    _page(tmp_path, repo, [_finding(left="fine")], "--place", "vault")
+    text, tags = (tmp_path / "list.md").read_text(), ["audit-list", "tech-debt"]
+    _vault(tmp_path, [("projects/shop-api/audit-list.md", "project:shop-api", tags, text)])
+    assert _find(tmp_path, repo)["entries"][0]["status"] == "left"
+    for name in ("list.md", "list.md.json"):
+        (tmp_path / name).unlink()
+    _silent(tmp_path, verb)
+    say = "No list is kept for the next audit: the vault gave no answer, so what is kept there isn't known."
+    for place in ((), ("--place", "vault"), ("--place", "documentation")):
+        answer = _page(tmp_path, repo, [_finding(name="new()")], *place, kept=[1])
+        assert answer["show"] == [say] and "keep" not in answer
+    assert not (tmp_path / "list.md").exists() and not (tmp_path / "list.md.json").exists()
+    _closed(tmp_path, {})
+    error = _issues(tmp_path, repo, [_finding()], code=1, kept=[1])["error"]
+    assert error == (
+        "the vault gives no answer now, so its list can't be read: run this command again; "
+        "if it gives none again, file nothing and say why"
+    )
+    assert _issues(tmp_path, repo, [_finding()])["file"] == [1], "without a word about the list, as before"
 
 
 def test_the_vaults_list_is_found_and_its_newest_part_counts(tmp_path):
@@ -495,16 +605,9 @@ def test_a_question_says_what_a_yes_would_do(tmp_path):
     repo = _shop(tmp_path)
     _gh(tmp_path, None)
     assert "couldn't be found out, so count on everyone." in _page(tmp_path, repo, [_finding()])["show"][-1]
-    path = repo / "documentation" / "audit-list-tech-debt.md"
     _write(repo, "documentation/audit-list-tech-debt.md", "something else")
     say = "`documentation/audit-list-tech-debt.md` is there and isn't this project's list. A yes replaces it."
     assert say in _page(tmp_path, repo, [_finding()])["show"]
-    path.unlink()
-    (tmp_path / "bin" / "claudron").write_text("#!/bin/sh\nexit 4\n")
-    (tmp_path / "bin" / "claudron").chmod(0o755)
-    say = "The vault gave no answer, so the place is `documentation/`."
-    assert say in _page(tmp_path, repo, [_finding()])["show"]
-    assert say not in _page(tmp_path, repo, [_finding()], "--place", "documentation")["show"], "a person named it"
 
 
 def test_a_list_that_became_empty_is_kept_and_one_that_would_be_empty_is_not_asked_about(tmp_path):
@@ -586,6 +689,18 @@ def test_a_secret_is_masked_before_a_finding_is_used(tmp_path):
     assert token not in (tmp_path / "gh-asked").read_text()
 
 
+def test_a_line_that_is_masked_gets_no_checksum(tmp_path):
+    repo, token = _shop(tmp_path), "ghp_" + "a1B2" * 9
+    key = "-----BEGIN " + "PRIVATE KEY-----\n" + "aB3d" * 16 + "\n" + "eF5g" * 16 + "\n-----END " + "PRIVATE KEY-----"
+    _write(repo, "src/settings.py", f'LIMIT = 3\n  TOKEN = "{token}"\nKEY = """\n{key}\n"""\nMODE = "test"\n')
+    spans = ("2", "1-2", "6", "1", "9")
+    findings = [_finding(file="src/settings.py", name="TOKEN", lines=span) for span in spans]
+    _page(tmp_path, repo, findings)
+    marks = [line.split(" | ")[5] for line in _listed(tmp_path)]
+    assert marks[:3] == ["-", "-", "-"]
+    assert all(mark.endswith("/1") for mark in marks[3:]), "the lines beside them have one"
+
+
 def test_a_folder_name_with_odd_signs_stays_one_word(tmp_path):
     repo = _shop(tmp_path)
     odd = repo.rename(tmp_path / "it's $(touch gone) here")
@@ -605,8 +720,17 @@ def test_an_issue_that_was_turned_down_is_not_filed_again(tmp_path):
         "not_searched": [],
     }
     asked = [json.loads(line) for line in (tmp_path / "gh-asked").read_text().splitlines()]
-    assert '--search="src/pay.py" "refund()"' in asked[0]
-    assert all("title" not in " ".join(call) and "body" not in " ".join(call) for call in asked)
+    assert '--search="src/pay.py" "refund()" in:title,body' in asked[0]
+    assert all(call[call.index("--json") + 1] == "number,stateReason,closedAt" for call in asked if "--json" in call)
+
+
+def test_a_comment_on_a_closed_issue_names_no_place(tmp_path):
+    repo = _shop(tmp_path)
+    closed = {"pay.py": (37, "NOT_PLANNED", "MEMBER"), "old.py": (41, "NOT_PLANNED", "MEMBER")}
+    _closed(tmp_path, closed, commented=(37,))
+    answer = _issues(tmp_path, repo, [_finding(), _finding(file="src/old.py", name="export()", lines=None)])
+    assert (answer["file"], answer["also"]) == ([1], [])
+    assert [row["finding"] for row in answer["not_filed"]] == [2]
 
 
 def test_an_issue_that_somebody_from_outside_opened_changes_nothing(tmp_path):
@@ -640,7 +764,7 @@ def test_a_name_cannot_change_the_search(tmp_path):
     _closed(tmp_path, {})
     _issues(tmp_path, repo, [_finding(name='x" state:open "\\ y\nz', file="$(touch gone).py")])
     (call,) = [json.loads(line) for line in (tmp_path / "gh-asked").read_text().splitlines()]
-    assert '--search="$(touch gone).py" "x state:open y z"' in call
+    assert '--search="$(touch gone).py" "x state:open y z" in:title,body' in call
     assert not (repo / "gone").exists()
 
 
