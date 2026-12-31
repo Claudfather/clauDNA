@@ -237,7 +237,7 @@ After creating:
 1. Add the issue URL to the source doc's `links:` frontmatter field only when the source is not a canonical artifact. For a canonical artifact, preserve it and record the URL in the current-owner private publication receipt.
 2. Report the issue URL.
 
-**In-place update (`--update <issue#|url>`).** When the caller names an existing issue — a re-forged plan body, an epic gaining its phase-issues table, a corrected audit — replace that issue's body instead of creating anything. Run `python3 -B "<claudna-root>/scripts/redact.py" <rendered-body-file>` first (§7, as above):
+**In-place update (`--update <issue#|url>`).** When the caller names an existing issue — a re-forged plan body, an epic gaining its phase-issues table, a corrected audit — replace that issue's body instead of creating anything. Follow [Editing issue bodies](../_shared/source-guide.md#editing-issue-bodies): the body is written only over the text that was read. Run `python3 -B "<claudna-root>/scripts/redact.py" <rendered-body-file>` first (§7, as above), then its comparison, and only then:
 
 ```bash
 gh issue edit <number> --repo <owner>/<repo> --body-file <rendered-body-file>
