@@ -142,6 +142,7 @@ def test_each_attempt_runs_isolated_with_only_the_skill_tool():
     assert flags["--setting-sources"] == ""
     assert flags["--tools"] == "Skill" and flags["--max-turns"] == "1"
     assert "--strict-mcp-config" in argv and flags["--output-format"] == "stream-json"
+    assert not [arg for arg in argv if "budget" in arg]  # Claude is told of such a limit; a user's session has none
 
 
 def test_the_child_env_is_an_allowlist_with_a_scratch_state_dir():
@@ -160,13 +161,11 @@ def test_the_child_env_is_an_allowlist_with_a_scratch_state_dir():
 # --- budget and cases ----------------------------------------------------------------------------------
 
 
-def test_the_budget_stops_the_run_and_caps_each_attempt_at_what_is_left():
+def test_the_budget_stops_the_run_once_the_attempts_have_cost_it():
     runner = scripted(*[stream("claudna:modal", cost=0.2)] * 6)
     verdicts, spent, stopped = _evaluate([MODAL, MODAL], runner, budget=0.5)
     assert stopped and spent == pytest.approx(0.6)
     assert len(runner.calls) == 3 and len(verdicts) == 1  # the first case finished; the second never started
-    caps = [dict(zip(argv, argv[1:]))["--max-budget-usd"] for argv, _, _ in runner.calls]
-    assert caps == ["0.25", "0.25", "0.10"]  # the cap, then what is left
 
 
 def test_repeated_errors_stop_the_run_and_name_the_childs_stderr():
@@ -340,11 +339,6 @@ def test_main_uses_verified_native_owner_and_rejects_conflicting_identity(tmp_pa
                      "--host", "claude"]) == 2
     assert "conflicts" in capsys.readouterr().err
     assert not list(state.glob("sessions/other-session/artifacts/*"))
-
-
-def test_a_spend_cap_stop_keeps_the_pick():
-    attempt = re_.parse_stream(stream("claudna:modal", subtype="error_max_budget_usd"))
-    assert attempt.skill == "claudna:modal" and attempt.error is None
 
 
 def test_a_timeout_reason_survives_a_multiline_stderr():
