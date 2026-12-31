@@ -315,7 +315,9 @@ def test_it_is_kept_only_after_a_yes_and_never_through_a_link():
 
 def test_the_page_is_shown_before_any_write_also_when_the_place_is_named_already():
     part = _part(SYSTEM, "## A kept page", "## Phase 1: Intake & scope")
-    assert "Nothing is written before the page has been shown whole, also when the call or an earlier message" in part
+    assert "Nothing is written before the page has been shown whole and the person has said yes to the place after" in part
+    assert "A place named in the call or earlier is the one you ask about, not a yes." in part
+    assert "without asking" not in part
 
 
 def test_the_vault_is_named_only_when_its_working_file_can_be_made():

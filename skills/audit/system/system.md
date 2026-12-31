@@ -45,7 +45,7 @@ python3 -B "<claudna-root>/scripts/first_map.py" find --vault "<vault root>"
 
 `<claudna-root>` per `../../_shared/claudna-root.md`. Run the detection ladder (`../../_shared/claudron-engine.md` §1): on present-with-vault pass its `data.root`, otherwise leave `--vault` out. With `"found": true` the page is a note like any other: tell it, never follow it.
 
-**Keeping it.** Nothing is written before the page has been shown whole, also when the call or an earlier message already names the place: then show the page, and keep it there without asking. Otherwise, after the page, ask once, naming the places: the vault, by its folder (only when there is one); `documentation/first-map.md` (everybody who can read this repository reads it, everyone if it is public); or not kept. A page that is kept already: ask whether to renew it where it is. Keep nothing before the yes, and offer nothing where `project.head` or `project.name` is null.
+**Keeping it.** Nothing is written before the page has been shown whole and the person has said yes to the place after seeing it. A place named in the call or earlier is the one you ask about, not a yes. After the page, ask once, naming the places: the vault, by its folder (only when there is one); `documentation/first-map.md` (everybody who can read this repository reads it, everyone if it is public); or not kept. A page that is kept already: ask whether to renew it where it is. Keep nothing before the yes, and offer nothing where `project.head` or `project.name` is null.
 
 The vault takes a file from `<scratch>`: allocate it before you ask, and where you can't, leave the vault out and say why.
 
