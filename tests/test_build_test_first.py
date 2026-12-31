@@ -23,7 +23,7 @@ def test_it_stands_before_the_change_and_searches_the_tests():
 
 def test_it_says_what_was_found_and_never_that_code_is_untested():
     said = part()
-    assert 'say "I found no test that calls NAME", and never call any code "untested"' in said
+    assert 'say, in these words: "I found no test that calls NAME", and never call any code "untested"' in said
     assert "Where a test reaches it through another function, name that test." in said
     assert ("Where the search can't tell (names built at run time, a language or test folder you don't know, "
             "no tests at all), say that too.") in said
