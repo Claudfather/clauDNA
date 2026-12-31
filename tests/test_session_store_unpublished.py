@@ -517,8 +517,30 @@ def test_publish_without_a_record_reads_cannot_tell_when_it_ran_after_the_file(s
     put(one, "receipt-1.json", json.dumps({"source": {"path": str(document), "sha256": sha256(document)},
                                            "result": {"destination": "artifacts", "status": "published"}}))
     assert reason(store, shop) is None
-    receipt(one, document, "artifacts")
-    assert reason(store, shop) is None
+    for where in ("artifacts", str(document.parent), str(document)):
+        receipt(one, document, where)
+        assert reason(store, shop) is None
+
+
+@pytest.mark.parametrize("where", ["artifacts", "{area}", "{area}/", "{file}", "artifacts: {area}",
+                                   "~/.claudna/sessions/one/artifacts/"])
+def test_a_receipt_for_the_private_area_that_names_an_issue_too(store, shop, session, where):
+    one = session("one", shop)
+    document = put(one, "a.md", text())
+    where = where.format(area=one.paths.artifacts, file=document)
+    put(one, "receipt-1.json", json.dumps({"path": str(document), "sha256": sha256(document), "status": "published",
+                                           "destination": where, "issue": ISSUE}))
+    assert reason(store, shop) == unclear("GitHub")
+
+
+@pytest.mark.parametrize("also", [{}, {"copy": "{scratch}/a.md"}])
+def test_a_place_may_have_the_private_areas_name_in_it(store, shop, session, also):
+    one = session("one", shop)
+    document = put(one, "artifacts.md", text())
+    also = {name: value.format(scratch=one.paths.scratch) for name, value in also.items()}
+    put(one, "receipt-1.json", json.dumps({"path": str(document), "sha256": sha256(document), "status": "published",
+                                           "url": "https://github.com/acme/artifacts/issues/7", **also}))
+    assert look(store, shop)["elsewhere"] == {"GitHub": 1}
 
 
 def test_a_receipt_for_the_private_area_does_not_hide_the_one_beside_it(store, shop, session):

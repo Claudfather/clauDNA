@@ -16,7 +16,9 @@ decisions, and what lies under ``investigations/``. A ``00_`` file and the
   in no fixed form. One counts when the document's path, its SHA-256, a place and
   a word of :data:`WENT_OUT` stand side by side in it, each as a value of its own:
   in one object, one row or one block of lines. What stands over them, under them
-  or in another part adds nothing, but a word of failure there counts. A file in
+  or in another part adds nothing, but a word of failure there counts. An entry
+  that names an ``artifacts`` area besides, by its name, its folder or the file
+  once more, says where the document is, and doesn't count. A file in
   ``documentation/`` has to be there still. The same bytes on a branch of a remote
   server, as of the last fetch, count too; Git reads them and fetches nothing.
 * **Cannot tell** is said in the document's own row, with the reason: every other
@@ -85,6 +87,7 @@ _NO_SUCCESS = re.compile(r"(?<![a-z])(?:failed|failure|fails|errors?|unknown|unc
                          r"blocked|unavailable|cancell?ed|pending|skipped|declined|denied|aborted|dry[-_ ]?run|"
                          r"not)(?![a-z])",
                          re.IGNORECASE)
+_AREA = re.compile(r"\bartifacts?\b", re.IGNORECASE)
 _HASH = re.compile(r"\b[0-9a-f]{64}\b")
 _FIELD = re.compile(r"""(\s*(?:[-*+]\s+)?)([*_`]*)(["']?\w[^:*`]{0,39})(?::\2|\2:)\s+(\S.*)""")  #: "- **Name:** value"
 _AROUND = " \t\r`*\"'<>,;"
@@ -93,7 +96,7 @@ _SERVER = re.compile(r"(?!file:)[^/\s]+:")
 
 class Claim(NamedTuple):
     """What one entry of a record says went out."""
-    documents: set[str]
+    document: str
     hashes: set[str]
     places: list[tuple[str, str]]
 
@@ -299,9 +302,6 @@ def _record(text: str, titles: set[str], root: str) -> Record:
             word for value in values if value not in titles and not value.startswith(root + "/")
             for word in value.split() if "/" not in word)))
 
-    def private(values: list[str]) -> bool:
-        return any(re.search(r"\bartifacts?\b(?!.*[:/])", value, re.IGNORECASE) for value in values)
-
     def went_out(values: list[str]) -> bool:
         return any(value.lower() in WENT_OUT for value in values) and not failed(values)
 
@@ -309,17 +309,18 @@ def _record(text: str, titles: set[str], root: str) -> Record:
     words = " ".join(word for word in re.sub(re.escape(root) + r"/\S*", " ", "\n".join(others)).split()
                      if "/" not in word or _ADDRESS.search(word))
     place = next((name for name, pattern in _MENTIONS if pattern.search(words)), None)
-    inside = {value for value in said if value.startswith(root + "/")}
-    kept = went_out(said) and (private(others) or len(inside) > 1) and not any("/" in value for value in others)
+    kept = (went_out(said) and not any("/" in value for value in others)
+            and (len(said) - len(others) > 1 or any(map(_AREA.search, others))))
     claims = []
     for values, all_said in [] if failed(beside) else entries:
-        documents = {value for value in values if artifacts.fullmatch(value)}
         outside = [value for value in values if not value.startswith(root + "/")]
-        if len(documents) > 1 or failed(all_said) or not went_out(outside) or private(outside):
-            continue
         places = [(name, value) for name, pattern in _PLACES for value in outside if pattern.fullmatch(value)]
+        here = [value for value in values if _AREA.search(value.removeprefix(root + "/"))
+                and value not in [target for _, target in places]]
+        if len(here) > 1 or failed(all_said) or not went_out(outside):  # the document's own path is one
+            continue
         if places or not kept:
-            claims.append(Claim(documents, {found for value in values for found in _HASH.findall(value)}, places))
+            claims.append(Claim(here[0], {found for value in values for found in _HASH.findall(value)}, places))
     return Record("\n".join(said), set(_HASH.findall(text)), place, kept, claims)
 
 
@@ -331,7 +332,7 @@ def _judge(document: Document, records: list[Record], published: float | None, f
         kept = kept or record.kept and digest in record.hashes
         for claim in record.claims:
             if digest not in claim.hashes:
-                older = older or (claim.places and claim.hashes and named in claim.documents and claim.places[0][0])
+                older = older or (claim.places and claim.hashes and named == claim.document and claim.places[0][0])
             elif claim.places:
                 place, target = claim.places[0]
                 if place != DOCS or _there(target, document, folder):
