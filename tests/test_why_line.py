@@ -98,6 +98,23 @@ def _run(tmp_path: Path, cwd: Path, *args: str) -> dict:
     return json.loads(done.stdout)
 
 
+def _run_for(tmp_path: Path, cwd: Path, seconds: int, *args: str) -> dict:
+    """The same, where all looks at the history have only so many seconds."""
+    code = f"import sys, why_line; why_line.SECONDS = {seconds}; sys.exit(why_line.main(sys.argv[1:]))"
+    env = _env(tmp_path) | {"PYTHONPATH": str(SCRIPT.parent), "PYTHONDONTWRITEBYTECODE": "1"}
+    command = [sys.executable, "-c", code, *args]
+    done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def _git_that(tmp_path: Path, when: str, then: str) -> None:
+    """A stand-in `git` that does something else for some calls; the real one answers all others."""
+    real = next(path for path in _which("git") if Path(path).exists() and Path(path).parent != tmp_path / "bin")
+    body = f"import os\na = sys.argv\nif {when}: {then}\nos.execv({real!r}, ['git', *a[1:]])\n"
+    _stub(tmp_path, "git", body)
+
+
 def _vault(tmp_path: Path, *notes: tuple[str, str]) -> str:
     """A made-up vault with these notes of the project, and a stand-in `claudron` that finds them."""
     vault = tmp_path / "vault"
@@ -208,6 +225,32 @@ def test_it_goes_three_commits_back_and_says_that_there_are_more(tmp_path):
     assert history["goes_on"] is True
 
 
+OLDER = "any(x.startswith('--ignore-rev') for x in a)"
+NEXT = f"'blame' in a and len(a[-3]) == 40 and not {OLDER}"
+
+
+@pytest.mark.parametrize("when", [OLDER, NEXT])
+def test_where_git_cannot_read_further_back_the_answer_says_so(tmp_path, when):
+    repo, commit = _repo(tmp_path)
+    assert _run(tmp_path, repo, "history", "--", "src/tax.py:3")["goes_on"] is False
+    _git_that(tmp_path, when, "sys.exit(128)")
+    history = _run(tmp_path, repo, "history", "--", "src/tax.py:3")
+    assert [c["commit"] for c in history["commits"]] == [commit]
+    assert history["goes_on"] == "Git could not read what came before."
+
+
+def test_a_look_that_takes_too_long_ends_with_a_plain_sentence(tmp_path):
+    repo, commit = _repo(tmp_path)
+    _git_that(tmp_path, OLDER, "time.sleep(60)")
+    history = _run_for(tmp_path, repo, 3, "history", "--", "src/tax.py:3")
+    assert [c["commit"] for c in history["commits"]] == [commit]
+    assert history["goes_on"] == "Git took too long to read what came before."
+    _git_that(tmp_path, "'blame' in a", "time.sleep(60)")
+    for command in ("place", "history"):
+        answer = _run_for(tmp_path, repo, 1, command, "--", "src/tax.py:3")
+        assert answer == {"stop": "Git took too long to read this line's history."}
+
+
 def test_a_commits_text_names_nobody_and_is_cut(tmp_path):
     repo, _ = _repo(tmp_path)
     text = "Change\n\nWhy not.\n\nCo-authored-by: Lee Example <lee@example.invalid>\nSigned-off-by: Kim Example <k@x.invalid>\n"
@@ -249,6 +292,19 @@ def test_looking_changes_nothing_in_the_repository(tmp_path):
 
 
 # The kept note
+
+
+def test_a_note_is_offered_only_where_every_file_name_is_one_plain_line(tmp_path):
+    repo, _ = _repo(tmp_path)
+    assert _run(tmp_path, repo, "history", "--", "src/tax.py:3")["note"]
+    code = CODE.replace("0.2", "0.3")
+    _commit(tmp_path, repo, "Move", "2026-03-01", **{"src/tax.py": None, "src/tax\nrates.py": CODE})
+    _commit(tmp_path, repo, "Rate", "2026-03-02", **{"src/tax\nrates.py": code})
+    history = _run(tmp_path, repo, "history", "--", "src/tax\nrates.py:3")
+    assert len(history["commits"]) == 3 and history["note"] is None
+    _commit(tmp_path, repo, "Back", "2026-03-03", **{"src/tax\nrates.py": None, "src/tax.py": code})
+    history = _run(tmp_path, repo, "history", "--", "src/tax.py:3")
+    assert history["commits"][0]["path"] == "src/tax\nrates.py" and history["note"] is None
 
 
 def test_a_kept_reason_answers_for_its_line_and_for_no_other(tmp_path):
@@ -373,6 +429,9 @@ def test_no_pull_request_is_said_and_a_fork_names_its_original(tmp_path):
         ("print('SECRET words'); sys.exit(1)\n", "GitHub gave no answer"),
         ("print('SECRET words')\n", "GitHub gave no answer"),
         (_reply(object=None), "GitHub doesn't know this commit, it may not be pushed"),
+        (_reply(None), "GitHub gave no answer"),
+        (_reply(_pull(12, "lee-x", None, None)), "GitHub gave no answer"),
+        (_reply(object={"associatedPullRequests": None}), "GitHub gave no answer"),
     ],
 )
 def test_where_github_does_not_answer_it_says_why_in_its_own_words(tmp_path, body, why):

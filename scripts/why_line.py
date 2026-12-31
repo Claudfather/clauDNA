@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 sys.dont_write_bytecode = True
 
@@ -28,8 +29,10 @@ from first_map import git, in_vault, one_line, shown, this_project  # noqa: E402
 TAG = "why"
 COMMITS = 3
 AROUND = 3
+SECONDS = 60  # for all looks at a line's history together
 LINE_LENGTH = 200
 MESSAGE_LENGTH = 2000
+STARTED = time.monotonic()
 FORM = "Give one place as path:line, such as src/billing/tax.py:40."
 COMMIT = r"[0-9a-f]{64}|[0-9a-f]{40}"
 BLAMED = re.compile(rf"({COMMIT}) (\d+) (\d+)(?: \d+)?")
@@ -45,6 +48,10 @@ QUESTION = """query($owner:String!,$name:String!,$commit:GitObjectID!){
 
 class Stop(Exception):
     """The one plain sentence that is the whole answer."""
+
+
+class Unread(Exception):
+    """What Git did when it gave no answer about a line's history."""
 
 
 def cut(text: str, length: int) -> str:
@@ -92,7 +99,7 @@ def unquoted(name: str) -> str:
     return name[1:-1].encode().decode("unicode_escape").encode("latin-1", "replace").decode(errors="replace")
 
 
-def blame(top: str, path: str, line: int, revision: str = "", past: str = "") -> dict | None:
+def blame(top: str, path: str, line: int, revision: str = "", past: str = "") -> dict:
     """Where the line stood in the commit that last changed more than its form.
 
     The lines around go with it: git follows a block into another file, and a
@@ -102,9 +109,13 @@ def blame(top: str, path: str, line: int, revision: str = "", past: str = "") ->
     command += ["-L", f"{max(1, line - AROUND)},{line + AROUND}"]
     command += [f"--ignore-rev={past}"] if past else []
     command += [revision] if revision else []
-    done = subprocess.run([*command, "--", path], cwd=top, capture_output=True)
+    left = max(0.0, STARTED + SECONDS - time.monotonic())
+    try:
+        done = subprocess.run([*command, "--", path], cwd=top, capture_output=True, timeout=left)
+    except subprocess.TimeoutExpired:
+        raise Unread("took too long to read") from None
     if done.returncode:
-        return None
+        raise Unread("could not read")
     head, about = None, {}
     # Split at line feeds only: whatever else the code holds stays inside its line.
     for text in done.stdout.decode(errors="replace").split("\n"):
@@ -123,29 +134,33 @@ def blame(top: str, path: str, line: int, revision: str = "", past: str = "") ->
                 "text": cut(one_line(text[1:]), LINE_LENGTH),
                 "edge": "boundary" in about,
             }
-    return None
+    raise Unread("could not read")
 
 
-def walk(top: str, path: str, line: int, most: int = COMMITS) -> tuple[list[dict], bool]:
-    """The commits that changed the line, newest first, and whether there are older ones."""
+def walk(top: str, spot: dict, most: int = COMMITS) -> tuple[list[dict], bool | str]:
+    """The commits that changed the line, newest first, and whether there are older ones.
+
+    Where Git can't read that far, a sentence says so instead.
+    """
     found: list[dict] = []
-    spot = blame(top, path, line)
-    while spot:
-        if len(found) == most:
-            return found, True
-        found.append(spot)
-        commit = spot["commit"]
-        older = blame(top, spot["path"], spot["line"], commit, past=commit)
-        if not older or older["commit"] == commit:
-            break
-        spot = blame(top, older["path"], older["line"], older["commit"])
-    return found, False
+    try:
+        while len(found) < most:
+            found.append(spot)
+            commit = spot["commit"]
+            older = blame(top, spot["path"], spot["line"], commit, past=commit)
+            if older["commit"] == commit:
+                return found, False
+            spot = blame(top, older["path"], older["line"], older["commit"])
+    except Unread as did:
+        return found, f"Git {did} what came before."
+    return found, True
 
 
 def origin(top: str, place: dict) -> dict:
-    spot = blame(top, place["path"], place["line"])
-    if spot is None:
-        raise Stop("Git could not read this line's history.")
+    try:
+        spot = blame(top, place["path"], place["line"])
+    except Unread as did:
+        raise Stop(f"Git {did} this line's history.") from None
     if not spot["commit"].strip("0"):
         raise Stop(f"Line {place['line']} of {one_line(place['path'])} isn't committed yet, so nothing says why.")
     return spot
@@ -170,12 +185,12 @@ def entries(text: str) -> list[tuple[tuple[str, int, str], str]]:
     return found
 
 
-def kept(top: str, place: dict, notes: list[tuple[str, str]]) -> dict | None:
+def kept(top: str, spot: dict, notes: list[tuple[str, str]]) -> dict | None:
     """The kept reason for this line, or for what stood there before it changed."""
-    reasons = [(spot, path, words) for path, text in notes for spot, words in entries(text)]
+    reasons = [(line, path, words) for path, text in notes for line, words in entries(text)]
     if not reasons:
         return None
-    commits, _ = walk(top, place["path"], place["line"])
+    commits, _ = walk(top, spot)
     for step, commit in enumerate(commits):
         fits = [r for r in reasons if r[0] == (commit["commit"], commit["line"], commit["path"])]
         if fits:
@@ -189,22 +204,21 @@ def kept(top: str, place: dict, notes: list[tuple[str, str]]) -> dict | None:
 
 def look_at_place(typed: str, vault: str | None) -> dict:
     top, place = the_place(typed)
-    origin(top, place)
+    spot = origin(top, place)
     _, project = this_project()
     answer = {"place": place, "project": project["name"], "kept": None}
     if vault and project["name"]:
         notes = in_vault(vault, project["name"], TAG)
         if notes is None:
             return answer | {"vault_error": "the vault could not be searched"}
-        answer["kept"] = kept(top, place, notes)
+        answer["kept"] = kept(top, spot, notes)
     return answer
 
 
 def history(typed: str) -> dict:
     top, place = the_place(typed)
-    origin(top, place)
+    commits, goes_on = walk(top, origin(top, place))
     _, project = this_project()
-    commits, goes_on = walk(top, place["path"], place["line"])
     answer: dict = {"place": place, "commits": [], "goes_on": goes_on, "cut_off": None, "note": None}
     shallow = (git("rev-parse", "--is-shallow-repository", cwd=top) or "").strip() == "true"
     for spot in commits:
@@ -214,8 +228,8 @@ def history(typed: str) -> dict:
             answer["cut_off"] = {"commit": spot["commit"], "date": day}
             break
         answer["commits"].append(spot | {"date": day, "message": message})
-    if answer["commits"]:
-        first = answer["commits"][0]
+    first = answer["commits"][0] if answer["commits"] else None
+    if first and all(one_line(path) == path for path in (place["path"], first["path"])):
         answer["note"] = {
             "title": f"Why: {one_line(place['path'])}",
             "lines": f"Repository: {project['repository'] or 'no origin'}\n"
@@ -231,17 +245,22 @@ def pull(commit: str) -> dict:
     command += ["-f", f"commit={commit}", "-f", f"query={QUESTION}"]
     try:
         done = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=20, env=_gh_env())
-        repository = json.loads(done.stdout)["data"]["repository"] if done.returncode == 0 else None
+        if done.returncode == 4:
+            return {"looked": False, "why": "gh is not signed in"}
+        if done.returncode == 0:
+            return behind(json.loads(done.stdout)["data"]["repository"])
     except FileNotFoundError:
         return {"looked": False, "why": "no gh here"}
-    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
-        return {"looked": False, "why": "GitHub gave no answer"}
-    if not repository:
-        signed_out = done.returncode == 4
-        return {"looked": False, "why": "gh is not signed in" if signed_out else "GitHub gave no answer"}
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
+        pass  # No answer, or one of another form.
+    return {"looked": False, "why": "GitHub gave no answer"}
+
+
+def behind(repository: dict) -> dict:
+    """What GitHub's answer says about the commit."""
+    name = repository["nameWithOwner"]
     if not repository["object"]:
         return {"looked": False, "why": "GitHub doesn't know this commit, it may not be pushed"}
-    name = repository["nameWithOwner"]
     answer: dict = {"looked": True, "repository": name, "pull_request": None}
     pulls = repository["object"]["associatedPullRequests"]["nodes"]
     if not pulls:
