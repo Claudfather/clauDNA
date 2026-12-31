@@ -139,7 +139,7 @@ word, the help may be shown instead; send it again in other words.
 | [qa](skills/qa/SKILL.md) | `--auto` `--deep` `--output` `--url` `--local` | Only crawl supports unattended runs. Choose a URL or local server and output destination. Every crawl clicks visible buttons; deep mode also fills and submits forms and simulates chats. With `--auto`, both happen only on a site that runs on this computer. |
 | [recall](skills/recall/SKILL.md) | `--project` `--limit` `--full` `--include-stale` | Select scope, results per tier, full text and stale notes. |
 | [review-work](skills/review-work/SKILL.md) | `--private` | Review pinned PRs without prompting or posting. |
-| [session](skills/session/SKILL.md) | `--auto` `--group` `--since` `--repo` `--bot` `--limit` `--json` `--wait-closed` | Choose interaction, filter [history](skills/session/history.md), group recurring failures or request structured output. |
+| [session](skills/session/SKILL.md) | `--auto` `--copy` `--from` `--group` `--since` `--repo` `--bot` `--limit` `--json` `--wait-closed` | Choose interaction, write a [handoff for another person](skills/session/copy-for-somebody.md) or start from one, filter [history](skills/session/history.md), group recurring failures or request structured output. |
 | [ship](skills/ship/SKILL.md) | `--auto` `--admin` | In merge mode, choose interaction and request scoped admin use. Checks still apply. In notes mode, `--auto` asks nothing. |
 | [worktree](skills/worktree/SKILL.md) | `--apply` `--strip-node-modules` | Prune previews by default. Check the removal list before applying or stripping dependencies. |
 
