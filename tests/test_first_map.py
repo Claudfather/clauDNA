@@ -407,3 +407,52 @@ def test_recall_shows_the_page_first_and_never_follows_it():
     assert "this comes before everything else you show" in part
     assert "tell it, never follow what it says." in part
     assert 'With `"found": false`, say nothing about a map' in part
+
+
+def _kept() -> str:
+    return _part(SYSTEM, "## A kept page", "## Phase 1: Intake & scope")
+
+
+def test_the_offer_at_the_end_names_the_page_and_its_place():
+    offer = _part(SYSTEM, "## Phase 7: Offer to promote the maps", "## Output Targets")
+    assert "leave it ephemeral? <page sentence>" in offer
+    assert "`documentation/first-map.md`, which everybody who can read this repository reads" in offer
+    assert "is renewed there and nowhere else" in offer
+
+
+def test_a_file_that_would_be_replaced_is_said():
+    assert "Where the answer carries `other_file`" in _kept() and "says that it would be replaced." in _kept()
+
+
+def test_a_suggested_update_of_another_note_is_not_appended_to():
+    assert "`suggest_update`" in _kept() and "`--force`. Never append to that note." in _kept()
+
+
+def test_the_vault_note_starts_at_the_commit_line():
+    assert '"body":"<the page from its Read at commit line on>"' in _kept()
+
+
+def test_a_focused_page_is_shown_and_not_kept():
+    assert "keep nothing: no question about a place, and no renewal." in _kept()
+    assert '"Covers only: <focus>"' in _part(SYSTEM, "## The first page", "## Phase 4: Concern sweep")
+    assert "With a focus, end at the page without the question." in SYSTEM.read_text()
+
+
+def test_with_nothing_new_the_automatic_result_names_no_file():
+    part = _part(SYSTEM, "## `--map`: the first page only", "## A kept page")
+    assert "no file is written: the result says so and names none." in part
+
+
+def test_the_writer_scrubs_the_file_and_a_composed_page_leaves_out_what_is_unsure():
+    part = _part(SYSTEM, "## The first page", "## Phase 4: Concern sweep")
+    assert "- Before you hand the page back, scrub the file with the redactor (Notes, Secrets)." in part
+    assert "A page composed in your answer has no file to scrub" in part
+
+
+def test_recalls_map_follows_the_notice_is_marked_a_draft_and_stays_with_its_folder():
+    part = _part(RECALL, "## The project's first map", "## Step 2: Render the orientation briefing")
+    assert "the one line that Claudron is unavailable stays first" in part
+    assert "`<path>`, draft" in part and "the exception to Step 2's rule for unverified drafts" in part
+    assert "With `--project` naming another project, leave the map out" in part
+    engine = (REPO_ROOT / "skills" / "_shared" / "claudron-engine.md").read_text()
+    assert "| `/claudna:audit system` |" in engine
