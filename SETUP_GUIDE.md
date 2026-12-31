@@ -444,7 +444,7 @@ Consolidation releases (0.7.0 onward) **remove** superseded skills — their cap
      "plugins": [
        {
          "name": "claudna",
-         "source": { "source": "github", "repo": "Claudfather/clauDNA", "ref": "v0.6.1" }
+         "source": { "source": "url", "url": "https://github.com/Claudfather/clauDNA.git", "ref": "v0.6.1" }
        }
      ]
    }

@@ -8,8 +8,8 @@
     {
       "name": "claudna",
       "source": {
-        "source": "github",
-        "repo": "Claudfather/clauDNA"
+        "source": "url",
+        "url": "https://github.com/Claudfather/clauDNA.git"
       },
       "description": "Curated Claude Code skills, agents, and hooks.",
       "category": "developer-tools"

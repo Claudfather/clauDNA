@@ -849,7 +849,7 @@
   },
   "sources": {
     ".agents/plugins/marketplace.json": "b537c39cf727d44c93da3c55892daf382394e163dd26f3aeabcc12d21d36163e",
-    ".claude-plugin/marketplace.json": "951282634d5c2369fcd5b1904c45821ac5a0dfcd365377074fd34f706018d6d1",
+    ".claude-plugin/marketplace.json": "c2bd0c782233861e00482924922e5211a7ec0476e2831312577f73e425910cab",
     ".claude-plugin/plugin.json": "a6fe9323c20563ddf3a3537cbd5931a97f9b9248811a62b3c1a85502184ffc31",
     ".codex-plugin/plugin.json": "0586b9f278ad25cb02800e818417d6118faa6c961ab18328fad3593614649829",
     ".cursor-plugin/marketplace.json": "bf37d8df35f18fcdb1d6b677a7ac5551d1873a378603ad649da97a2d3495e852",

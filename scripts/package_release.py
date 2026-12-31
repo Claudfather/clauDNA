@@ -135,7 +135,7 @@ def pinned_descriptor(files: dict[str, tuple[str, bytes]], commit: str) -> dict:
     descriptor = json.loads(files[".claude-plugin/marketplace.json"][1])
     entries = [entry for entry in descriptor["plugins"] if entry.get("name") == "claudna"]
     require(len(entries) == 1, "expected one Claude marketplace entry")
-    entries[0]["source"] = {"source": "github", "repo": "Claudfather/clauDNA", "sha": commit}
+    entries[0]["source"] = {"source": "url", "url": "https://github.com/Claudfather/clauDNA.git", "sha": commit}
     return descriptor
 
 

@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ironclad` can read a pull request with more than 300 files too,** the same way as `review-work`.
 - **A move to a new Claudron release rebuilds the package catalog.** Without it, `make check` failed on the move's own branch.
 - **`ship` and `worktree` say merge for a branch that is already pushed.** A rebase there ended in a refused push ([#607](https://github.com/Claudfather/clauDNA/issues/607)).
+- **The plugin installs without a GitHub SSH key.** The marketplace entry now names an HTTPS address, and so do the release descriptor and the setup guide's pin recipe. If you have clauDNA installed already, there is nothing to change: your next update takes the new entry.
 
 ### Security
 - **Text is checked for secrets before it is posted.** `/claudna:publish`, `ship`, `file-github-issue`, `ironclad`, `review-work`, plan updates and worktree agents run the bundled check on the exact titles, bodies and comments that go to GitHub or Notion. If something was masked you see it and decide. With `--auto` nothing is posted. If the check cannot run, nothing is posted either, and the skill says so. (#519, #239)

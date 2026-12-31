@@ -685,7 +685,7 @@ def test_reproducible_full_tracked_export_ignores_dirty_files_and_export_attribu
     assert header[3] == 0 and header[4:8] == b"\0" * 4  # no filename or timestamp
     descriptor = json.loads((first / "claude-marketplace.json").read_text())
     assert descriptor["plugins"][0]["source"] == {
-        "source": "github", "repo": "Claudfather/clauDNA", "sha": ref}
+        "source": "url", "url": "https://github.com/Claudfather/clauDNA.git", "sha": ref}
     assert "sha" not in json.loads((first / "package/.claude-plugin/marketplace.json").read_text())["plugins"][0]["source"]
 
 
