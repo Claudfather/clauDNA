@@ -80,6 +80,8 @@ Behind 94a9321 stands pull request #12 by kim, merged 2026-02-01; it closes issu
 My guess: it is the public rate of that year.
 ```
 
+Name a commit by the first 7 characters of its id and its date, as here, never by its first line, and tell its text in your own words.
+
 **Not looked in** names each place that couldn't be asked, with the cause in brackets, never as "nothing found": the vault (no Claudron here), (none set up) or (no answer); the pull request (no gh here), (gh is not signed in).
 
 ## 6. Keeping it

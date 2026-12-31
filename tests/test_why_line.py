@@ -442,6 +442,11 @@ def test_a_text_on_github_is_opened_only_when_the_person_names_its_number():
     assert "no pull request or issue opened" in _part("## With `--auto`", "`read 12` stays")
 
 
+def test_an_answer_names_a_commit_by_its_id_and_date():
+    part = _part("## 5.", "## 6.")
+    assert "Name a commit by the first 7 characters of its id and its date, as here, never by its first line" in part
+
+
 def test_a_reason_is_kept_only_after_a_yes_to_the_shown_note():
     part = _part("## 6.", "## With `--auto`")
     assert part.index("Show the note and its place") < part.index("Without a clear yes nothing is kept")
