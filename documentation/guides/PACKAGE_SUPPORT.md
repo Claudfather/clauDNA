@@ -96,7 +96,7 @@ Source package version: **0.42.0**. Generated declarations; native certification
 |---|:---:|:---:|:---:|---:|---|
 | [adversarial-review](../../skills/adversarial-review/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [audit](../../skills/audit/SKILL.md) | Selected | Selected | Selected | 37 | None declared |
-| [build](../../skills/build/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
+| [build](../../skills/build/SKILL.md) | Selected | Selected | Selected | 5 | None declared |
 | [capture](../../skills/capture/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [claudron](../../skills/claudron/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 | [cleanup-legacy-install](../../skills/cleanup-legacy-install/SKILL.md) | Selected | Excluded | Excluded | 0 | None declared |
