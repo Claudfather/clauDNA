@@ -925,7 +925,7 @@
     "plugin-hooks/session-store.sh": "55cba4de8aebea9ac440976d4a889f933f84fb7811b300fa0edfb1f842a0b16a",
     "plugin-hooks/statusline.sh": "ac6202f5bfd8d9034b8eb9c7217068665ca7f104c781f1ce5c06ebc6d8d9f58e",
     "plugin-hooks/telemetry-emit.sh": "bb7b2e57afbf98619a54e0a715889b328c15ef096aa6b7a8aa47de286bfb53fc",
-    "scripts/audit_list.py": "f2577655633394d4417dd79e55621a8fce430d4ce33a125012f0109b5f794d25",
+    "scripts/audit_list.py": "8ede31ddf359a95299951cd554872bfeec2f0ae8c72fabbe0b783ef57b8050fd",
     "scripts/check_provenance.py": "c03763a428189e22d59af246956bfbde8e8c8c021aab9253a815a8f0cf2ecbb4",
     "scripts/crawl_page.py": "7fed8259b1aa9ba711c737f39511da6074466b6ccdcf2e52b70da368f5daedd2",
     "scripts/delegate.py": "9ef137b59571433c65e847c792c85ffd2aeda7918c07a11cb9720280c52be94a",

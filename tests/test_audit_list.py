@@ -534,7 +534,11 @@ def test_the_pages_answer_says_first_what_comes_next(tmp_path):
     repo = _shop(tmp_path)
     answer = _page(tmp_path, repo, [_finding()])
     assert next(iter(answer)) == "next"
-    ask = "End your answer with `show`, every line as it stands. Run `keep` only after the person's yes to it."
+    ask = (
+        "End your answer with `show`, every line as it stands. Run `keep` only after the person's yes to it. "
+        "If `keep` is refused or fails, say that this list isn't kept, and why: "
+        "never write its text into a command yourself."
+    )
     assert answer["next"] == ask
     assert _page(tmp_path, repo, [])["next"] == "End your answer with `show`: there is nothing to ask."
     answer = _page(tmp_path, repo, [_finding(left="goes away in May")])

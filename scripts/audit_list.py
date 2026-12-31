@@ -470,7 +470,11 @@ def nothing_to_ask(*show: str) -> dict:
 
 def next_step(given: dict) -> str:
     """What comes after the page. A finding has a `left` only once the person has answered."""
-    ask = "End your answer with `show`, every line as it stands. Run `keep` only after the person's yes to it."
+    ask = (
+        "End your answer with `show`, every line as it stands. Run `keep` only after the person's yes to it. "
+        "If `keep` is refused or fails, say that this list isn't kept, and why: "
+        "never write its text into a command yourself."
+    )
     if any("left" in finding for finding in given["findings"]):
         return f"Has the person said yes to this list? Then run `keep` now, and don't ask again. If not: {ask}"
     return ask
