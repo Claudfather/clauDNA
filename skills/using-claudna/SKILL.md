@@ -47,7 +47,7 @@ The default does not scan other caches, standalone skills, telemetry or the sess
 | Verdict | Status | Observed | Next |
 |---|---|---|---|
 | present-with-vault | PASS | `connected, N notes`, where N is `data.total_docs` | `/claudna:recall` reads it, `/claudna:capture` adds to it |
-| present-no-vault | INFO | `Claudron is installed, no vault found` | `claudron init ~/vault --personal`, then put `export CLAUDRON_VAULT_PATH=~/vault` in the shell profile and start again from a new terminal. A vault the user already has needs only the second step, with its own path |
+| present-no-vault | INFO | `Claudron is installed, no vault found` | `claudron init ~/vault --personal`, then put `export CLAUDRON_VAULT_PATH=~/vault` in the shell profile and start again from a new terminal. A vault the user already has needs only the second step, with its own path. For a project's own vault, type the `export` line from the project's CONTRIBUTING file in the terminal instead, before you start again |
 | absent | INFO | `not installed (optional)` | `pipx install 'git+https://github.com/Claudfather/Claudron.git@v0.13.0'` |
 | engine failure | WARN | `error:` and the first line of the answer | run `claudron status` in a terminal |
 
