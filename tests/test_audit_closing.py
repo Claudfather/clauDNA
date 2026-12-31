@@ -96,7 +96,12 @@ def test_the_first_answers_commands_make_and_keep_a_list(skill, page, tmp_path):
     scratch = run(tmp_path, repo, first["commands"]["folder"]).stdout.strip()
     (example,) = fenced(part(page, LIST), "json")
     assert '"lines": "40-48"' in example
-    (Path(scratch) / "findings.json").write_text(example.replace("40-48", "4-6"))
+    given = json.loads(example.replace("40-48", "4-6"))
+    assert list(given) == ["findings"], "a first audit has no entry to name"
+    for entry in ('"was": 1', '"kept": [3]', '"gone": [2]'):
+        assert f"`{entry}`" in part(page, LIST)
+    given["findings"][0]["was"] = 1
+    (Path(scratch) / "findings.json").write_text(json.dumps(given | {"kept": [3], "gone": [2]}))
     answer = json.loads(run(tmp_path, repo, first["commands"]["page"], scratch=scratch).stdout)
     assert answer["show"][0] == "The list for the next audit:" and answer["show"][-1].startswith("Keep this list")
     run(tmp_path, repo, answer["keep"])
@@ -164,7 +169,7 @@ def test_the_pages_command_looks_at_the_closed_issues_before_anything_is_filed(l
 
 def test_at_most_three_none_invented_and_no_figure_made_up(page):
     text = part(page, "Three things for this week")
-    assert "Pick at most three of the findings, fewer when fewer are worth it, none to fill the list" in text
+    assert "Pick at most three of the findings that are still open, fewer when fewer are worth it, none to" in text
     assert "Never a left one, and never one that the audit itself calls a hypothesis or unverified." in text
     assert "in words: one line, one file, several files" in text
     assert "No minutes, hours or days, and no other figure that nobody measured." in text
@@ -196,6 +201,22 @@ def test_a_finding_is_named_as_the_file_names_it(page):
     assert "`name` is one name as it stands in the file" in part(page, LIST)
     assert "Where it is about several, take the first one's name." in part(page, LIST)
     assert "the file's own name where the finding is about all of it" in part(page, LIST)
+
+
+def test_what_this_audit_mended_is_neither_due_nor_on_the_list(page):
+    due = part(page, "Three things for this week")
+    assert "Pick at most three of the findings that are still open" in due
+    assert "What this audit mended is done, and what the person didn't pick there is still open, not left." in due
+    listed = part(page, LIST)
+    assert "Write the findings that are still open to `<scratch>/findings.json`" in listed
+    assert "What this audit mended stays out." in listed
+
+
+def test_a_yes_is_asked_for_once(page):
+    text = part(page, LIST)
+    assert "Its `next` says what comes now." in text
+    assert "run the `page` command again and then, in the same turn, the `keep` of that answer." in text
+    assert "Their yes counts: don't show the list or ask a second time." in text
 
 
 def test_an_automatic_run_asks_nothing_and_keeps_its_result(page):

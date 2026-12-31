@@ -310,9 +310,12 @@ def account(given: dict, kept: dict) -> None:
     entries = kept.get("entries", [])
     named = [*given["kept"], *given["gone"], *(f["was"] for f in given["findings"] if "was" in f)]
     numbers = {entry["n"] for entry in entries}
+    if named and not numbers:
+        raise Refused("there is no kept list yet: leave out `was`, `kept` and `gone`")
     unknown = [str(n) for n in named if n not in numbers]
     if unknown:
-        raise Refused(f"the kept list has no finding {', '.join(unknown)}")
+        there = ", ".join(map(str, sorted(numbers)))
+        raise Refused(f"the kept list has no finding {', '.join(unknown)}: its entries are {there}")
     missing = [str(n) for n in sorted(numbers - set(named))]
     if missing:
         raise Refused(f"not named in `kept`, `gone` or a `was`: finding {', '.join(missing)} of the kept list")
@@ -460,11 +463,23 @@ def list_lines(given: dict, entries: list, files: Files, today: str, secret_too:
     return sorted(lines, key=lambda line: line.startswith("left ")), left_out
 
 
+def nothing_to_ask(*show: str) -> dict:
+    return {"next": "End your answer with `show`: there is nothing to ask.", "show": [*show]}
+
+
+def next_step(given: dict) -> str:
+    """What comes after the page. A finding has a `left` only once the person has answered."""
+    ask = "End your answer with `show`, every line as it stands. Run `keep` only after the person's yes to it."
+    if any("left" in finding for finding in given["findings"]):
+        return f"Has the person said yes to this list? Then run `keep` now, and don't ask again. If not: {ask}"
+    return ask
+
+
 def page(lens: str, folder: str, place: str | None) -> dict:
     """Write the list as it would be kept; answer what to show, and the command that keeps it after a yes."""
     top, project = this_project()
     if not top or not project["head"] or not project["name"]:
-        return {"show": ["No list can be kept here for the next audit: the project has no commit or no name."]}
+        return nothing_to_ask("No list can be kept here for the next audit: the project has no commit or no name.")
     given, kept = asked(folder), find(lens, keep_lines=True)
     vault, named = kept["vault"], place
     place = place or kept.get("source") or ("vault" if vault else "documentation")
@@ -474,18 +489,18 @@ def page(lens: str, folder: str, place: str | None) -> dict:
     secret_too = place == "vault" and who in KNOWN_READERS
     if lens == "security" and not secret_too:
         say = "The list of a security audit is kept only in a vault that is known not to be public. None is kept here."
-        return {"show": [say]}
+        return nothing_to_ask(say)
     if place == "documentation" and "link" in kept:
         link = kept["link"]
         say = f"`{link['path']}` is a link to `{link['points_to']}`. It is left alone, so no list is kept."
-        return {"show": [say]}
+        return nothing_to_ask(say)
     entries = kept.get("entries", [])
     account(given, kept)
     today = date.today().isoformat()
     lines, left_out = list_lines(given, entries, Files(top), today, secret_too)
     if not lines and not entries:
         nothing = "No list is kept for the next audit: there is nothing to put into it."
-        return {"show": [*([not_in_it(left_out)] if left_out else []), nothing]}
+        return nothing_to_ask(*([not_in_it(left_out)] if left_out else []), nothing)
     text = [f"Read at commit {project['head']} on {today}", f"Repository: {project['repository'] or 'no origin'}"]
     text += [f"Audit: {lens}", "", WHAT, "", "```text", *lines, "```"]
     if place == "documentation":
@@ -511,7 +526,8 @@ def page(lens: str, folder: str, place: str | None) -> dict:
             note = {"type": "knowledge", "title": title, "tags": [TAG, lens], "project": project["name"], "body": body}
             write(f"{out}.json", json.dumps(note, indent=2) + "\n")
     show = question(lens, lines, left_out, where, READ_BY[who].format(repository), odd)
-    return {"show": show, "keep": keep, "place": place, "readers": who, "left_out": left_out}
+    answer = {"next": next_step(given), "show": show, "keep": keep}
+    return answer | {"place": place, "readers": who, "left_out": left_out}
 
 
 def main(argv: list[str] | None = None) -> int:

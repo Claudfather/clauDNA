@@ -253,7 +253,7 @@ def test_the_security_lens_looks_and_keeps_in_the_vault_only(tmp_path):
     assert _find(tmp_path, repo, lens="security")["found"] is False
     say = "The list of a security audit is kept only in a vault that is known not to be public. None is kept here."
     answer = _page(tmp_path, repo, [_finding(security=True)], "--place", "documentation", lens="security")
-    assert answer == {"show": [say]}
+    assert answer["show"] == [say] and "keep" not in answer
 
 
 @pytest.mark.parametrize(
@@ -380,7 +380,8 @@ def test_a_link_in_the_place_is_named_and_not_read(tmp_path):
     repo = _shop(tmp_path)
     (repo / "documentation").symlink_to(tmp_path)
     answer = _page(tmp_path, repo, [_finding()], "--place", "documentation")
-    assert answer == {"show": [f"`documentation` is a link to `{tmp_path}`. It is left alone, so no list is kept."]}
+    say = f"`documentation` is a link to `{tmp_path}`. It is left alone, so no list is kept."
+    assert answer["show"] == [say] and "keep" not in answer
     assert _find(tmp_path, repo)["link"]["path"] == "documentation"
     _vault(tmp_path, [])
     assert "keep" in _page(tmp_path, repo, [_finding()], "--place", "vault")
@@ -475,7 +476,6 @@ def test_the_list_is_shown_with_numbers_no_checksum_and_the_question_last(tmp_pa
         "Everybody with access to `acme/shop-api` can read it. "
         'Name what you want to leave for good, with your reason, for example "yes, leave 2: it goes away in May".'
     )
-    assert next(iter(answer)) == "show"
     assert answer["show"] == [
         "The list for the next audit:",
         "",
@@ -509,10 +509,11 @@ def test_a_question_says_what_a_yes_would_do(tmp_path):
 
 def test_a_list_that_became_empty_is_kept_and_one_that_would_be_empty_is_not_asked_about(tmp_path):
     repo = _shop(tmp_path)
-    say = {"show": ["No list is kept for the next audit: there is nothing to put into it."]}
-    assert _page(tmp_path, repo, []) == say
+    say = "No list is kept for the next audit: there is nothing to put into it."
+    answer = _page(tmp_path, repo, [])
+    assert answer["show"] == [say] and "keep" not in answer
     only = _page(tmp_path, repo, [_finding(security=True)])
-    assert only == {"show": ["Not in this list: 1 security finding.", *say["show"]]}
+    assert only["show"] == ["Not in this list: 1 security finding.", say] and "keep" not in only
     _keep(tmp_path, repo, [_finding()])
     answer = _page(tmp_path, repo, [], gone=[1])
     assert answer["show"][0] == "The list for the next audit is empty: nothing is open and nothing is left."
@@ -525,7 +526,32 @@ def test_without_a_commit_there_is_nothing_to_ask(tmp_path):
     (tmp_path / "new").mkdir()
     _git(tmp_path, tmp_path / "new", "init", "-q")
     answer = _page(tmp_path, tmp_path / "new", [_finding()])
-    assert answer == {"show": ["No list can be kept here for the next audit: the project has no commit or no name."]}
+    say = "No list can be kept here for the next audit: the project has no commit or no name."
+    assert answer["show"] == [say] and "keep" not in answer
+
+
+def test_the_pages_answer_says_first_what_comes_next(tmp_path):
+    repo = _shop(tmp_path)
+    answer = _page(tmp_path, repo, [_finding()])
+    assert next(iter(answer)) == "next"
+    ask = "End your answer with `show`, every line as it stands. Run `keep` only after the person's yes to it."
+    assert answer["next"] == ask
+    assert _page(tmp_path, repo, [])["next"] == "End your answer with `show`: there is nothing to ask."
+    answer = _page(tmp_path, repo, [_finding(left="goes away in May")])
+    said = "Has the person said yes to this list? Then run `keep` now, and don't ask again. If not: "
+    assert answer["next"] == said + ask
+    _yes(tmp_path, repo, answer)
+    assert _page(tmp_path, repo, [], kept=[1])["next"] == ask, "a reason from an earlier audit is no yes to this list"
+
+
+def test_a_first_audit_names_no_entry(tmp_path):
+    repo = _shop(tmp_path)
+    say = "there is no kept list yet: leave out `was`, `kept` and `gone`"
+    assert _page(tmp_path, repo, [_finding(was=1)], code=1)["error"] == say
+    assert _page(tmp_path, repo, [_finding()], code=1, kept=[2], gone=[1])["error"] == say
+    _keep(tmp_path, repo, [_finding(), _finding(name="b()")])
+    answer = _page(tmp_path, repo, [_finding(was=3)], code=1, kept=[2], gone=[1])
+    assert answer["error"] == "the kept list has no finding 3: its entries are 1, 2"
 
 
 def test_the_first_answer_has_every_command_ready(tmp_path):
