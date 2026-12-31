@@ -310,7 +310,13 @@ def test_it_is_kept_only_after_a_yes_and_never_through_a_link():
     assert "Keep nothing before the yes" in part
     assert "everybody who can read this repository reads it, everyone if it is public" in part
     assert "leave it, say where it points, and show the page." in part
-    assert 'claudron capture --update "<path>" --body="$(cat <page-file>)"' in part
+    assert "claudron capture --update '<path>' --body=\"$(cat <page-file>)\"" in part
+
+
+def test_a_renewal_gives_the_path_in_single_quotes_or_is_left_out():
+    part = _part(SYSTEM, "## A kept page", "## Phase 1: Intake & scope")
+    assert "claudron capture --update '<path>'" in part and '--update "<path>"' not in part
+    assert "Where the `path` holds a single quote, leave the renewal out and say why." in part
 
 
 def test_the_page_is_shown_before_any_write_also_when_the_place_is_named_already():

@@ -52,7 +52,7 @@ The vault takes a file from `<scratch>`: allocate it before you ask, and where y
 - A link: where the answer carries `link`, or `documentation/` or the file is a link when you come to write, leave it, say where it points, and show the page.
 - `documentation/`, new or renewed: write the page, frontmatter and all, to `documentation/first-map.md` yourself.
 - New in the vault: put `{"type":"knowledge","title":"First map: <project>","tags":["first-map"],"project":"<project>","body":"<the page from its heading on>"}` in a file in `<scratch>`, then `claudron capture --stdin --json < <finding-file>`.
-- A renewal in the vault (`"source": "vault"`): the vault keeps the older text and takes the newer below it. Put the page, from its "Read at commit" line on, in a file in `<scratch>`, then `claudron capture --update "<path>" --body="$(cat <page-file>)"`, with the answer's `path`.
+- A renewal in the vault (`"source": "vault"`): the vault keeps the older text and takes the newer below it. Put the page, from its "Read at commit" line on, in a file in `<scratch>`, then `claudron capture --update '<path>' --body="$(cat <page-file>)"`, with the answer's `path`. Where the `path` holds a single quote, leave the renewal out and say why.
 
 ---
 
