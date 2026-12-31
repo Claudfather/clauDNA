@@ -102,7 +102,16 @@ def _vault(tmp_path: Path, notes: list[tuple[str, str, list[str], str]]) -> Path
     reply = tmp_path / "reply.json"
     reply.write_text(json.dumps({"data": {"results": results}}))
     stub = tmp_path / "bin" / "claudron"
-    stub.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{tmp_path}/asked"\ncat "{reply}"\n')
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        "args = sys.argv[1:]\n"
+        f"open({str(tmp_path / 'asked')!r}, 'a').write(' '.join(args) + '\\n')\n"
+        f"reply = json.load(open({str(reply)!r}))\n"
+        "limit = int(args[args.index('--limit') + 1])\n"
+        "reply['data']['results'] = reply['data']['results'][:limit]\n"
+        "print(json.dumps(reply))\n"
+    )
     stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
     return vault
 
@@ -227,7 +236,7 @@ def test_in_the_vault_the_newest_part_of_the_right_note_is_the_map(tmp_path):
     assert found["path"] == "projects/shop-api/first-map-shop-api.md"
     assert "second" in found["page"] and "## What it does\nfirst" not in found["page"]
     asked = (tmp_path / "asked").read_text()
-    assert "lookup first-map --project shop-api --include-expired --limit 20 --json" in asked
+    assert "lookup first-map --project shop-api --include-expired --limit 1000 --json" in asked
 
 
 def test_a_note_that_was_put_aside_is_not_the_map(tmp_path):
@@ -255,6 +264,66 @@ def test_outside_a_repository_there_is_no_map_and_no_commit(tmp_path):
     found = _find(tmp_path, folder)
     assert found["found"] is False
     assert found["project"]["head"] is None
+
+
+def test_a_vault_with_many_maps_still_gives_this_projects(tmp_path):
+    repo = _repo(tmp_path)
+    head = _git(tmp_path, repo, "rev-parse", "HEAD")
+    notes = [(f"projects/p{i}/m.md", f"project:p{i}", ["first-map"], _page(head)) for i in range(40)]
+    notes.append(("projects/shop-api/m.md", "project:shop-api", ["first-map"], _page(head)))
+    found = _find(tmp_path, repo, "--vault", str(_vault(tmp_path, notes)))
+    assert (found["found"], found.get("path")) == (True, "projects/shop-api/m.md")
+
+
+def test_a_file_that_is_not_this_projects_page_is_named(tmp_path):
+    repo = _repo(tmp_path)
+    assert "other_file" not in _find(tmp_path, repo)
+    head = _git(tmp_path, repo, "rev-parse", "HEAD")
+    for text in ("# Notes somebody wrote\n", _page(head, repository="other/shop-api")):
+        _write(repo, "documentation/first-map.md", text)
+        found = _find(tmp_path, repo)
+        assert (found["found"], found["other_file"]) == (False, "documentation/first-map.md")
+    _write(repo, "documentation/first-map.md", _page(head))
+    assert "other_file" not in _find(tmp_path, repo)
+
+
+def test_looking_leaves_the_index_as_it_was(tmp_path):
+    repo = _repo(tmp_path)
+    os.utime(repo / "src" / "app.py", (1, 1))
+    before = (repo / ".git" / "index").read_bytes()
+    _find(tmp_path, repo)
+    assert (repo / ".git" / "index").read_bytes() == before
+
+
+def test_the_newest_part_of_a_long_page_is_the_map(tmp_path):
+    repo = _repo(tmp_path)
+    old = _git(tmp_path, repo, "rev-parse", "HEAD")
+    new = _commit(tmp_path, repo, "src/a.py")
+    _write(repo, "documentation/first-map.md", _page(old) + "older text\n" * 30_000 + _page(new, word="second"))
+    assert _find(tmp_path, repo)["commit"] == new
+
+
+def test_a_commit_id_of_64_characters_is_read(tmp_path):
+    repo = tmp_path / "shop-api"
+    repo.mkdir()
+    _git(tmp_path, repo, "init", "-q", "--object-format=sha256")
+    _git(tmp_path, repo, "remote", "add", "origin", ORIGIN)
+    head = _commit(tmp_path, repo, "src/app.py")
+    assert len(head) == 64
+    _write(repo, "documentation/first-map.md", _page(head))
+    found = _find(tmp_path, repo)
+    assert (found["found"], found["commit"]) == (True, head)
+
+
+def test_a_folder_name_and_a_links_target_stand_on_one_line(tmp_path):
+    repo = _repo(tmp_path)
+    head = _git(tmp_path, repo, "rev-parse", "HEAD")
+    _commit(tmp_path, repo, "od\nd\tname/x.py")
+    _write(repo, "documentation/first-map.md", _page(head))
+    assert _find(tmp_path, repo)["since"] == "since then: 1 file changed in od d name"
+    (repo / "documentation" / "first-map.md").unlink()
+    (repo / "documentation" / "first-map.md").symlink_to("some\nplace\tthere")
+    assert _find(tmp_path, repo)["link"]["points_to"] == "some place there"
 
 
 def _part(path: Path, start: str, end: str) -> str:

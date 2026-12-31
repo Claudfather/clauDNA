@@ -22,7 +22,7 @@ SET_ASIDE = {"stale", "superseded", "completed", "archived"}
 FOLDERS_NAMED = 5
 PAGE_LINES = 80
 TOP = "the top folder"
-READ_AT = re.compile(r"^Read at commit `?([0-9a-f]{40})`? on (\d{4}-\d{2}-\d{2})\b.*$", re.M)
+READ_AT = re.compile(r"^Read at commit `?([0-9a-f]{64}|[0-9a-f]{40})`? on (\d{4}-\d{2}-\d{2})\b.*$", re.M)
 REPOSITORY = re.compile(r"^Repository: `?(.+?)`?[ \t]*$", re.M)
 SAFE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 
@@ -39,6 +39,11 @@ def git(*args: str, cwd: str | None = None) -> str | None:
 def shown(text: str) -> str:
     """Text without characters that show nothing."""
     return "".join(c for c in text if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf"))
+
+
+def one_line(text: str) -> str:
+    """A name or a target on one line: a line break or a tab in it becomes a space."""
+    return shown(" ".join(text.splitlines()).replace("\t", " "))
 
 
 def address_path(url: str) -> str | None:
@@ -62,7 +67,7 @@ def this_project() -> tuple[str | None, dict]:
     last = re.split(r"[/:]", url.rstrip("/"))[-1].removesuffix(".git") if url else ""
     name = last or os.path.basename(top or os.getcwd())
     head = git("rev-parse", "--verify", "-q", "HEAD", cwd=top) if top else None
-    status = git("status", "--porcelain", "--", ".", f":(exclude){PAGE}", cwd=top) if top else None
+    status = git("--no-optional-locks", "status", "--porcelain", "--", ".", f":(exclude){PAGE}", cwd=top) if top else None
     return top, {
         "name": name if SAFE_NAME.fullmatch(name) else None,
         "repository": address_path(url) if url else None,
@@ -97,7 +102,7 @@ def since(commit: str, top: str) -> tuple[bool, str]:
         return True, "since then: nothing committed"
     folders: dict[str, int] = {}
     for name in names:
-        folder = shown(name.split("/", 1)[0]) if "/" in name else TOP
+        folder = one_line(name.split("/", 1)[0]) if "/" in name else TOP
         folders[folder] = folders.get(folder, 0) + 1
     ranked = sorted(folders, key=lambda f: (f == TOP, -folders[f], f))
     listed = ", ".join(ranked[:FOLDERS_NAMED])
@@ -125,7 +130,7 @@ def this_projects(page: dict | None, top: str, project: dict) -> dict | None:
 def read(path: str) -> str:
     try:
         with open(path, encoding="utf-8", errors="replace") as handle:
-            return handle.read(200_000)
+            return handle.read(2_000_000)
     except OSError:
         return ""
 
@@ -135,7 +140,7 @@ def in_documentation(top: str) -> tuple[str, dict | None]:
     for part in (os.path.dirname(PAGE), PAGE):
         path = os.path.join(top, part)
         if os.path.islink(path):
-            return "", {"path": part, "points_to": shown(os.readlink(path))}
+            return "", {"path": part, "points_to": one_line(os.readlink(path))}
     path = os.path.join(top, PAGE)
     return (read(path) if os.path.isfile(path) else ""), None
 
@@ -143,7 +148,7 @@ def in_documentation(top: str) -> tuple[str, dict | None]:
 def in_vault(root: str, name: str) -> list[tuple[str, str]] | None:
     """(path, text) of the notes kept as this project's map; None if the search failed."""
     command = ["claudron", "--vault", root, "lookup", TAG, "--project", name]
-    command += ["--include-expired", "--limit", "20", "--json"]
+    command += ["--include-expired", "--limit", "1000", "--json"]
     try:
         done = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=60)
         results = json.loads(done.stdout)["data"]["results"] if done.returncode == 0 else None
@@ -178,6 +183,8 @@ def find(vault: str | None) -> dict:
     page = this_projects(parse(text), top, project)
     if page:
         return answer | {"found": True, "source": "documentation", "path": PAGE} | page
+    if not link and os.path.isfile(os.path.join(top, PAGE)):
+        answer["other_file"] = PAGE
     if vault and project["name"]:
         notes = in_vault(vault, project["name"])
         if notes is None:
