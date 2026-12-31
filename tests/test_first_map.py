@@ -424,8 +424,9 @@ def test_a_file_that_would_be_replaced_is_said():
     assert "Where the answer carries `other_file`" in _kept() and "says that it would be replaced." in _kept()
 
 
-def test_a_suggested_update_of_another_note_is_not_appended_to():
-    assert "`suggest_update`" in _kept() and "`--force`. Never append to that note." in _kept()
+def test_a_suggested_update_or_supersede_is_captured_again_with_force():
+    assert "`suggest_update` or `suggest_supersede`" in _kept()
+    assert "`--force`. Never append to that note." in _kept()
 
 
 def test_the_vault_note_starts_at_the_commit_line():
