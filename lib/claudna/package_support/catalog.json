@@ -258,11 +258,11 @@
       "requires": [
         {
           "cli": "gh",
-          "reason": "GitHub CLI for --output github issue filing (via publish) and the repo-health lens's PR/CI listing"
+          "reason": "GitHub CLI for --output github issue filing (via publish), the look at closed issues before it, who can read a kept list, and the repo-health lens's PR/CI listing"
         },
         {
           "cli": "claudron",
-          "reason": "Optional — the `system` lens looks for a kept first map and renews it in the vault; without it the page goes to documentation/ or is not kept"
+          "reason": "Optional — an audit looks for the list the last one kept, and the `system` lens for a kept first map, and keeps or renews them in the vault; without it they go to documentation/ or are not kept"
         }
       ],
       "requires_context": null
@@ -925,11 +925,12 @@
     "plugin-hooks/session-store.sh": "55cba4de8aebea9ac440976d4a889f933f84fb7811b300fa0edfb1f842a0b16a",
     "plugin-hooks/statusline.sh": "ac6202f5bfd8d9034b8eb9c7217068665ca7f104c781f1ce5c06ebc6d8d9f58e",
     "plugin-hooks/telemetry-emit.sh": "bb7b2e57afbf98619a54e0a715889b328c15ef096aa6b7a8aa47de286bfb53fc",
+    "scripts/audit_list.py": "a2e1d8d3fb9fb5e23afba9e7f2803e0091ecb6cc52cba9a49815e120a2defb51",
     "scripts/check_provenance.py": "c03763a428189e22d59af246956bfbde8e8c8c021aab9253a815a8f0cf2ecbb4",
     "scripts/crawl_page.py": "7fed8259b1aa9ba711c737f39511da6074466b6ccdcf2e52b70da368f5daedd2",
     "scripts/delegate.py": "9ef137b59571433c65e847c792c85ffd2aeda7918c07a11cb9720280c52be94a",
     "scripts/env_from_file.py": "ee2ff27f0a50caa7eb7ceff2959d411ea9846e1a3381c9acfa515adc14e7333f",
-    "scripts/first_map.py": "45511ef51ed53a59c4813929531b4e8d690ec3732b6bdd2de422c29ba79d8512",
+    "scripts/first_map.py": "87f18de3e59953a7d20575571cb97902ad1d09dcf211a5c87e0b7ce680d2279e",
     "scripts/redact.py": "bb196bc10acfdb31503ba0246103857babe411b1949e667b2176767aba9b010f",
     "scripts/resolve_memory_dir.py": "c65371621a5c0f261abc55ead83a048282b87a4aedfb43ea7d902d7457f158e9",
     "scripts/worktree_prune.py": "f5abfb75c916d935de78511fb6252117343b3f2058e9781049f0f3b1ac6d3700",
@@ -961,7 +962,7 @@
     "skills/_shared/worked-if.md": "0ecae3086a46b696f9a73957dc74d8405f17be3a234c2b75a8fbad0522001aea",
     "skills/_shared/workflow-continuity.md": "fca453bb3910957aa6dfbc01f4755d286aa68c0415e6a834b451160df2b57d8b",
     "skills/adversarial-review/SKILL.md": "3aa0b35950920df336a3c547b684f13ea9528d32033a4cd6d5896123c85e6dbc",
-    "skills/audit/SKILL.md": "d90da3ffba5ea0feb6608ec257c651bb8d37d46ce240f59e99a06a1050cd75b9",
+    "skills/audit/SKILL.md": "6087bc839f59de1b68334a183af64ce749569e14317d8bc085ca2f35f7249046",
     "skills/audit/access-path/access-path.md": "b9225f3207c31b9fdd7526704c4b9ba3b25fa64ff04220645a09d11689ac660e",
     "skills/audit/access-path/scan-categories.md": "1918a681e4730fa0ea36391b3be5562cc0c972b7db270450d4b529faf9ae5d53",
     "skills/audit/access-path/subagent-prompts.md": "f85a6103fcc0de2cd2f9107b98c1f9c062dc9ce91be7f9e4e5907192ec8cdef1",
@@ -969,6 +970,7 @@
     "skills/audit/booby-traps/trap-classes.md": "e3ee54220b4a6203263d913ac9a419b9cac7f87d9a3f36fca4eb53e24493b1b4",
     "skills/audit/cache/cache-checks.md": "119c1a17df62349e56fba86b1542e4c09b54e8d8bc08909067ba6e3688f9007d",
     "skills/audit/cache/cache.md": "2047079b037a93992391bdb8d678bda3ecfad4610a27f8c875fffe1114d9696f",
+    "skills/audit/closing.md": "9c231c0a7316b1c3619af9882890edaf6cbe65a30576fd4609484750087c4fb9",
     "skills/audit/data-model-redesign/data-model-redesign.md": "58bc8a2d029935698ae6185b97855a57c017b40af5402d159da1ad1950efa506",
     "skills/audit/data-model-redesign/evaluation-prompt-template.md": "4c31a5c421ee2d8d6f79bb737c1b730d0039ec91f9d1227272bfd84200ba34ff",
     "skills/audit/data-model-redesign/migration-playbook.md": "7abb82138a13e3e4b9eda4eb10513cdfa618d1ce82c38819c8eadc39eebdeb45",
@@ -986,6 +988,7 @@
     "skills/audit/frontend-perf/cascade-diagram-template.md": "4e611ec3520288a4427de34e3e5cd339af204408eee045cba6aeb09539030da7",
     "skills/audit/frontend-perf/frontend-perf.md": "026cd3977783ba4b00ad99a68b4a1adcb979ee66c1ffc53d9741846bb46946ca",
     "skills/audit/frontend-perf/scan-categories.md": "1374f5898eca0c50f89c856bd0dd06795980c399ecae106c9195a2bbab0fad47",
+    "skills/audit/last-list.md": "34af233a4d1201988521e4af71bae99421c4a63c0f9a1ca370444039564ba0cb",
     "skills/audit/repo-health/health-checks.md": "6919d96205defa781ad2e31521ec834f4aeed395cf2a388ceaf3082d5908dd75",
     "skills/audit/repo-health/repo-health.md": "e1d8b7e006ca497693471533bccfabb1bf3613a6edd2ac2d2b3f84c0dbf45955",
     "skills/audit/scale/failure-windows.md": "c4a03334d3c1302efa6c707e086f439c1b6f75e0d473faf4dfd6ee1c11230762",

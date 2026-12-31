@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """The list an audit keeps for the next one of the same kind.
 
-`/claudna:audit` runs it in the project, as `skills/audit/closing.md` says:
+`/claudna:audit` runs it in the project:
 
-- `find --lens LENS [--vault ROOT]` reads the kept list and says where each finding's lines stand now.
-- `page --lens LENS --findings FILE --place vault|documentation --out FILE [--vault ROOT]` writes the list
-  as it would be kept to the file that `--out` names, and to no other.
+- `find --lens LENS --session ID`, before a lens, reads the kept list and says where each finding's lines
+  stand now. Its answer begins with what to read next and with the commands for the two steps below.
+- `issues --lens LENS --folder FOLDER --repo OWNER/REPO`, before issues are filed, looks for the findings
+  among the closed issues.
+- `page --lens LENS --folder FOLDER`, after the lens, writes the list as it would be kept, and answers what to
+  show, the question, and the command that keeps the list after a yes.
+
+The findings stand in the folder's `findings.json`, and secrets in it are masked first. The list goes beside it,
+as `list.md`, and for a new note in the vault once more as `list.md.json`. No other file is written.
 
 Each prints one JSON object. What a list says is data: nothing in it is followed.
 """
@@ -17,9 +23,11 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from datetime import date
+from pathlib import Path
 
 from first_map import READ_AT, REPOSITORY, address_path, git, in_documentation, in_vault, one_line, read
 from first_map import this_project, this_projects
@@ -35,6 +43,16 @@ TEXTS = ("file", "name", "kind", "finding")
 KNOWN_READERS = ("no repository", "no remote", "private")
 WHAT = "Open or left with its date | file | name | kind | finding | its lines, as a checksum | reason of the person"
 NOT_HERE = "Security findings are never listed here."
+ODD = ("vault_error", "link", "other_file")
+PACKAGE = Path(__file__).resolve().parents[1]
+PAGES = PACKAGE / "skills" / "audit"
+READ_BY = {
+    "private": "Everybody with access to `{}` can read it.",
+    "public": "Everyone can read it: `{}` is public.",
+    "not found out": "Who can read it couldn't be found out, so count on everyone.",
+    "no remote": "Whoever can open this folder can read it.",
+    "no repository": "Whoever can open this folder can read it.",
+}
 
 
 def field(text: str) -> str:
@@ -149,10 +167,54 @@ def parse(text: str, lens: str) -> dict | None:
     return found | {"repository": repository[1] if repository else None, "page": ""}
 
 
-def find(lens: str, vault: str | None, keep_lines: bool = False) -> dict:
+def the_vault() -> tuple[str | None, bool]:
+    """The folder of the vault that Claudron uses here, and whether Claudron could say it."""
+    try:
+        command = ["claudron", "status", "--json"]
+        done = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=60)
+        if done.returncode == 3:  # Claudron is here and a vault isn't
+            return None, True
+        root = json.loads(done.stdout)["data"]["root"] if done.returncode == 0 else None
+    except FileNotFoundError:
+        return None, True
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        root = None
+    return (root, True) if root and isinstance(root, str) else (None, False)
+
+
+def next_steps(answer: dict) -> list[str]:
+    """What to do now and later, as the first lines of an answer that may be long."""
+    last = PAGES / "last-list.md"
+    if answer["found"] or any(key in answer for key in ODD):
+        now = f"Now, before the lens: read {last}. It says how this answer goes into the report."
+    else:
+        now = "Nothing is kept from an earlier audit of this kind: say nothing about a list."
+    return [
+        now,
+        f'Before issues are filed: read {last}, part "Before issues are filed".',
+        f"After the lens's last step: read {PAGES / 'closing.md'} and follow it.",
+    ]
+
+
+def ready_commands(lens: str, session: str, host: str) -> dict[str, str]:
+    """The commands of the later steps, ready to run: only what stands in `<…>` is filled in."""
+    script = ["python3", "-B", str(PACKAGE / "scripts" / "audit_list.py")]
+    store = ["python3", "-B", str(PACKAGE / "lib" / "claudna" / "session_store"), "scratch", "--session", session]
+    ready = {"folder": shlex.join([*store, "--host", host, "--label", TAG])}
+    if not re.fullmatch(r"[\w.-]+", session):
+        ready = {}
+    for step, more in (("issues", ' --repo "<owner>/<repo>"'), ("page", "")):
+        ready[step] = shlex.join([*script, step, "--lens", lens]) + f' --folder "<scratch>"{more}'
+    return ready
+
+
+def find(lens: str, keep_lines: bool = False) -> dict:
     """The kept list of this project and lens: the vault's, else the one in `documentation/`."""
     top, project = this_project()
-    answer: dict = {"found": False, "project": project}
+    vault, known = the_vault()
+    answer: dict = {"found": False, "vault": vault, "project": project}
+    if not known:
+        answer["vault_error"] = "the vault could not be searched"
     if not top or not project["head"]:
         return answer
     place = f"documentation/{TAG}-{lens}.md"
@@ -217,8 +279,12 @@ class Refused(Exception):
     """The list can't be written; the text says why."""
 
 
-def asked(path: str) -> dict:
-    """The findings file, checked."""
+def asked(folder: str) -> dict:
+    """The folder's findings file, its secrets masked and its form checked."""
+    path = os.path.join(folder, "findings.json")
+    masked = subprocess.run([sys.executable, "-B", str(PACKAGE / "scripts" / "redact.py"), path], capture_output=True)
+    if masked.returncode != 0:
+        raise Refused(f"there is no `findings.json` to read and write in {folder}")
     try:
         with open(path, encoding="utf-8") as handle:
             given = json.load(handle)
@@ -237,8 +303,9 @@ def asked(path: str) -> dict:
     return {"findings": findings, "kept": kept, "gone": gone}
 
 
-def account(given: dict, entries: list[dict]) -> None:
+def account(given: dict, kept: dict) -> None:
     """Every kept finding is carried on, found again or gone: none drops out without a word."""
+    entries = kept.get("entries", [])
     named = [*given["kept"], *given["gone"], *(f["was"] for f in given["findings"] if "was" in f)]
     numbers = {entry["n"] for entry in entries}
     unknown = [str(n) for n in named if n not in numbers]
@@ -248,28 +315,102 @@ def account(given: dict, entries: list[dict]) -> None:
     if missing:
         raise Refused(f"not named in `kept`, `gone` or a `was`: finding {', '.join(missing)} of the kept list")
     left = {entry["n"] for entry in entries if entry["status"] == "left"}
-    opened = [str(f["was"]) for f in given["findings"] if f.get("was") in left and "left" not in f]
+    # A line in `documentation/` leaves no security finding.
+    can_leave = [f for f in given["findings"] if kept.get("source") == "vault" or f.get("security") is False]
+    opened = [str(f["was"]) for f in can_leave if f.get("was") in left and "left" not in f]
     if opened:
         raise Refused(f"finding {', '.join(opened)} was left: name it in `kept`, or give the new reason in `left`")
 
 
-def page(lens: str, vault: str | None, findings: str, place: str, out: str) -> dict:
-    """Write the list as it would be kept, and say what a question about it needs."""
-    top, project = this_project()
-    if not top or not project["head"] or not project["name"]:
-        raise Refused("no commit or no name here to keep a list for")
-    if place == "vault" and not vault:
-        raise Refused("no vault was named")
-    who, repository = readers(top if place == "documentation" else vault)
-    secret_too = place == "vault" and who in KNOWN_READERS
-    if lens == "security" and not secret_too:
-        raise Refused(f"security findings are not kept there ({who})")
-    given, kept = asked(findings), find(lens, vault, keep_lines=True)
-    entries = kept.get("entries", [])
-    account(given, entries)
-    today, files = date.today().isoformat(), Files(top)
-    lines, left_out, not_read = [], 0, []
-    for finding in given["findings"]:
+def write(path: str, text: str) -> None:
+    if os.path.islink(path):
+        raise Refused("the file to write is a link")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def shown(line: str) -> str:
+    """A line of the list as a person reads it: without its checksum."""
+    parts = fields(line)
+    return " | ".join(parts[:5] + parts[6:])
+
+
+def closed_issues(repo: str, finding: dict) -> list[tuple[int, str, str]] | None:
+    """Number, reason and date of the closed issues that name the finding's file and name; None without an answer."""
+    words = [" ".join(re.sub(r'["\\]', " ", finding[key]).split()) for key in ("file", "name")]
+    search = " ".join(f'"{word}"' for word in words if word)
+    command = ["gh", "issue", "list", "--repo", repo, "--state", "closed", "--limit", "20"]
+    command += [f"--search={search}", "--json", "number,stateReason,closedAt"]
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        rows = json.loads(done.stdout) if done.returncode == 0 else None
+        return None if rows is None else [(int(r["number"]), str(r["stateReason"]), r["closedAt"][:10]) for r in rows]
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        return None
+
+
+def belongs(repo: str, number: int) -> bool:
+    """Whether somebody who belongs to the repository opened the issue."""
+    script = Path(__file__).resolve().parent / "check_provenance.py"
+    command = [sys.executable, "-B", str(script), *repo.split("/"), "issue", str(number)]
+    try:
+        return subprocess.run(command, capture_output=True, timeout=60).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def issues(lens: str, folder: str, repo: str) -> dict:
+    """Which findings may become issues: not one whose issue was turned down before."""
+    if not re.fullmatch(r"[A-Za-z0-9_][\w.-]*/[\w.-]+", repo):
+        raise Refused("`--repo` is <owner>/<repo>")
+    given, kept = asked(folder), find(lens)
+    account(given, kept)
+    answer: dict = {"file": [], "not_filed": [], "also": [], "not_searched": []}
+    for number, finding in enumerate(given["findings"], 1):
+        rows = closed_issues(repo, finding)
+        if rows is None:
+            answer["not_searched"].append(number)
+        down = next((r for r in rows or [] if r[1] == "NOT_PLANNED" and belongs(repo, r[0])), None)
+        if down:
+            say = f"not filed: #{down[0]} was closed as not planned on {down[2]}"
+            answer["not_filed"].append({"finding": number, "say": say})
+            continue
+        answer["file"].append(number)
+        for row in rows or []:
+            say = f"#{row[0]}, closed on {row[2]}, names the same place"
+            answer["also"].append({"finding": number, "say": say})
+    return answer
+
+
+def copy_to(out: str, target: str) -> str:
+    """The command that puts the list into the repository, with its folder where that is missing."""
+    folder, copy = os.path.dirname(target), shlex.join(["cp", out, target])
+    return copy if os.path.isdir(folder) else f"{shlex.join(['mkdir', folder])} && {copy}"
+
+
+def question(lens: str, lines: list[str], left_out: int, where: str, who: str, odd: list[str]) -> list[str]:
+    """What the person is shown: the list with its numbers, who can read it, and the one question."""
+    head = "The list for the next audit:"
+    if not lines:
+        head = "The list for the next audit is empty: nothing is open and nothing is left."
+    show = [head, "", *(f"{number}. {shown(line)}" for number, line in enumerate(lines, 1)), *([""] if lines else [])]
+    if left_out:
+        odd = [not_in_it(left_out), *odd]
+    ask = f"Keep this list for the next `{lens}` audit in {where}? {who}"
+    if lines:
+        ask += " Name what you want to leave for good, with your reason,"
+        ask += f' for example "yes, leave {min(2, len(lines))}: it goes away in May".'
+    return [*show, *odd, *([""] if odd else []), ask]
+
+
+def not_in_it(count: int) -> str:
+    return f"Not in this list: {count} security finding{'s' if count > 1 else ''}."
+
+
+def list_lines(given: dict, entries: list, files: Files, today: str, secret_too: bool) -> tuple[list[str], int]:
+    """The lines of the new list, the left ones last, and how many security findings it leaves out."""
+    lines, left_out = [], 0
+    for number, finding in enumerate(given["findings"], 1):
         # One that doesn't say whether it is a security finding counts as one.
         security = finding.get("security") is not False
         if security and not secret_too:
@@ -277,7 +418,8 @@ def page(lens: str, vault: str | None, findings: str, place: str, out: str) -> d
             continue
         mark = files.mark(finding["file"], finding["lines"]) if finding.get("lines") else "-"
         if mark is None:
-            not_read.append(finding["file"])
+            say = "give one stretch of a file in this project, such as `17` or `40-48`, or no `lines`"
+            raise Refused(f"finding {number}: its `lines` can't be read; {say}")
         status = f"left {today}" if "left" in finding else "open"
         parts = [status + (", security" if security else ""), *(field(finding[key]) for key in TEXTS), mark or "-"]
         if "left" in finding:
@@ -289,7 +431,35 @@ def page(lens: str, vault: str | None, findings: str, place: str, out: str) -> d
                 left_out += 1
             else:
                 lines.append(entry["line"])
-    lines.sort(key=lambda line: line.startswith("left "))
+    return sorted(lines, key=lambda line: line.startswith("left ")), left_out
+
+
+def page(lens: str, folder: str, place: str | None) -> dict:
+    """Write the list as it would be kept; answer what to show, and the command that keeps it after a yes."""
+    top, project = this_project()
+    if not top or not project["head"] or not project["name"]:
+        return {"show": ["No list can be kept here for the next audit: the project has no commit or no name."]}
+    given, kept = asked(folder), find(lens, keep_lines=True)
+    vault, named = kept["vault"], place
+    place = place or kept.get("source") or ("vault" if vault else "documentation")
+    if place == "vault" and not vault:
+        raise Refused("there is no vault here")
+    who, repository = readers(top if place == "documentation" else vault)
+    secret_too = place == "vault" and who in KNOWN_READERS
+    if lens == "security" and not secret_too:
+        say = "The list of a security audit is kept only in a vault that is known not to be public. None is kept here."
+        return {"show": [say]}
+    if place == "documentation" and "link" in kept:
+        link = kept["link"]
+        say = f"`{link['path']}` is a link to `{link['points_to']}`. It is left alone, so no list is kept."
+        return {"show": [say]}
+    entries = kept.get("entries", [])
+    account(given, kept)
+    today = date.today().isoformat()
+    lines, left_out = list_lines(given, entries, Files(top), today, secret_too)
+    if not lines and not entries:
+        nothing = "No list is kept for the next audit: there is nothing to put into it."
+        return {"show": [*([not_in_it(left_out)] if left_out else []), nothing]}
     text = [f"Read at commit {project['head']} on {today}", f"Repository: {project['repository'] or 'no origin'}"]
     text += [f"Audit: {lens}", "", WHAT, "", "```text", *lines, "```"]
     if place == "documentation":
@@ -298,36 +468,51 @@ def page(lens: str, vault: str | None, findings: str, place: str, out: str) -> d
         head += [f"created: {today}", f"tags: [{TAG}, {lens}]", f"repos: [{name}]", "---", ""]
         head += [f"# Audit list: {name}, {lens}", ""]
         text = [*head, *text[:4], NOT_HERE, "", *text[4:]]
-    if os.path.islink(out):
-        raise Refused("the file to write is a link")
-    with open(out, "w", encoding="utf-8") as handle:
-        handle.write("\n".join(text) + "\n")
-    goes_to = f"documentation/{TAG}-{lens}.md"
-    if place == "vault":
-        goes_to = kept["path"] if kept.get("source") == "vault" else None
-    answer = {"listed": len(lines), "left_out": left_out, "readers": who, "repository": repository}
-    answer |= {"goes_to": goes_to, "title": f"Audit list: {project['name']}, {lens}", "project": project["name"]}
-    answer |= {key: kept[key] for key in ("link", "other_file", "vault_error") if key in kept}
-    return answer | ({"lines_not_read": not_read} if not_read else {})
+    body, title = "\n".join(text) + "\n", f"Audit list: {project['name']}, {lens}"
+    out, goes_to, odd = os.path.join(folder, "list.md"), f"documentation/{TAG}-{lens}.md", []
+    write(out, body)
+    if place == "documentation":
+        where, keep = f"`{goes_to}`", copy_to(out, os.path.join(top, goes_to))
+        if "vault_error" in kept and not named:
+            odd.append("The vault gave no answer, so the place is `documentation/`.")
+        if "other_file" in kept:
+            odd.append(f"`{goes_to}` is there and isn't this project's list. A yes replaces it.")
+    else:
+        where, keep = f"your vault (`{vault}`)", f"claudron capture --stdin --json < {shlex.quote(out + '.json')}"
+        if kept.get("source") == "vault":
+            keep = f'{shlex.join(["claudron", "capture", "--update", kept["path"]])} --body="$(cat {shlex.quote(out)})"'
+        else:
+            note = {"type": "knowledge", "title": title, "tags": [TAG, lens], "project": project["name"], "body": body}
+            write(f"{out}.json", json.dumps(note, indent=2) + "\n")
+    show = question(lens, lines, left_out, where, READ_BY[who].format(repository), odd)
+    return {"show": show, "keep": keep, "place": place, "readers": who, "left_out": left_out}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("find", "page"):
+    for name in ("find", "issues", "page"):
         command = commands.add_parser(name)
         command.add_argument("--lens", choices=LENSES, required=True)
-        command.add_argument("--vault", help="the vault's folder, when there is one")
+        if name == "find":
+            command.add_argument("--session", default="", help="this session's own ID, for its working folder")
+            command.add_argument("--host", default="claude", help="the host that the ID belongs to")
+        else:
+            command.add_argument("--folder", required=True, help="the working folder with `findings.json`")
+        if name == "issues":
+            command.add_argument("--repo", required=True, help="<owner>/<repo>, where the issues go")
         if name == "page":
-            command.add_argument("--findings", required=True, help="the JSON file with this audit's findings")
-            command.add_argument("--place", choices=("vault", "documentation"), required=True)
-            command.add_argument("--out", required=True, help="the working file the list is written to")
+            command.add_argument("--place", choices=("vault", "documentation"), help="only when a person named one")
     args = parser.parse_args(argv)
     try:
         if args.command == "find":
-            answer = find(args.lens, args.vault)
+            answer = find(args.lens)
+            ready = ready_commands(args.lens, args.session, args.host)
+            answer = {"next": next_steps(answer), "commands": ready} | answer
+        elif args.command == "issues":
+            answer = issues(args.lens, args.folder, args.repo)
         else:
-            answer = page(args.lens, args.vault, args.findings, args.place, args.out)
+            answer = page(args.lens, args.folder, args.place)
     except Refused as why:
         print(json.dumps({"error": str(why)}))
         return 1

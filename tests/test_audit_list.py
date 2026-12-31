@@ -42,15 +42,19 @@ def _finding(**changes) -> dict:
 def _page(tmp_path: Path, repo: Path, findings: list, *args: str, code: int = 0, lens="tech-debt", **more) -> dict:
     asked = tmp_path / "findings.json"
     asked.write_text(json.dumps({"findings": findings, "kept": [], "gone": []} | more))
-    out = tmp_path / "list.md"
-    return _run(tmp_path, repo, "page", "--lens", lens, "--findings", str(asked), "--out", str(out), *args, code=code)
+    return _run(tmp_path, repo, "page", "--lens", lens, "--folder", str(tmp_path), *args, code=code)
 
 
 def _keep(tmp_path: Path, repo: Path, findings: list, **more) -> dict:
     """What a session does after a yes for `documentation/`."""
     answer = _page(tmp_path, repo, findings, "--place", "documentation", **more)
-    _write(repo, answer["goes_to"], (tmp_path / "list.md").read_text())
+    _yes(tmp_path, repo, answer)
     return answer
+
+
+def _yes(tmp_path: Path, repo: Path, answer: dict) -> None:
+    """Runs the command that the answer gives for a yes."""
+    subprocess.run(["sh", "-ec", answer["keep"]], cwd=repo, env=_env(tmp_path), check=True, capture_output=True)
 
 
 def _shop(tmp_path: Path) -> Path:
@@ -69,6 +73,34 @@ def _gh(tmp_path: Path, visibility: str | None) -> None:
     say = f"echo '{{\"visibility\":\"{visibility}\"}}'" if visibility else "exit 1"
     stub.write_text(f'#!/bin/sh\necho "$*" >> {tmp_path / "gh-asked"}\n{say}\n')
     stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
+
+
+def _closed(tmp_path: Path, issues: dict[str, tuple[int, str, str]], down: bool = False) -> None:
+    """A stand-in `gh` with closed issues: a word of the search, its number, why it was closed, who opened it."""
+    (tmp_path / "bin").mkdir(exist_ok=True)
+    stub = tmp_path / "bin" / "gh"
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        "args = sys.argv[1:]\n"
+        f"open({str(tmp_path / 'gh-asked')!r}, 'a').write(json.dumps(args) + '\\n')\n"
+        f"issues = {issues!r}\n"
+        "if args[0] == 'api':\n"
+        "    print(next(who for n, why, who in issues.values() if args[1].endswith(f'/issues/{n}')))\n"
+        f"    sys.exit(0)\n"
+        f"if {down}: sys.exit(1)\n"
+        "search = next(a for a in args if a.startswith('--search='))\n"
+        "print(json.dumps([{'number': n, 'stateReason': why, 'closedAt': '2026-10-02T09:00:00Z', 'title': 'A title'}\n"
+        "                  for word, (n, why, who) in issues.items() if word in search]))\n"
+    )
+    stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
+
+
+def _issues(tmp_path: Path, repo: Path, findings: list, code: int = 0, **more) -> dict:
+    asked = tmp_path / "findings.json"
+    asked.write_text(json.dumps({"findings": findings, "kept": [], "gone": []} | more))
+    command = ("issues", "--lens", "tech-debt", "--folder", str(tmp_path), "--repo", "acme/shop-api")
+    return _run(tmp_path, repo, *command, code=code)
 
 
 def _listed(tmp_path: Path) -> list[str]:
@@ -192,8 +224,8 @@ def test_a_kept_finding_that_is_not_named_stops_the_page(tmp_path):
     _keep(tmp_path, repo, [_finding(), _finding(name="b()"), _finding(name="c()"), _finding(name="d()")])
     answer = _page(tmp_path, repo, [_finding(was=1)], "--place", "documentation", code=1, kept=[2])
     assert "3, 4" in answer["error"]
-    answer = _page(tmp_path, repo, [_finding(was=1)], "--place", "documentation", kept=[2, 3], gone=[4])
-    assert answer["listed"] == 3
+    _page(tmp_path, repo, [_finding(was=1)], "--place", "documentation", kept=[2, 3], gone=[4])
+    assert len(_listed(tmp_path)) == 3
     answer = _page(tmp_path, repo, [], "--place", "documentation", code=1, kept=[1, 2, 3, 4, 9])
     assert "9" in answer["error"]
 
@@ -204,7 +236,8 @@ def test_a_security_finding_never_goes_into_documentation(tmp_path):
     findings = [_finding(), _finding(name="login()", security=True), _finding(name="token()", security=None)]
     answer = _page(tmp_path, repo, findings, "--place", "documentation")
     text = (tmp_path / "list.md").read_text()
-    assert (answer["listed"], answer["left_out"]) == (1, 2)
+    assert (len(_listed(tmp_path)), answer["left_out"]) == (1, 2)
+    assert "Not in this list: 2 security findings." in answer["show"], "said in the chat, never in the file"
     assert "login()" not in text and "token()" not in text, "one that doesn't say counts as security"
     alone = _page(tmp_path, repo, [_finding()], "--place", "documentation")
     assert alone["left_out"] == 0
@@ -218,8 +251,9 @@ def test_the_security_lens_looks_and_keeps_in_the_vault_only(tmp_path):
     listed = (repo / "documentation/audit-list-tech-debt.md").read_text().replace("Audit: tech-debt", "Audit: security")
     _write(repo, "documentation/audit-list-security.md", listed)
     assert _find(tmp_path, repo, lens="security")["found"] is False
-    answer = _page(tmp_path, repo, [_finding(security=True)], "--place", "documentation", lens="security", code=1)
-    assert "security" in answer["error"]
+    say = "The list of a security audit is kept only in a vault that is known not to be public. None is kept here."
+    answer = _page(tmp_path, repo, [_finding(security=True)], "--place", "documentation", lens="security")
+    assert answer == {"show": [say]}
 
 
 @pytest.mark.parametrize(
@@ -243,8 +277,8 @@ def test_the_vault_takes_a_security_finding_only_when_it_is_known_not_to_be_publ
         _git(tmp_path, vault, "remote", "add", "origin", remote)
     _gh(tmp_path, visibility)
     findings = [_finding(), _finding(name="login()", security=True)]
-    answer = _page(tmp_path, repo, findings, "--place", "vault", "--vault", str(vault))
-    assert (answer["readers"], answer["listed"], answer["left_out"]) == (readers, listed, 2 - listed)
+    answer = _page(tmp_path, repo, findings, "--place", "vault")
+    assert (answer["readers"], len(_listed(tmp_path)), answer["left_out"]) == (readers, listed, 2 - listed)
     text = (tmp_path / "list.md").read_text()
     assert text.startswith("Read at commit "), "the vault gives the note its title and its frontmatter"
     assert ("login()" in text) is (listed == 2)
@@ -257,26 +291,59 @@ def test_one_remote_that_is_public_makes_the_vault_public(tmp_path):
     _git(tmp_path, vault, "remote", "add", "origin", "https://github.com/acme/notes.git")
     _git(tmp_path, vault, "remote", "add", "copy", "/srv/git/notes.git")
     _gh(tmp_path, "PRIVATE")
-    answer = _page(tmp_path, repo, [_finding()], "--place", "vault", "--vault", str(vault))
+    answer = _page(tmp_path, repo, [_finding()], "--place", "vault")
     assert answer["readers"] == "not found out"
 
 
 def test_the_vaults_list_is_found_and_its_newest_part_counts(tmp_path):
     repo = _shop(tmp_path)
     vault = _vault(tmp_path, [])
-    _page(tmp_path, repo, [_finding(security=True)], "--place", "vault", "--vault", str(vault))
+    _page(tmp_path, repo, [_finding(security=True)], "--place", "vault")
     older = (tmp_path / "list.md").read_text()
     newer = older.replace("A refund is sent twice", "Newer words")
     path = "projects/shop-api/audit-list.md"
     tags = ["audit-list", "tech-debt"]
     _vault(tmp_path, [(path, "project:shop-api", tags, f"---\nstatus: draft\n---\n{older}\n## Addendum\n\n{newer}")])
-    answer = _find(tmp_path, repo, "--vault", str(vault))
-    assert (answer["source"], answer["path"]) == ("vault", path)
+    answer = _find(tmp_path, repo)
+    assert (answer["source"], answer["path"], answer["vault"]) == ("vault", path, str(vault))
     assert [entry["finding"] for entry in answer["entries"]] == ["Newer words"]
     assert answer["entries"][0]["security"] is True
-    assert _find(tmp_path, repo, "--vault", str(vault), lens="docs")["found"] is False, "another audit's list"
-    moved = _page(tmp_path, repo, [], "--place", "documentation", "--vault", str(vault), kept=[1])
-    assert (moved["listed"], moved["left_out"]) == (0, 1), "carried on, it is still a security finding"
+    assert _find(tmp_path, repo, lens="docs")["found"] is False, "another audit's list"
+    moved = _page(tmp_path, repo, [], "--place", "documentation", kept=[1])
+    assert (_listed(tmp_path), moved["left_out"]) == ([], 1), "carried on, it is still a security finding"
+
+
+def test_a_new_note_comes_as_the_vault_takes_it_and_a_renewal_does_not(tmp_path):
+    repo = _shop(tmp_path)
+    vault = _vault(tmp_path, [])
+    place = ("--place", "vault")
+    answer = _page(tmp_path, repo, [_finding(name='refund("a")')], *place)
+    text = (tmp_path / "list.md").read_text()
+    note = tmp_path / "list.md.json"
+    assert json.loads(note.read_text()) == {
+        "type": "knowledge",
+        "title": "Audit list: shop-api, tech-debt",
+        "tags": ["audit-list", "tech-debt"],
+        "project": "shop-api",
+        "body": text,
+    }
+    assert answer["keep"] == f"claudron capture --stdin --json < {note}"
+    assert f"audit in your vault (`{vault}`)?" in answer["show"][-1]
+    note.unlink()
+    _page(tmp_path, repo, [_finding()], "--place", "documentation")
+    assert not note.exists()
+    note.symlink_to(tmp_path / "elsewhere")
+    assert "link" in _page(tmp_path, repo, [_finding()], *place, code=1)["error"]
+    assert not (tmp_path / "elsewhere").exists()
+    note.unlink()
+    path = "projects/shop-api/it's $(touch gone).md"
+    _vault(tmp_path, [(path, "project:shop-api", ["audit-list", "tech-debt"], text)])
+    renewal = _page(tmp_path, repo, [_finding()], *place, gone=[1])
+    assert not note.exists()
+    (tmp_path / "bin" / "claudron").write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {tmp_path / "captured"}\n')
+    _yes(tmp_path, repo, renewal)
+    asked = (tmp_path / "captured").read_text()
+    assert asked.startswith(f"capture\n--update\n{path}\n--body=Read at commit ") and not (repo / "gone").exists()
 
 
 def test_another_projects_list_and_a_vault_that_cannot_be_asked(tmp_path):
@@ -289,7 +356,11 @@ def test_another_projects_list_and_a_vault_that_cannot_be_asked(tmp_path):
     (tmp_path / "bin").mkdir(exist_ok=True)
     (tmp_path / "bin" / "claudron").write_text("#!/bin/sh\nexit 4\n")
     (tmp_path / "bin" / "claudron").chmod(0o755)
-    assert "vault_error" in _find(tmp_path, repo, "--vault", str(tmp_path))
+    answer = _find(tmp_path, repo)
+    assert ("vault_error" in answer, answer["vault"]) == (True, None)
+    (tmp_path / "bin" / "claudron").write_text("#!/bin/sh\nexit 3\n")
+    answer = _find(tmp_path, repo)
+    assert ("vault_error" in answer, answer["vault"]) == (False, None), "Claudron without a vault is no error"
 
 
 def test_a_list_names_only_files_of_this_repository(tmp_path):
@@ -299,16 +370,20 @@ def test_a_list_names_only_files_of_this_repository(tmp_path):
     _write(repo, "secret.py", PAY)
     (repo / "link.py").symlink_to(tmp_path / "outside.py")
     names = ["../outside.py", "secret.py", "link.py"]
-    answer = _page(tmp_path, repo, [_finding(file=name) for name in names], "--place", "documentation")
-    assert answer["lines_not_read"] == names
+    for number, name in enumerate(names, 1):
+        findings = [_finding()] * (number - 1) + [_finding(file=name)]
+        answer = _page(tmp_path, repo, findings, "--place", "documentation", code=1)
+        assert answer["error"].startswith(f"finding {number}: its `lines` can't be read"), name
 
 
 def test_a_link_in_the_place_is_named_and_not_read(tmp_path):
     repo = _shop(tmp_path)
     (repo / "documentation").symlink_to(tmp_path)
     answer = _page(tmp_path, repo, [_finding()], "--place", "documentation")
-    assert answer["link"]["path"] == "documentation"
+    assert answer == {"show": [f"`documentation` is a link to `{tmp_path}`. It is left alone, so no list is kept."]}
     assert _find(tmp_path, repo)["link"]["path"] == "documentation"
+    _vault(tmp_path, [])
+    assert "keep" in _page(tmp_path, repo, [_finding()], "--place", "vault")
 
 
 def test_looking_and_showing_change_nothing_in_the_repository(tmp_path):
@@ -324,7 +399,8 @@ def test_who_can_read_the_repository_is_asked_of_github_by_its_name(tmp_path):
     _git(tmp_path, repo, "remote", "set-url", "origin", "https://me:word@github.com/acme/shop-api.git")
     _gh(tmp_path, "PUBLIC")
     answer = _page(tmp_path, repo, [_finding()], "--place", "documentation")
-    assert (answer["readers"], answer["repository"]) == ("public", "acme/shop-api")
+    assert answer["readers"] == "public"
+    assert "Everyone can read it: `acme/shop-api` is public." in answer["show"][-1]
     assert (tmp_path / "gh-asked").read_text().split() == ["repo", "view", "acme/shop-api", "--json", "visibility"]
 
 
@@ -342,9 +418,10 @@ def test_a_left_finding_is_not_opened_again_by_the_way(tmp_path):
 @pytest.mark.parametrize("text", ["", "[]", '{"findings": 3}', '{"findings": ["x"]}', '{"findings": [{"file": 1}]}'])
 def test_a_findings_file_that_cannot_be_read_stops_the_page(tmp_path, text):
     repo = _shop(tmp_path)
-    (tmp_path / "f.json").write_text(text)
-    args = ["page", "--lens", "docs", "--findings", str(tmp_path / "f.json"), "--place", "documentation"]
-    assert "error" in _run(tmp_path, repo, *args, "--out", str(tmp_path / "list.md"), code=1)
+    args = ["page", "--lens", "docs", "--folder", str(tmp_path), "--place", "documentation"]
+    assert "error" in _run(tmp_path, repo, *args, code=1), "there is no findings file yet"
+    (tmp_path / "findings.json").write_text(text)
+    assert "error" in _run(tmp_path, repo, *args, code=1)
     assert not (tmp_path / "list.md").exists()
 
 
@@ -356,3 +433,194 @@ def test_a_commit_that_is_gone_does_not_hide_the_list(tmp_path):
     path.write_text(path.read_text().replace(head, "0" * 40))
     assert _find(tmp_path, repo)["entries"][0]["lines"] == "same"
     _commit(tmp_path, repo, "src/new.py")
+
+
+def test_the_answer_names_the_next_step_before_everything_else(tmp_path):
+    """A long answer is often read by its first lines only."""
+    pages = SCRIPT.parents[1] / "skills" / "audit"
+    repo = _shop(tmp_path)
+    answer = _find(tmp_path, repo)
+    assert next(iter(answer)) == "next"
+    assert answer["next"][0] == "Nothing is kept from an earlier audit of this kind: say nothing about a list."
+    assert f"{pages / 'last-list.md'}" in answer["next"][1] and answer["next"][1].startswith("Before issues are filed")
+    assert f"{pages / 'closing.md'}" in answer["next"][2] and answer["next"][2].startswith("After the lens's last step")
+    _keep(tmp_path, repo, [_finding()])
+    now = f"Now, before the lens: read {pages / 'last-list.md'}"
+    assert _find(tmp_path, repo)["next"][0].startswith(now)
+    kept = repo / "documentation" / "audit-list-tech-debt.md"
+    kept.write_text("something else")
+    assert _find(tmp_path, repo)["next"][0].startswith(now), "what stands in its place has to be told"
+
+
+def test_the_place_is_the_kept_one_then_the_vault_then_documentation(tmp_path):
+    repo = _shop(tmp_path)
+    assert _page(tmp_path, repo, [_finding()])["place"] == "documentation"
+    vault = _vault(tmp_path, [])
+    answer = _page(tmp_path, repo, [_finding()])
+    assert answer["place"] == "vault" and f"`{vault}`" in answer["show"][-1]
+    _keep(tmp_path, repo, [_finding()])
+    assert _page(tmp_path, repo, [_finding(was=1)])["place"] == "documentation"
+    named = _page(tmp_path, repo, [_finding(was=1)], "--place", "vault")
+    assert named["place"] == "vault", "the person's word goes first"
+
+
+def test_the_list_is_shown_with_numbers_no_checksum_and_the_question_last(tmp_path):
+    repo = _shop(tmp_path)
+    _gh(tmp_path, "PRIVATE")
+    answer = _page(tmp_path, repo, [_finding(left="later | in May"), _finding(name="a|b", lines=None)])
+    question = (
+        "Keep this list for the next `tech-debt` audit in `documentation/audit-list-tech-debt.md`? "
+        "Everybody with access to `acme/shop-api` can read it. "
+        'Name what you want to leave for good, with your reason, for example "yes, leave 2: it goes away in May".'
+    )
+    assert next(iter(answer)) == "show"
+    assert answer["show"] == [
+        "The list for the next audit:",
+        "",
+        "1. open | src/pay.py | a|b | duplicated code | A refund is sent twice",
+        f"2. {_listed(tmp_path)[1].split(' | ')[0]} | src/pay.py | refund() | duplicated code | A refund is sent twice"
+        ' | reason given: "later | in May"',
+        "",
+        question,
+    ]
+    _yes(tmp_path, repo, answer)
+    again = _page(tmp_path, repo, [_finding(name="new()", lines=None)], kept=[2], gone=[1])
+    assert again["show"][3] == answer["show"][3], "a kept line is shown as it was"
+    assert 'for example "yes, leave 1:' in _page(tmp_path, repo, [_finding(was=1)], gone=[2])["show"][-1]
+
+
+def test_a_question_says_what_a_yes_would_do(tmp_path):
+    repo = _shop(tmp_path)
+    _gh(tmp_path, None)
+    assert "couldn't be found out, so count on everyone." in _page(tmp_path, repo, [_finding()])["show"][-1]
+    path = repo / "documentation" / "audit-list-tech-debt.md"
+    _write(repo, "documentation/audit-list-tech-debt.md", "something else")
+    say = "`documentation/audit-list-tech-debt.md` is there and isn't this project's list. A yes replaces it."
+    assert say in _page(tmp_path, repo, [_finding()])["show"]
+    path.unlink()
+    (tmp_path / "bin" / "claudron").write_text("#!/bin/sh\nexit 4\n")
+    (tmp_path / "bin" / "claudron").chmod(0o755)
+    say = "The vault gave no answer, so the place is `documentation/`."
+    assert say in _page(tmp_path, repo, [_finding()])["show"]
+    assert say not in _page(tmp_path, repo, [_finding()], "--place", "documentation")["show"], "a person named it"
+
+
+def test_a_list_that_became_empty_is_kept_and_one_that_would_be_empty_is_not_asked_about(tmp_path):
+    repo = _shop(tmp_path)
+    say = {"show": ["No list is kept for the next audit: there is nothing to put into it."]}
+    assert _page(tmp_path, repo, []) == say
+    only = _page(tmp_path, repo, [_finding(security=True)])
+    assert only == {"show": ["Not in this list: 1 security finding.", *say["show"]]}
+    _keep(tmp_path, repo, [_finding()])
+    answer = _page(tmp_path, repo, [], gone=[1])
+    assert answer["show"][0] == "The list for the next audit is empty: nothing is open and nothing is left."
+    assert answer["show"][-1].startswith("Keep this list") and "Name what" not in answer["show"][-1]
+    _yes(tmp_path, repo, answer)
+    assert _find(tmp_path, repo)["entries"] == []
+
+
+def test_without_a_commit_there_is_nothing_to_ask(tmp_path):
+    (tmp_path / "new").mkdir()
+    _git(tmp_path, tmp_path / "new", "init", "-q")
+    answer = _page(tmp_path, tmp_path / "new", [_finding()])
+    assert answer == {"show": ["No list can be kept here for the next audit: the project has no commit or no name."]}
+
+
+def test_the_first_answer_has_every_command_ready(tmp_path):
+    repo = _shop(tmp_path)
+    answer = _find(tmp_path, repo, "--session", "0a1b2c3d-0000-4000-8000-000000000001")
+    assert list(answer)[:2] == ["next", "commands"]
+    assert list(answer["commands"]) == ["folder", "issues", "page"]
+    for name, command in answer["commands"].items():
+        assert command.startswith(f"python3 -B {SCRIPT.parents[1]}/"), name
+        assert "--lens tech-debt --folder \"<scratch>\"" in command or name == "folder"
+    made = subprocess.run(
+        ["sh", "-ec", answer["commands"]["folder"].replace("python3", sys.executable, 1)],
+        cwd=repo, env=_env(tmp_path), capture_output=True, text=True,
+    )
+    folder = Path(made.stdout.strip())
+    assert folder.is_dir() and "0a1b2c3d-0000-4000-8000-000000000001" in folder.parts, made.stderr
+    for session in ("", "${CLAUDE_SESSION_ID}", "a b"):
+        assert list(_find(tmp_path, repo, "--session", session)["commands"]) == ["issues", "page"], session
+    assert list(_find(tmp_path, repo)["commands"]) == ["issues", "page"]
+
+
+def test_a_secret_is_masked_before_a_finding_is_used(tmp_path):
+    repo, token = _shop(tmp_path), "ghp_" + "a1B2" * 9
+    _closed(tmp_path, {})
+    findings = [_finding(finding=f"The key {token} stands in the code", name=token, lines=None)]
+    assert token not in json.dumps(_page(tmp_path, repo, findings)) + (tmp_path / "list.md").read_text()
+    _issues(tmp_path, repo, findings)
+    assert token not in (tmp_path / "gh-asked").read_text()
+
+
+def test_a_folder_name_with_odd_signs_stays_one_word(tmp_path):
+    repo = _shop(tmp_path)
+    odd = repo.rename(tmp_path / "it's $(touch gone) here")
+    _keep(tmp_path, odd, [_finding()])
+    assert (odd / "documentation" / "audit-list-tech-debt.md").is_file()
+    assert not (odd / "gone").exists() and not (tmp_path / "gone").exists()
+
+
+def test_an_issue_that_was_turned_down_is_not_filed_again(tmp_path):
+    repo = _shop(tmp_path)
+    _closed(tmp_path, {"old.py": (41, "NOT_PLANNED", "MEMBER"), "pay.py": (37, "COMPLETED", "MEMBER")})
+    findings = [_finding(), _finding(file="src/old.py", name="export()"), _finding(file="src/new.py")]
+    assert _issues(tmp_path, repo, findings) == {
+        "file": [1, 3],
+        "not_filed": [{"finding": 2, "say": "not filed: #41 was closed as not planned on 2026-10-02"}],
+        "also": [{"finding": 1, "say": "#37, closed on 2026-10-02, names the same place"}],
+        "not_searched": [],
+    }
+    asked = [json.loads(line) for line in (tmp_path / "gh-asked").read_text().splitlines()]
+    assert '--search="src/pay.py" "refund()"' in asked[0]
+    assert all("title" not in " ".join(call) and "body" not in " ".join(call) for call in asked)
+
+
+def test_an_issue_that_somebody_from_outside_opened_changes_nothing(tmp_path):
+    repo = _shop(tmp_path)
+    _closed(tmp_path, {"pay.py": (41, "NOT_PLANNED", "NONE")})
+    answer = _issues(tmp_path, repo, [_finding()])
+    assert (answer["file"], answer["not_filed"]) == ([1], [])
+    assert answer["also"] == [{"finding": 1, "say": "#41, closed on 2026-10-02, names the same place"}]
+
+
+def test_a_search_that_fails_is_named_and_files_as_before(tmp_path):
+    repo = _shop(tmp_path)
+    _closed(tmp_path, {}, down=True)
+    answer = _issues(tmp_path, repo, [_finding()])
+    assert (answer["file"], answer["not_searched"]) == ([1], [1])
+
+
+def test_a_name_cannot_change_the_search(tmp_path):
+    repo = _shop(tmp_path)
+    _closed(tmp_path, {})
+    _issues(tmp_path, repo, [_finding(name='x" state:open "\\ y\nz', file="$(touch gone).py")])
+    (call,) = [json.loads(line) for line in (tmp_path / "gh-asked").read_text().splitlines()]
+    assert '--search="$(touch gone).py" "x state:open y z"' in call
+    assert not (repo / "gone").exists()
+
+
+def test_a_left_finding_has_to_be_accounted_for_before_anything_is_filed(tmp_path):
+    repo = _shop(tmp_path)
+    _closed(tmp_path, {})
+    _keep(tmp_path, repo, [_finding(left="fine")])
+    other = _finding(name="export()", lines=None)
+    assert "finding 1 of the kept list" in _issues(tmp_path, repo, [other], code=1)["error"]
+    assert "was left" in _issues(tmp_path, repo, [_finding(was=1)], code=1)["error"]
+    assert _issues(tmp_path, repo, [other], kept=[1])["file"] == [1]
+
+
+def test_a_line_in_documentation_leaves_no_security_finding(tmp_path):
+    repo = _shop(tmp_path)
+    _closed(tmp_path, {})
+    _keep(tmp_path, repo, [_finding(left="fine")])
+    assert _issues(tmp_path, repo, [_finding(was=1, security=True)])["file"] == [1]
+
+
+def test_the_repository_is_named_as_github_names_it(tmp_path):
+    repo = _shop(tmp_path)
+    (tmp_path / "findings.json").write_text(json.dumps({"findings": [_finding()], "kept": [], "gone": []}))
+    for name in ("--web", "shop-api", "acme/shop api", "a/b/c"):
+        command = ("issues", "--lens", "docs", "--folder", str(tmp_path), f"--repo={name}")
+        assert "`--repo`" in _run(tmp_path, repo, *command, code=1)["error"], name

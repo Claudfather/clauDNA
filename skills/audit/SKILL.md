@@ -5,9 +5,9 @@ description: "Use for codebase audits — security vulnerabilities, technical de
 argument-hint: "[security|tech-debt|docs|design|access-path|data-model|data-model-redesign|frontend-perf|repo-health|system|cache|scale|booby-traps] [--auto] [--map] [--output artifacts|session|github|docs] [focus]"
 requires:
   - cli: gh
-    reason: "GitHub CLI for --output github issue filing (via publish) and the repo-health lens's PR/CI listing"
+    reason: "GitHub CLI for --output github issue filing (via publish), the look at closed issues before it, who can read a kept list, and the repo-health lens's PR/CI listing"
   - cli: claudron
-    reason: "Optional — the `system` lens looks for a kept first map and renews it in the vault; without it the page goes to documentation/ or is not kept"
+    reason: "Optional — an audit looks for the list the last one kept, and the `system` lens for a kept first map, and keeps or renews them in the vault; without it they go to documentation/ or are not kept"
 ---
 
 # Audit
@@ -39,6 +39,20 @@ No lens token → infer only when the request wording is unambiguous (e.g. "chec
 | `scale` | Whether the system survives growth — high throughput, high user counts, and multi-tenancy across processes and replicas: capacity and saturation behavior, queues/workers/leases/outboxes, tenant/org/workspace/account isolation, RLS, tenant-aware rate limits and fairness, tenant-aware migrations, effects via tenant-owned credentials. A `tenant_id` column alone is NOT a trigger | yes | `scale/scale.md` |
 
 For the selected lens, read ONLY its depth file in this skill directory and follow it exactly — never load another lens's depth (contract §1).
+
+For every lens except `repo-health`, `data-model-redesign` and `system --map`, a step comes before the lens, one before issues are filed and one after the lens.
+
+**Before the lens's first step,** run this command from the project's folder, as it stands. It looks for the list that the last audit of this kind kept, in the vault or in `documentation/`. Don't check first whether the script is there: a look into the plugin's folder can be refused where the command itself isn't.
+
+```bash
+python3 -B "${CLAUDE_PLUGIN_ROOT}/scripts/audit_list.py" find --lens <lens> --session "${CLAUDE_SESSION_ID}"
+```
+
+(If the command still shows an unfilled variable, run `python3 -B "<claudna-root>/scripts/audit_list.py" find --lens <lens>` instead, with `<claudna-root>` per `../_shared/claudna-root.md`, and with `--session <ID> --host <host>` where `../_shared/orchestration-guide.md` §1 gives you both.) Do what its `next` says, the first line now and the others when they are due. Where the command can't run, say so in one line. The lens then looks at everything it always looks at.
+
+**Before issues are filed** (`--output github`), the lens's own or through `/claudna:publish`, read `last-list.md`, part "Before issues are filed", and follow it. It names the findings that aren't filed.
+
+**After the lens's last step,** and not before, read `closing.md` and follow it: three things for this week, and the list for the next audit. Where the lens asks something at its end, such as whether to write plans, ask that alone; the last step is what follows the answer, a no included. With `--auto`, read it before you give the result.
 
 Lenses that fan out dispatch research subagents. Where the host has no dispatch primitive, they scan inline and sequentially instead — one shared fallback, defined in `../_shared/orchestration-guide.md` §14 and bound for audit by `../_shared/audit-lens-contract.md`. Dispatch stays the preferred path.
 
