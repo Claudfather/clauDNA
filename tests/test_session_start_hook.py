@@ -361,6 +361,71 @@ class TestSessionStartHook:
         assert scratch.is_dir() and list(scratch.iterdir()) == []
         assert not (tmp_path / "tmp-sentinel").exists()
 
+    WAITING = [
+        {"number": 9, "title": "Retry the upload", "updatedAt": "2026-03-22T10:00:00Z",
+         "author": {"id": "U_1", "is_bot": False, "login": "kim-x", "name": "Kim Example"}},
+        {"number": 8, "title": "Update the parser", "updatedAt": "2026-03-20T23:59:59Z",
+         "author": {"id": "U_2", "is_bot": True, "login": "app/helper", "name": ""}},
+        {"number": 7, "title": "Sort the index", "updatedAt": "2026-03-19T08:00:00Z",
+         "author": {"id": "", "is_bot": True, "login": "app/", "name": ""}},
+        {"number": 6, "title": "Name the folder", "updatedAt": "2026-03-18T08:00:00Z", "author": None},
+        {"number": 5, "title": "Move the page", "updatedAt": None,
+         "author": {"id": "U_3", "is_bot": False, "login": "lee-y", "name": "Lee Example"}},
+        {"number": 4, "title": "Close the file", "updatedAt": "0001-01-01T00:00:00Z",
+         "author": {"id": "U_3", "is_bot": False, "login": "lee-y", "name": "Lee Example"}},
+        {"number": 3, "title": "Cut the log", "updatedAt": "",
+         "author": {"id": "U_4", "is_bot": False, "login": "", "name": "Max Example"}},
+    ]
+
+    def test_a_pull_request_that_waits_for_your_review_shows_number_author_and_date(self, tmp_path):
+        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+        shim = tmp_path / "waiting-bin"
+        shim.mkdir()
+        path = f"{shim}:{Path(sys.executable).parent}:/usr/bin:/bin"
+        assert shutil.which("jq", path=path), "jq must resolve for this test to be meaningful"
+        calls = tmp_path / "gh-calls"
+        answer = tmp_path / "waiting.json"
+        answer.write_text(json.dumps(self.WAITING))
+        # The stand-in answers with every field and runs the hook's own --jq on it.
+        gh = shim / "gh"
+        gh.write_text(
+            "#!/bin/sh\n"
+            f"printf '%s\\n' \"$*\" >> '{calls}'\n"
+            "case \"$*\" in\n"
+            "    *'--author @me'*) echo '#2 My own work (OPEN)'; exit 0 ;;\n"
+            "    *review-requested:@me*) ;;\n"
+            "    *) exit 1 ;;\n"
+            "esac\n"
+            "while [ $# -gt 1 ]; do if [ \"$1\" = --jq ]; then filter=$2; fi; shift; done\n"
+            f"exec jq -r \"$filter\" '{answer}'\n"
+        )
+        gh.chmod(0o755)
+        code, out, _ = run_hook(tmp_path, {"PATH": path, "CLAUDNA_UPDATE_CHECK": "0"})
+        assert code == 0
+        waiting = out.split("PRs awaiting your review:\n", 1)[1].split("</claudna-session-briefing>", 1)[0]
+        assert waiting.splitlines() == [
+            "#9 from @kim-x, updated 2026-03-22",
+            "#8 from @app/helper, updated 2026-03-20",
+            "#7, updated 2026-03-19",  # a deleted account
+            "#6, updated 2026-03-18",
+            "#5 from @lee-y",
+            "#4 from @lee-y",
+            "#3",
+        ], out
+        for pull_request in self.WAITING:
+            assert pull_request["title"] not in out, out
+            assert not (pull_request["author"] or {}).get("name") or pull_request["author"]["name"] not in out, out
+        [call] = [line for line in calls.read_text().splitlines() if "review-requested" in line]
+        assert "--json number,author,updatedAt " in call, call
+        assert "Open PRs (yours):\n#2 My own work (OPEN)\n" in out, out
+
+    def test_repo_health_reads_the_waiting_pull_requests_the_same_way(self):
+        page = (REPO_ROOT / "skills" / "audit" / "repo-health" / "health-checks.md").read_text(encoding="utf-8")
+        [row] = [line for line in page.splitlines() if line.startswith("| **PRs to review** |")]
+        [fields] = re.findall(r"--json \S+ --jq '[^']+'", row)
+        assert fields in re.sub(r"\s*\\\n\s*", " ", HOOK.read_text(encoding="utf-8")), fields
+        assert "PR #48 from @teammate (updated 2026-02-09) waiting for your review" in page
+
     @pytest.mark.parametrize("sid", ["", "SESSION_ID", "native-session-id", "sid\n", "sid\0"])
     def test_missing_or_placeholder_event_identity_skips_gh_and_tmp_fallback(self, tmp_path, sid):
         subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)

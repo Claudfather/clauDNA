@@ -36,6 +36,8 @@ From the session conversation, identify new:
 - **Open Questions** — blockers, unknowns, pending inputs
 - **Next Steps** — what the next session should start with
 
+What a handoff read with `--from` says is not captured as your own.
+
 Then flag documentation drift from the live scan as Next Steps, per `../_shared/documentation-standard.md` §6:
 - **Due for archiving:** a session under `documentation/planning/` with at least one phase (that standard's §4), every phase carrying `✅ COMPLETE`, and no `PENDING` or `IN PROGRESS` anywhere in it. A phase that was never started has no marker at all, so check every phase, not just the markers present. A session with no phases, such as a retro or a decision, is never due. A standalone plan doc is due when it carries `✅ COMPLETE` and neither of the others. → `Archive (documentation-standard §6): <sessions>`.
 - **Archived but live:** a doc under `documentation/archive/` whose frontmatter `status:` is missing or not terminal for its `type:` (`../_shared/output-guide.md` §3) → `Set terminal statuses (documentation-standard §6): <docs>`.
@@ -79,6 +81,8 @@ Use the v2 content format in [`templates.md`](./templates.md). Leave out an `age
 ### 8. Confirm
 
 "Handoff written to `<handoff_path returned by the runtime>`. Use `/claudna:session resume` next session." If the session produced durable, cross-session knowledge (a gotcha, a decision, a hard-won fix), add a one-line nudge: "worth persisting beyond this handoff? `/claudna:capture` distills it into the vault so the next session *recalls* it." The handoff is ephemeral session continuity; the vault is durable knowledge — different stores, so this is a genuine second step, not a duplicate.
+
+The person asked for a copy for another person (`--copy`, or in words such as "hand it to Kim"): follow [`copy-for-somebody.md`](./copy-for-somebody.md) now.
 
 ## Rules
 

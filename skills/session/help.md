@@ -31,6 +31,8 @@ With no verb: a fresh session with one handoff resumes it, a wrap-up phrase such
 | Option | Default | Values | What it does |
 |---|---|---|---|
 | `--auto` | off | flag | No questions. The verb is required; `name` refuses it. `unpublished`: the list only. |
+| `--copy` | off | flag | `handoff`: also writes a copy for another person, after you have read it and said yes. It is sent to nobody. |
+| `--from` | not set | file | `resume`: starts from a handoff that another person wrote for you. |
 | `--since` | not set | `30m`, `12h`, `7d`, `2w`, ISO date | `list`: sessions opened or written to since then. `failures`: only failures from then on. `open`: only handoffs saved since then. |
 | `--repo` | not set | repo name | `list`, `open`: one repository. |
 | `--bot` | not set | bot name | `list`: one bot. |
