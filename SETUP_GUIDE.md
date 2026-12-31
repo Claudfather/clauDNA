@@ -1029,8 +1029,8 @@ python3 scripts/routing_eval.py --runs 3 --pass 2 --budget-usd 2 \
 
 This measures the first selected Skill tool call on matching requests and false
 triggers on unrelated controls. It suppresses clauDNA capture for synthetic runs
-and does not execute the skill's complete task. `--all` covers every existing
-routing-matrix row; those rows are not the complete canonical catalog. The Codex
+and does not execute the skill's complete task. `--all` covers every row of the
+routing matrix, which has at least one for each skill Claude can pick. The Codex
 `make routing-eval-codex` floor checks catalog coverage deterministically; its
 optional live catalog-choice test is not a native automatic-invocation rate.
 Measure native Codex and Cursor workflows separately before claiming parity.
