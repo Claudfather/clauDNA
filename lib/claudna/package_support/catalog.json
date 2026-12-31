@@ -709,7 +709,7 @@
       "requires_context": null
     },
     "session": {
-      "description": "Use at session boundaries — resume at the start of a new session (resolve a scoped handoff and brief on where to pick up), handoff at the end of a session (write it), checkpoint for a mid-session save without the full ceremony, or name to label the session. Also use to look back at recorded sessions — list, show, timeline, or recurring tool failures. Replaces /session-handoff, /session-resume, /name-session.",
+      "description": "Use at session boundaries — resume at the start of a new session (brief on where to pick up), handoff at the end of a session (write it), checkpoint for a mid-session save, or name to label the session. Also use to look back at recorded sessions — list, show, timeline, or recurring tool failures — or for what is still open or exists only here. Replaces /session-handoff, /session-resume, /name-session.",
       "hosts": [
         "claude-code",
         "codex",
@@ -1079,7 +1079,7 @@
     "skills/review-work/referee.md": "fcc891396ec1bc908ade3feb23ba10ba4b72cd8005adc9377aaf013ec64c08f6",
     "skills/review-work/review-dimensions.md": "8a6b226c279f829040998b94db78ae9fd17e5e784b3e6d8329706946bbb343e2",
     "skills/review-work/severity-categories.md": "2cadfd6b67d53c83d3a8d4d16fed850152c04c6cb3b485ca6d6fee01396022bc",
-    "skills/session/SKILL.md": "523276308020831a1db4d500e2dcd4c28635068313bce8a0fea7b31a145a292c",
+    "skills/session/SKILL.md": "72ae664d2516b08558c079f3eb7ffc5aa42a669547f493a74d327a7e25d2ab31",
     "skills/session/checkpoint.md": "e6b29348aeb2f06af34a6244e488d7507a1bebf5eab2ee611ff5f207a05b62fd",
     "skills/session/copy-for-somebody.md": "02014e28d7117a7e62d0f1bd713ce7847f0c56f576fc2b4c91305ef0d212872a",
     "skills/session/handoff-auto.md": "b171dba47f29e1ea40967d779e40d688453ef71e44f1058914a748bb91984abf",

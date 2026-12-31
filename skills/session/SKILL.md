@@ -1,7 +1,7 @@
 ---
 name: session
 user-invocable: true
-description: "Use at session boundaries — resume at the start of a new session (resolve a scoped handoff and brief on where to pick up), handoff at the end of a session (write it), checkpoint for a mid-session save without the full ceremony, or name to label the session. Also use to look back at recorded sessions — list, show, timeline, or recurring tool failures. Replaces /session-handoff, /session-resume, /name-session."
+description: "Use at session boundaries — resume at the start of a new session (brief on where to pick up), handoff at the end of a session (write it), checkpoint for a mid-session save, or name to label the session. Also use to look back at recorded sessions — list, show, timeline, or recurring tool failures — or for what is still open or exists only here. Replaces /session-handoff, /session-resume, /name-session."
 argument-hint: "[handoff|resume|name|checkpoint|open|unpublished|list|show|timeline|failures] [--auto]"
 allowed-tools:
   - 'Bash(git status *)'
