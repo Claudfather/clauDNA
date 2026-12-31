@@ -16,7 +16,11 @@ Follow these steps exactly in order.
 
 ### Step 1: Scope Selection
 
-If a scope path was provided as the focus argument (e.g., `docs/`, `documentation/`), use it and skip asking. Otherwise ask the user:
+If a scope path was provided as the focus argument (e.g., `docs/`, `documentation/`), use it and skip asking.
+
+**If it names files** (e.g., `README.md`), of whatever category, an architecture document or a development plan too: follow `claims.md` in this lens directory for each of them, then go to Step 6. It shows a list of the document's claims first and changes nothing before the person picks. A folder or a global review takes Steps 2 to 6. With `--auto`, Autonomous Mode says which of them get the list.
+
+Otherwise ask the user:
 
 1. **"Review a specific folder?"** → user provides a path (e.g., `./documentation`, `./docs`)
 2. **"Global review?"** → scan the entire project for documentation files
@@ -54,6 +58,8 @@ Documentation Inventory
 ═══════════════════════════════════════════════════════
   4 files found (1 overview, 1 plan, 1 guide, 1 reference)
 ```
+
+A README is always a **Guide/runbook**, whatever it describes. Below the table, say how many of them are READMEs and guides, and ask in the same question which of these to check: each one gets a list and a question of its own (Step 4.5). If the answer doesn't say, check only the README at the top of the scope, and name in the report how many were not checked.
 
 Ask the user to confirm the inventory and categories before proceeding. The user may exclude files or recategorize.
 
@@ -96,6 +102,10 @@ For each document categorized as **Development plan**:
    - Create the archive directory first with `mkdir -p` if it doesn't exist
    - Note the move in the summary
 
+### Step 4.5: READMEs and Guides
+
+For each document categorized as **Guide/runbook** that the user chose in Step 2, one after the other, follow `claims.md`: a list of its claims comes first, and only what the user picks is mended.
+
 ### Step 5: Gap Analysis
 
 After reviewing all docs, identify:
@@ -122,7 +132,7 @@ Follow `../../_shared/pre-handoff-checklist.md` for the general procedure. The a
 
 3. Fold findings into the proposed content before applying. Specifically: if a finding's `concern_area` is `compatibility` (e.g., "this onboarding step assumes Python 3.10 but project uses 3.8"), revise the content to match observed code reality.
 
-4. Present the revised proposals to the user (interactive mode) or apply directly (`--auto` mode).
+4. Present the revised proposals to the user (interactive mode) or apply directly (`--auto` mode). In `--auto` mode, apply none to a README or guide: name them in the report.
 
 In `--auto` mode, adversarial findings are folded silently. The summary report (Step 6) MUST mention how many adversarial findings were addressed, in the `summary` field of the `--auto` structured result (§10.C).
 
@@ -171,7 +181,7 @@ Could a new engineer onboard from these docs alone?
 This lens defaults to `--output artifacts` for its final review report and supports explicit `session`, `github`, and `docs` destinations. Its distinctive documentation fixes remain in the selected project files. `session` is chat-only and creates no report file.
 
 Follow the output guide at `../../_shared/output-guide.md`:
-- For `github`: write each finding as a doc (frontmatter + the Section 4 body skeleton) and delegate to `/claudna:publish <file> --to github-issue --repo <repo>` — publish validates, dedups, and applies labels from `tags:`. Apply `docs` label. Auto-fix verifiable inaccuracies first, then create issues for gaps requiring human judgment.
+- For `github`: write each finding as a doc (frontmatter + the Section 4 body skeleton) and delegate to `/claudna:publish <file> --to github-issue --repo <repo>` — publish validates, dedups, and applies labels from `tags:`. Apply `docs` label. Auto-fix verifiable inaccuracies first, then create issues for gaps requiring human judgment; a document that follows `claims.md` is mended only by the user's pick.
 - For `artifacts` (default): retain the sanitized final review report with `/claudna:publish <artifacts>/00_DOCS_AUDIT.md --to artifacts`; preserve intentional user-approved source documentation edits.
 - For `session`: present the review in chat only; do not write a report file.
 - For `docs`: explicitly export a selected canonical report with `/claudna:publish <artifacts>/00_DOCS_AUDIT.md --to docs --dir <user-selected-directory>`; this does not replace the source documentation edits.
@@ -188,8 +198,9 @@ When `--auto` is set (see orchestration guide Section 10), run fully non-interac
 3. Auto-fix verifiable inaccuracies in coding overviews (wrong file paths, renamed functions) — commit fixes directly
 4. Auto-mark development plan statuses
 5. Auto-archive fully completed plans
-6. With explicit `--output github`, create GitHub Issues for gaps that require human judgment (new docs to write, structural decisions)
-7. **Emit the structured-result shape** per `../../_shared/orchestration-guide.md` §10.C as the FINAL output of the run — a fenced ```json block with no text after:
+6. For READMEs and guides, named or in the folder, follow `claims.md` up to the list, the list only, in the report: ask nothing, mend nothing and commit nothing of it. Per file, the report says how many sentences are no longer true and that none of them was mended. Architecture documents and plans keep items 3 to 5, named or not.
+7. With explicit `--output github`, create GitHub Issues for gaps that require human judgment (new docs to write, structural decisions)
+8. **Emit the structured-result shape** per `../../_shared/orchestration-guide.md` §10.C as the FINAL output of the run — a fenced ```json block with no text after:
 
 ```json
 {
@@ -202,7 +213,7 @@ When `--auto` is set (see orchestration guide Section 10), run fully non-interac
     "lines_added": 12,
     "lines_removed": 5,
     "branch": "<branch if commits were pushed, or null>",
-    "auto_fixes_committed": ["docs/architecture.md", "README.md"],
+    "auto_fixes_committed": ["docs/architecture.md", "docs/services.md"],
     "gaps_filed_as_issues": 2,
     "plans_archived": 1
   },

@@ -36,7 +36,7 @@ DIAGNOSTIC_SOURCES = {
     "skills/audit/tech-debt/tech-debt.md": "191b2c1d476e05ce572e011217524c72d207122df52a1a76e7b2458cc3348766",
     "skills/audit/booby-traps/booby-traps.md": "b7e461c89b731a60a5b92b06c0e8243373b76659c7ff464a4f68527df593fff2",
     "skills/audit/booby-traps/trap-classes.md": "e3ee54220b4a6203263d913ac9a419b9cac7f87d9a3f36fca4eb53e24493b1b4",
-    "skills/audit/docs/docs.md": "293c65f6406c6061c3c5253b55c80b61a4a02ce5650aea722e898fe43bb56d70",
+    "skills/audit/docs/docs.md": "e81c7e8a8a3c16e31d802eed9ee9dbe8d553ffb848f39c289bafd0a4b865ee00",
     "skills/audit/access-path/access-path.md": "b9225f3207c31b9fdd7526704c4b9ba3b25fa64ff04220645a09d11689ac660e",
     "skills/audit/access-path/scan-categories.md":
         "1918a681e4730fa0ea36391b3be5562cc0c972b7db270450d4b529faf9ae5d53",
