@@ -95,7 +95,7 @@ Source package version: **0.42.0**. Generated declarations; native certification
 | Skill | Claude Code | Cursor | Codex | Companion files | Context restriction |
 |---|:---:|:---:|:---:|---:|---|
 | [adversarial-review](../../skills/adversarial-review/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
-| [audit](../../skills/audit/SKILL.md) | Selected | Selected | Selected | 37 | None declared |
+| [audit](../../skills/audit/SKILL.md) | Selected | Selected | Selected | 38 | None declared |
 | [build](../../skills/build/SKILL.md) | Selected | Selected | Selected | 5 | None declared |
 | [capture](../../skills/capture/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [claudron](../../skills/claudron/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
@@ -111,7 +111,7 @@ Source package version: **0.42.0**. Generated declarations; native certification
 | [github-activity-report](../../skills/github-activity-report/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [heist](../../skills/heist/SKILL.md) | Selected | Selected | Selected | 2 | None declared |
 | [index](../../skills/index/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
-| [init-project](../../skills/init-project/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
+| [init-project](../../skills/init-project/SKILL.md) | Selected | Selected | Selected | 5 | None declared |
 | [investigate-app](../../skills/investigate-app/SKILL.md) | Selected | Selected | Selected | 5 | None declared |
 | [ironclad](../../skills/ironclad/SKILL.md) | Selected | Selected | Selected | 7 | None declared |
 | [kindle](../../skills/kindle/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
