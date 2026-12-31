@@ -291,6 +291,20 @@ def test_the_page_is_made_from_the_repositorys_files_and_says_what_it_does_not_k
     assert 'write "I could not explain ..."' in part and "At most 60 lines" in part
 
 
+def test_a_commit_id_and_a_repository_written_as_code_are_read_too(tmp_path):
+    repo = _repo(tmp_path)
+    head = _git(tmp_path, repo, "rev-parse", "HEAD")
+    page = _page(head).replace(head, f"`{head}`").replace("acme/shop-api\n\n", "`acme/shop-api`\n\n")
+    _write(repo, "documentation/first-map.md", page)
+    assert _find(tmp_path, repo)["found"] is True
+
+
+def test_no_working_file_goes_into_the_repository():
+    part = _part(SYSTEM, "## The first page", "## Phase 4: Concern sweep")
+    assert "compose it in your answer and write no file before the yes. Never put a working file in the repository." in part
+    assert "claudron capture --stdin --json < <finding-file>" in _part(SYSTEM, "## A kept page", "## Phase 1: Intake & scope")
+
+
 def test_it_is_kept_only_after_a_yes_and_never_through_a_link():
     part = _part(SYSTEM, "## A kept page", "## Phase 1: Intake & scope")
     assert "Keep nothing before the yes" in part

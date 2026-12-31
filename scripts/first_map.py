@@ -22,8 +22,8 @@ SET_ASIDE = {"stale", "superseded", "completed", "archived"}
 FOLDERS_NAMED = 5
 PAGE_LINES = 80
 TOP = "the top folder"
-READ_AT = re.compile(r"^Read at commit ([0-9a-f]{40}) on (\d{4}-\d{2}-\d{2})\b.*$", re.M)
-REPOSITORY = re.compile(r"^Repository: (.+?)[ \t]*$", re.M)
+READ_AT = re.compile(r"^Read at commit `?([0-9a-f]{40})`? on (\d{4}-\d{2}-\d{2})\b.*$", re.M)
+REPOSITORY = re.compile(r"^Repository: `?(.+?)`?[ \t]*$", re.M)
 SAFE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 
 
