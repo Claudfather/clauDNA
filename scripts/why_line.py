@@ -109,9 +109,10 @@ def blame(top: str, path: str, line: int, revision: str = "", past: str = "") ->
     command += ["-L", f"{max(1, line - AROUND)},{line + AROUND}"]
     command += [f"--ignore-rev={past}"] if past else []
     command += [revision] if revision else []
+    env = os.environ | {"GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""}  # What isn't here isn't loaded.
     left = max(0.0, STARTED + SECONDS - time.monotonic())
     try:
-        done = subprocess.run([*command, "--", path], cwd=top, capture_output=True, timeout=left)
+        done = subprocess.run([*command, "--", path], cwd=top, env=env, capture_output=True, timeout=left)
     except subprocess.TimeoutExpired:
         raise Unread("took too long to read") from None
     if done.returncode:

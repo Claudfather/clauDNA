@@ -272,6 +272,19 @@ def test_a_cut_off_history_says_where_it_ends_and_gives_no_reason(tmp_path):
     assert REASON not in json.dumps(history)
 
 
+def test_in_a_copy_without_the_older_file_contents_nothing_is_loaded(tmp_path):
+    repo, _ = _repo(tmp_path)
+    _git(tmp_path, repo, "config", "uploadpack.allowFilter", "true")
+    _git(tmp_path, repo, "config", "uploadpack.allowAnySHA1InWant", "true")
+    copy = tmp_path / "copy"
+    _git(tmp_path, tmp_path, "clone", "-q", "--filter=blob:none", f"file://{repo}", str(copy))
+    before = sorted(path.name for path in (copy / ".git" / "objects").rglob("*"))
+    for command in ("place", "history"):
+        answer = _run(tmp_path, copy, command, "--", "src/tax.py:3")
+        assert answer == {"stop": "Git could not read this line's history."}
+    assert sorted(path.name for path in (copy / ".git" / "objects").rglob("*")) == before
+
+
 def test_a_line_of_code_is_never_taken_for_gits_own_answer(tmp_path):
     repo, _ = _repo(tmp_path)
     fake = "1" * 40 + " 1 2 1"
