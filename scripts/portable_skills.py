@@ -29,8 +29,8 @@ DISCOVERY_REFERENCES = {
 # The offline routes deliberately omit live collection, publication and plan
 # phases. Review changes to those requirements even outside the excerpts.
 DIAGNOSTIC_SOURCES = {
-    "skills/audit/SKILL.md": "6fbc1e7a679aa75f4c5812d6da37cd408925770d83ff2e686fe35370a8a38f78",
-    "skills/_shared/audit-lens-contract.md": "f72d29192695caa78603722e2d42cc9f0fbf483a1999b414d7ab3710af9f7301",
+    "skills/audit/SKILL.md": "d90da3ffba5ea0feb6608ec257c651bb8d37d46ce240f59e99a06a1050cd75b9",
+    "skills/_shared/audit-lens-contract.md": "4cb188eed8d4475b880fdcbfb957b9f075823a9ea9e4703438e7c963a5810551",
     "skills/_shared/contracts/lens-result-contract.md":
         "eb79a1903f0ab1ed2f4ce6a865a370679659e1ea88c3f341b53d92e5b7c094dd",
     "skills/audit/tech-debt/tech-debt.md": "191b2c1d476e05ce572e011217524c72d207122df52a1a76e7b2458cc3348766",
@@ -742,7 +742,7 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
     # Neither operation is part of the two portable lenses.
     # The three planning sources need claudron only for their steps with the vault,
     # which the portable editions leave out.
-    requirements = {"claudron": ["claudron>=0.2"], "audit": ["gh"], "forge": ["claudron"],
+    requirements = {"claudron": ["claudron>=0.2"], "audit": ["gh", "claudron"], "forge": ["claudron"],
                     "weigh-development-paths": ["claudron"], "investigate-app": ["claudron"]}
     texts = {}
     roles = {}
