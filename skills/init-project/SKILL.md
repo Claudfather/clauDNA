@@ -247,6 +247,10 @@ docs: initialize project configuration (CLAUDE.md, CHANGELOG.md, .claude/, docum
 
 A Step 6.5 raw-tree scaffold lives outside the repo — never stage it; only the CLAUDE.md section ships with the commit.
 
+### Step 8: What to install
+
+Offer the project's CONTRIBUTING file a short part that says what a new colleague installs: follow [what to install](what-to-install.md). Nothing is written without a yes, and this skill doesn't commit it. With `--auto` it is only named.
+
 ---
 
 ## Rules
