@@ -259,6 +259,10 @@
         {
           "cli": "gh",
           "reason": "GitHub CLI for --output github issue filing (via publish) and the repo-health lens's PR/CI listing"
+        },
+        {
+          "cli": "claudron",
+          "reason": "Optional — the `system` lens looks for a kept first map and renews it in the vault; without it the page goes to documentation/ or is not kept"
         }
       ],
       "requires_context": null
@@ -925,12 +929,13 @@
     "scripts/crawl_page.py": "7fed8259b1aa9ba711c737f39511da6074466b6ccdcf2e52b70da368f5daedd2",
     "scripts/delegate.py": "9ef137b59571433c65e847c792c85ffd2aeda7918c07a11cb9720280c52be94a",
     "scripts/env_from_file.py": "ee2ff27f0a50caa7eb7ceff2959d411ea9846e1a3381c9acfa515adc14e7333f",
+    "scripts/first_map.py": "45511ef51ed53a59c4813929531b4e8d690ec3732b6bdd2de422c29ba79d8512",
     "scripts/redact.py": "bb196bc10acfdb31503ba0246103857babe411b1949e667b2176767aba9b010f",
     "scripts/resolve_memory_dir.py": "c65371621a5c0f261abc55ead83a048282b87a4aedfb43ea7d902d7457f158e9",
     "scripts/worktree_prune.py": "f5abfb75c916d935de78511fb6252117343b3f2058e9781049f0f3b1ac6d3700",
-    "skills/_shared/audit-lens-contract.md": "f72d29192695caa78603722e2d42cc9f0fbf483a1999b414d7ab3710af9f7301",
+    "skills/_shared/audit-lens-contract.md": "4cb188eed8d4475b880fdcbfb957b9f075823a9ea9e4703438e7c963a5810551",
     "skills/_shared/claudna-root.md": "a6a996a3011d47526b732f8e9062ca7056505733d2d07e92cb68bfd58ae09634",
-    "skills/_shared/claudron-engine.md": "ffc4234fa1c368d05be95c5f72a6b4906e61f96be0b3a30c42040e3dc42538d1",
+    "skills/_shared/claudron-engine.md": "f3e91cb116c3a791e21e3ef834c6376258d94b0bc87eff479ed892ae4f68acac",
     "skills/_shared/codex-tools.md": "598cbb9211c967626999c1ae9d3fd08e037083781f27c747c3b2053ae381e9ba",
     "skills/_shared/contracts/lens-result-contract.md": "eb79a1903f0ab1ed2f4ce6a865a370679659e1ea88c3f341b53d92e5b7c094dd",
     "skills/_shared/contracts/polish-result.md": "2fc92594e1137ab53c2ea5a1f6de4f40fc67feb939940f73aa583bc1060560b3",
@@ -956,7 +961,7 @@
     "skills/_shared/worked-if.md": "0ecae3086a46b696f9a73957dc74d8405f17be3a234c2b75a8fbad0522001aea",
     "skills/_shared/workflow-continuity.md": "fca453bb3910957aa6dfbc01f4755d286aa68c0415e6a834b451160df2b57d8b",
     "skills/adversarial-review/SKILL.md": "3aa0b35950920df336a3c547b684f13ea9528d32033a4cd6d5896123c85e6dbc",
-    "skills/audit/SKILL.md": "6fbc1e7a679aa75f4c5812d6da37cd408925770d83ff2e686fe35370a8a38f78",
+    "skills/audit/SKILL.md": "d90da3ffba5ea0feb6608ec257c651bb8d37d46ce240f59e99a06a1050cd75b9",
     "skills/audit/access-path/access-path.md": "b9225f3207c31b9fdd7526704c4b9ba3b25fa64ff04220645a09d11689ac660e",
     "skills/audit/access-path/scan-categories.md": "1918a681e4730fa0ea36391b3be5562cc0c972b7db270450d4b529faf9ae5d53",
     "skills/audit/access-path/subagent-prompts.md": "f85a6103fcc0de2cd2f9107b98c1f9c062dc9ce91be7f9e4e5907192ec8cdef1",
@@ -993,7 +998,7 @@
     "skills/audit/security/severity-definitions.md": "6fc1324c8ad8c186cef9e89510847b3bb672eab55c16b6a6ce5a2a16b46434cd",
     "skills/audit/system/issue-depth-standard.md": "471a26e380fd49dc8dbcce2fb440897c955350876998f9e5309236dd3e824d6a",
     "skills/audit/system/subagent-prompts.md": "f48485bcdbaacf6ad4ae881ee06aa587406f5ef08afa8a17242f7b43a1b56467",
-    "skills/audit/system/system.md": "b4242563cc88160679dac646a81e31a44f68b820b46ac63bb57c897e4b572635",
+    "skills/audit/system/system.md": "48cea3cafda9b9a569fd8083806d6398718e5576434b155076b1d7b4db792a67",
     "skills/audit/tech-debt/tech-debt.md": "191b2c1d476e05ce572e011217524c72d207122df52a1a76e7b2458cc3348766",
     "skills/build/SKILL.md": "454a2762ca136fa5a51560636f33c8e0428c42f31ad4e087f4696e650b88472e",
     "skills/build/bug-report.md": "aaf9e03ab80d50294cb3049979900a036f3dc9583ad7271d4f478a6a162bb512",
@@ -1072,7 +1077,7 @@
     "skills/railway/deploy.md": "bdccd10a3655c1e1151160bf8b196c64e2b3f126e0470e0be70989a8a458b1ed",
     "skills/railway/logs.md": "708ce6c7a352586642b87b3e660fe2f5bec0e2e555c0d4f9131f64a8a7a4319d",
     "skills/railway/status.md": "1cd98d49544fcedf2cf4116bac06f9d64f7c3779ad3f774f6b6f162d08e4de82",
-    "skills/recall/SKILL.md": "3b44ea8eff5d1d4636b8b6ef8a1a86604145260b75ecd0fdf3130827a3542275",
+    "skills/recall/SKILL.md": "0cd15b9da56ec75890e6daacd660b149508417c63a35324274129f977eb6d165",
     "skills/review-work/SKILL.md": "fe06d7a6691d86f0c5dceab1f7b6e673654df88ae0a87c2b08326b094410b411",
     "skills/review-work/changes.md": "f3ac2041c25960bf129010c3006bf494fc9731f8334f24c21401bf68850be1a7",
     "skills/review-work/multi-pr.md": "51c81986e894eb2235f8b11f47455cbf095fd4e4bfc06114387082804f3b82f6",

@@ -121,7 +121,7 @@ word, the help may be shown instead; send it again in other words.
 | Skill | Switches | What to decide |
 |---|---|---|
 | [adversarial-review](skills/adversarial-review/SKILL.md) | `--dispatch` `--output` | Request multiple reviewers and choose the destination. |
-| [audit](skills/audit/SKILL.md) | `--auto` `--output` | Select interaction and reporting after choosing a lens. |
+| [audit](skills/audit/SKILL.md) | `--auto` `--map` `--output` | Select interaction and reporting after choosing a lens. `--map` is the `system` lens's one-page first map. |
 | [build](skills/build/SKILL.md) | `--source` `--auto` `--fold` | Select the plan, choose interaction or apply verified findings to an existing PR. |
 | [capture](skills/capture/SKILL.md) | `--type` `--title` `--project` `--fleet` `--tags` `--full` `--review` `--auto` | Override metadata or inferred scope, retain full content or review drafts. Review requires a person and refuses `--auto`. |
 | [claudron](skills/claudron/SKILL.md) | `--project` `--fleet` `--limit` `--vault` `--auto` | Check scope, result limit and vault for the selected verb. [Lookup](skills/claudron/lookup.md) also offers `--include-archived` and `--include-expired`. |

@@ -26,7 +26,7 @@ Every lens accepts, via the engine:
 ## 4. Autonomous mode
 
 - Lenses marked **auto: yes** run non-interactively under `--auto`: no plan-mode entry, no blocking questions, and a single fenced structured-result JSON block as the final output per `../_shared/orchestration-guide.md` §10.C (skill: `audit`, plus `"lens": "<lens>"` inside `artifacts`).
-- `--auto` with a lens marked **auto: no** does not improvise: emit the §10.C structured result with `"outcome": "blocked"` and `blocker_description` naming the lens as interactive-only. The engine's `--auto` surface never over-advertises a lens that cannot honor it.
+- `--auto` with a lens marked **auto: no** does not improvise: emit the §10.C structured result with `"outcome": "blocked"` and `blocker_description` naming the lens as interactive-only. The engine's `--auto` surface never over-advertises a lens that cannot honor it. A form the engine's table names as running headless (`system --map`) runs.
 - Headless contexts (`claude -p`, subagent dispatch): the lens verb is **required** — never inferred.
 
 ## 5. Orchestration
