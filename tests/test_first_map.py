@@ -418,6 +418,7 @@ def test_the_offer_at_the_end_names_the_page_and_its_place():
     assert "leave it ephemeral? <page sentence>" in offer
     assert "`documentation/first-map.md`, which everybody who can read this repository reads" in offer
     assert "is renewed there and nowhere else" in offer
+    assert '"The first page is renewed where it is, in `<place>`; left ephemeral, it stays as it was."' in offer
 
 
 def test_a_file_that_would_be_replaced_is_said():
@@ -434,6 +435,7 @@ def test_the_vault_note_starts_at_the_commit_line():
 
 
 def test_a_focused_page_is_shown_and_not_kept():
+    assert "With a focus, from the call or from Phase 1's question, the page covers that part only." in _kept()
     assert "keep nothing: no question about a place, and no renewal." in _kept()
     assert '"Covers only: <focus>"' in _part(SYSTEM, "## The first page", "## Phase 4: Concern sweep")
     assert "With a focus, end at the page without the question." in SYSTEM.read_text()
