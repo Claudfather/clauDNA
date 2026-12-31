@@ -390,6 +390,12 @@ def test_a_renewal_gives_the_path_in_single_quotes_or_is_left_out():
     assert "Where the `path` holds a single quote, leave the renewal out and say why." in part
 
 
+def test_a_renewal_that_is_refused_is_said():
+    renewal = _part(SYSTEM, "- A renewal in the vault", "\n---\n")
+    assert "If the command is refused or fails, say that the page isn't renewed, and why:" in renewal
+    assert "never write its text into a command yourself." in renewal
+
+
 def test_the_page_is_shown_before_any_write_also_when_the_place_is_named_already():
     part = _part(SYSTEM, "## A kept page", "## Phase 1: Intake & scope")
     assert "Nothing is written before the page has been shown whole and the person has said yes to the place after" in part
