@@ -59,7 +59,7 @@ git clone -- '<address>' ~/<project>-vault
 export CLAUDRON_VAULT_PATH=~/<project>-vault
 ```
 
-If you already use a vault, leave your profile as it is and type the `export` line in the terminal before you start Claude Code for this project. Otherwise put the `export` line in your shell profile too, and start Claude Code from a new terminal. `/claudna:using-claudna health` then shows the vault as connected.
+Type the `export` line in the terminal each time before you start Claude Code for this project. Your shell profile stays as it is. `/claudna:using-claudna health` then shows the vault as connected.
 ````
 
 Without one:

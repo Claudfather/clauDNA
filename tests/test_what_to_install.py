@@ -100,11 +100,11 @@ def test_the_vault_lines_get_the_vault_and_point_at_it(tmp_path):
     assert "`<project>` is the project's name with only letters, digits, `.`, `_` and `-`" in flat()
 
 
-def test_somebody_with_a_vault_reads_how_to_keep_it_before_the_profile_line():
+def test_the_export_line_is_offered_for_the_open_terminal_only():
     part = " ".join(written()[1].split())
-    words = ("If you already use a vault, leave your profile as it is and type the `export` line in the terminal "
-             "before you start Claude Code for this project.")
-    assert words in part and part.index(words) < part.index("in your shell profile too")
+    assert ("Type the `export` line in the terminal each time before you start Claude Code for this project. "
+            "Your shell profile stays as it is.") in part
+    assert flat().count("profile") == 1
 
 
 def test_the_question_begins_with_the_repository_that_was_read():
