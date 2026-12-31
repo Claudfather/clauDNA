@@ -2,10 +2,12 @@
 name: audit
 user-invocable: true
 description: "Use for codebase audits — security vulnerabilities, technical debt, stale documentation, visual and UX design, frontend performance (janky scroll, slow loads), cross-cutting interfaces, data model fit and redesign, scale/throughput and multi-tenant isolation, birds-eye repositories, whole-system comprehension, decaying safeguards and operational footguns, and prompt-cache efficiency."
-argument-hint: "[security|tech-debt|docs|design|access-path|data-model|data-model-redesign|frontend-perf|repo-health|system|cache|scale|booby-traps] [--auto] [--output artifacts|session|github|docs] [focus]"
+argument-hint: "[security|tech-debt|docs|design|access-path|data-model|data-model-redesign|frontend-perf|repo-health|system|cache|scale|booby-traps] [--auto] [--map] [--output artifacts|session|github|docs] [focus]"
 requires:
   - cli: gh
     reason: "GitHub CLI for --output github issue filing (via publish) and the repo-health lens's PR/CI listing"
+  - cli: claudron
+    reason: "Optional — the `system` lens looks for a kept first map and renews it in the vault; without it the page goes to documentation/ or is not kept"
 ---
 
 # Audit
@@ -32,7 +34,7 @@ No lens token → infer only when the request wording is unambiguous (e.g. "chec
 | `data-model-redesign` | Whether the data model should be rebuilt — reconstruct the system, compare candidate target models (incremental repair included), plan a staged migration. For a fast fit-audit of the model as it stands, `data-model` | no | `data-model-redesign/data-model-redesign.md` |
 | `frontend-perf` | Frontend performance symptoms — flickering, slow loads, janky scroll, re-renders, layout shifts | yes | `frontend-perf/frontend-perf.md` |
 | `repo-health` | Birds-eye view across multiple repositories — activity, staleness, CI health, open work | no | `repo-health/repo-health.md` |
-| `system` | An unfamiliar whole system (or subsystem) to understand and triage at rest — comprehension maps plus cross-concern correctness/reliability/performance/data-quality risk, filed as junior-executable, tracker-deduplicated issues | no | `system/system.md` |
+| `system` | An unfamiliar whole system (or subsystem) to understand and triage at rest — comprehension maps plus cross-concern correctness/reliability/performance/data-quality risk, filed as junior-executable, tracker-deduplicated issues. `--map`: only a one-page first map of the project | no (`--map`: yes) | `system/system.md` |
 | `cache` | Prompt-cache efficiency of project config (`CLAUDE.md`, `.claude/`) — section ordering, file size, auto-loaded files, tool/model stability, mid-session edits, rules-file scoping | yes | `cache/cache.md` |
 | `scale` | Whether the system survives growth — high throughput, high user counts, and multi-tenancy across processes and replicas: capacity and saturation behavior, queues/workers/leases/outboxes, tenant/org/workspace/account isolation, RLS, tenant-aware rate limits and fairness, tenant-aware migrations, effects via tenant-owned credentials. A `tenant_id` column alone is NOT a trigger | yes | `scale/scale.md` |
 
@@ -45,7 +47,7 @@ Lenses that fan out dispatch research subagents. Where the host has no dispatch 
 - `--output artifacts` is the default for generated audit reports and plan families: retain them under the current native session's canonical artifacts directory. `--output session` is an explicit chat-only route with no file persistence. Explicit `github` and `docs` destinations export selected canonical output; the original artifacts remain. `--auto` defaults to `artifacts`; external filing occurs only when `--output github` is explicit. Follow `../_shared/audit-lens-contract.md` §2 and `../_shared/orchestration-guide.md` §1 for ownership, exact paths and unavailable-persistence behavior.
 
 Before any delegated or local file write, resolve the actual current session owner and exact absolute `<scratch>` and `<artifacts>` paths through the shared orchestration contract. Pass the owning native SID and provider together with those paths to each delegated writer. Research and temporary inputs stay in `<scratch>`; final reports and plan families go to `<artifacts>`. Missing or unverified identity means read-only/chat-only continuation, never a guessed owner or OS-temp fallback.
-- `--auto` runs non-interactively for lenses marked **Auto: yes** and emits the structured-result JSON per `../_shared/orchestration-guide.md` §10.C as the final output. For an **Auto: no** lens, emit the structured result with `"outcome": "blocked"` naming the lens as interactive-only — never improvise a non-interactive variant.
+- `--auto` runs non-interactively for lenses marked **Auto: yes** and emits the structured-result JSON per `../_shared/orchestration-guide.md` §10.C as the final output. For an **Auto: no** lens, emit the structured result with `"outcome": "blocked"` naming the lens as interactive-only — never improvise a non-interactive variant. `system --map` is the one such form that runs.
 
 ## Related
 

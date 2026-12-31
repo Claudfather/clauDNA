@@ -71,6 +71,12 @@ def test_the_lines_that_make_a_vault_are_the_readmes():
     assert f"`{address}`" in answers()["present-no-vault"][2]
 
 
+def test_the_row_names_the_export_line_from_contributing_for_a_projects_vault():
+    assert answers()["present-no-vault"][2].endswith(
+        ". For a project's own vault, type the `export` line from the project's CONTRIBUTING file in the terminal "
+        "instead, before you start again")
+
+
 def test_the_notice_for_a_missing_vault_leaves_the_row_out():
     notice = ENGINE.split("### 3.1 The standard degradation notice", 1)[1].split("\n## ", 1)[0]
     assert "`/claudna:using-claudna` is outside this rule" in notice

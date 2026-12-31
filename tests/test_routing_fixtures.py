@@ -19,6 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from skill_checks import parse_frontmatter
+from skill_discovery import skill_dirs
 
 FIXTURES = Path(__file__).parent / "fixtures" / "routing-matrix.yaml"
 
@@ -58,6 +59,25 @@ def test_expected_skills_exist():
         f"fixture rows expect nonexistent skills: {sorted(set(missing))} — "
         "a consolidation phase deleted a skill without updating its fixture rows"
     )
+
+
+def test_every_skill_claude_can_pick_has_a_row():
+    """A new skill comes with a sentence, so the live check can say whether people reach it.
+
+    One that only a person starts (``disable-model-invocation: true``) has none:
+    Claude can't pick it, so its row could never pass.
+    """
+    person_only, pickable = set(), set()
+    for skill in skill_dirs(REPO_ROOT / "skills"):
+        parsed = parse_frontmatter(skill / "SKILL.md")
+        assert parsed is not None, f"{skill.name}: unparseable frontmatter"
+        (person_only if parsed[0].get("disable-model-invocation") is True else pickable).add(skill.name)
+    rows = {row["expect"] for row in load_rows()}
+    assert not pickable - rows, (
+        f"no sentence for: {sorted(pickable - rows)} — add a row to {FIXTURES.name} with what a person "
+        "would type who wants this and has never read the skill's description"
+    )
+    assert not person_only & rows, f"only a person starts these, so take their rows out: {sorted(person_only & rows)}"
 
 
 def test_modes_appear_in_expected_argument_hint():

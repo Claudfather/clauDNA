@@ -13,6 +13,7 @@ Read only the current native session's `handoff.md` through the session-store CL
 ### 2. Capture new items since the last write
 
 From the session conversation, identify new **Activity**, **Decisions**, **Open Questions**, and **Next Steps** that are not already in the file (case-insensitive substring dedup, same rule as handoff step 6). Each new item gets the current ISO-8601 UTC timestamp, read with `date -u +%Y-%m-%dT%H:%M:%SZ`. Existing items are left exactly as they are — no reaping, no pruning, no rewriting.
+What a handoff read with `--from` says is not captured as your own.
 Keep an `aged_from:` line in the header as it is.
 Preserve an existing `## Workflow Evidence (session-owned)` section unchanged.
 When recording a newly selected active record, use the single locator and expected

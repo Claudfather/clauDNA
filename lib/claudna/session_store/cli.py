@@ -452,6 +452,23 @@ def _open(args) -> int:
     return 0
 
 
+def _unpublished(args) -> int:
+    """``unpublished``: this project's documents without a record that they left (unpublished.py), as text or JSON."""
+    from . import unpublished
+
+    store = _store(args)
+    if store is None:
+        return 1
+    try:
+        data = unpublished.unpublished(store, os.environ)
+    except (ValueError, OSError, RuntimeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    lines = unpublished.render(data)
+    print(json.dumps({**data, "lines": lines}, indent=2, ensure_ascii=False) if args.json else "\n".join(lines))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) == 3 and argv[0] == "release-notice":
@@ -605,6 +622,9 @@ def main(argv: list[str] | None = None) -> int:
     opn.add_argument("--repo")
     opn.add_argument("--limit", type=int, default=10, help="repositories shown (default 10)")
     opn.add_argument("--json", action="store_true")
+    unp = sub.add_parser("unpublished", help="this project's documents without a record that they left this computer",
+                         parents=[rooted])
+    unp.add_argument("--json", action="store_true")
     for verb, text in (("show", "one session: its projection, segments, rollup and lineage"),
                        ("timeline", "one session's lifecycle and activity, in time order")):
         p = sub.add_parser(verb, help=text, parents=[rooted])
@@ -747,6 +767,8 @@ def main(argv: list[str] | None = None) -> int:
         return _read(args)
     if args.verb == "open":
         return _open(args)
+    if args.verb == "unpublished":
+        return _unpublished(args)
     if args.verb == "sweep":
         from . import unclosed
 

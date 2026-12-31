@@ -16,7 +16,7 @@ SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 # changes outside the excerpts, e.g. a new prerequisite or a change to session output.
 PLANNING_SOURCES = {
     "weigh-development-paths": "2145a7a5ee36d23ac7beb0f440b39a7896126f836374e9a75d2a1a0ed5e021bf",
-    "forge": "1b8e4d6965d109043d44b87bbb737d38790e130926032f819abb5e1bbd77cd50",
+    "forge": "b47692f54acdefac819aeaf610c1824c98c46d77069e7d67d7d4da4bf72ea4c3",
     "adversarial-review": "3aa0b35950920df336a3c547b684f13ea9528d32033a4cd6d5896123c85e6dbc",
     "product-vision": "41c87bfc9089c61e4f86c66af49a9927229452029ba77f877172043bec5faf50",
     "product-enhance": "3119fe918bb7cad933eb18422668246e95d2dfe6da7e9839b3fae3d7fb78b916",
@@ -29,14 +29,14 @@ DISCOVERY_REFERENCES = {
 # The offline routes deliberately omit live collection, publication and plan
 # phases. Review changes to those requirements even outside the excerpts.
 DIAGNOSTIC_SOURCES = {
-    "skills/audit/SKILL.md": "6fbc1e7a679aa75f4c5812d6da37cd408925770d83ff2e686fe35370a8a38f78",
-    "skills/_shared/audit-lens-contract.md": "f72d29192695caa78603722e2d42cc9f0fbf483a1999b414d7ab3710af9f7301",
+    "skills/audit/SKILL.md": "d90da3ffba5ea0feb6608ec257c651bb8d37d46ce240f59e99a06a1050cd75b9",
+    "skills/_shared/audit-lens-contract.md": "4cb188eed8d4475b880fdcbfb957b9f075823a9ea9e4703438e7c963a5810551",
     "skills/_shared/contracts/lens-result-contract.md":
         "eb79a1903f0ab1ed2f4ce6a865a370679659e1ea88c3f341b53d92e5b7c094dd",
     "skills/audit/tech-debt/tech-debt.md": "191b2c1d476e05ce572e011217524c72d207122df52a1a76e7b2458cc3348766",
     "skills/audit/booby-traps/booby-traps.md": "b7e461c89b731a60a5b92b06c0e8243373b76659c7ff464a4f68527df593fff2",
     "skills/audit/booby-traps/trap-classes.md": "e3ee54220b4a6203263d913ac9a419b9cac7f87d9a3f36fca4eb53e24493b1b4",
-    "skills/audit/docs/docs.md": "293c65f6406c6061c3c5253b55c80b61a4a02ce5650aea722e898fe43bb56d70",
+    "skills/audit/docs/docs.md": "e81c7e8a8a3c16e31d802eed9ee9dbe8d553ffb848f39c289bafd0a4b865ee00",
     "skills/audit/access-path/access-path.md": "b9225f3207c31b9fdd7526704c4b9ba3b25fa64ff04220645a09d11689ac660e",
     "skills/audit/access-path/scan-categories.md":
         "1918a681e4730fa0ea36391b3be5562cc0c972b7db270450d4b529faf9ae5d53",
@@ -742,7 +742,7 @@ def project(stage: Path, parent: dict, *, portable_host: str | None = None) -> d
     # Neither operation is part of the two portable lenses.
     # The three planning sources need claudron only for their steps with the vault,
     # which the portable editions leave out.
-    requirements = {"claudron": ["claudron>=0.2"], "audit": ["gh"], "forge": ["claudron"],
+    requirements = {"claudron": ["claudron>=0.2"], "audit": ["gh", "claudron"], "forge": ["claudron"],
                     "weigh-development-paths": ["claudron"], "investigate-app": ["claudron"]}
     texts = {}
     roles = {}

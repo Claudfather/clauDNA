@@ -134,8 +134,9 @@ SESSION_STORE_LAYERS = {
     "host_codex": 7,
     "boundaries": 8,
     "open_work": 8,
-    "cli": 9,
-    "__main__": 10,
+    "unpublished": 9,
+    "cli": 10,
+    "__main__": 11,
 }
 
 PACKAGE_SUPPORT_LAYERS = {"catalog": 0, "doctor": 1, "__main__": 2}
