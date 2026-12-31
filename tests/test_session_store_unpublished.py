@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -232,71 +233,193 @@ def test_the_date_is_the_newest_the_header_names_or_the_files_own(store, shop, s
 
 # What went elsewhere.
 
+ISSUE = "https://github.com/acme/shop/issues/7"
+
+
+def unclear(place: str) -> str:
+    return f"a record of it names {place} and does not clearly say that it went there"
+
+
 @pytest.mark.parametrize("destination, place", [
-    ("https://github.com/acme/shop/issues/7", "GitHub"),
-    ("https://git.example.com/acme/shop/pull/7", "GitHub"),
+    (ISSUE, "GitHub"),
+    ("https://git.example.com/acme/shop/issues/7", "GitHub"),
     ("https://www.notion.so/acme/Page-1", "Notion"),
-    ("/home/a/web-shop/documentation/planning/queue.md", "documentation/"),
+    ("documentation/planning/queue.md", "documentation/"),
+    ("documentation/planning/", "documentation/"),
+    ("{shop}/documentation/planning/queue.md", "documentation/"),
+    ("vault", "the vault"),
     ("vault: /home/a/vault/_shared/queue.md", "the vault"),
 ])
 @pytest.mark.parametrize("sid", ["one", "later"])
-def test_a_record_of_an_export_takes_a_document_off_the_list(store, shop, session, destination, place, sid):
-    document = put(session("one", shop), "failed-login.md", text())
-    receipt(session(sid, shop), document, destination)
+def test_a_receipt_takes_a_document_off_the_list(store, shop, session, destination, place, sid):
+    document = put(session("one", shop), "failed-login.md", text("Why the login failed"))
+    for name in ("queue.md", document.name):
+        (shop / "documentation" / "planning").mkdir(parents=True, exist_ok=True)
+        (shop / "documentation" / "planning" / name).write_text("a copy")
+    receipt(session(sid, shop), document, destination.format(shop=shop))
     data = look(store, shop)
     assert data["documents"] == [] and data["elsewhere"] == {place: 1}
     assert left_out(store, shop) == {}
 
 
-@pytest.mark.parametrize("line, place", [
-    ("| {path} | {digest} | documentation/planning/queue/plan.md | written |", "documentation/"),
-    ("{path} ({digest}) -> https://github.com/acme/shop/issues/7", "GitHub"),
-    ("Saved `{path}`, SHA-256 {digest}, in the vault", "the vault"),
-    ("| {path} | {digest} | documentation/planning/queue/plan.md | failed |", None),
-    ("{path} {digest}", None),
-    ("{other} {digest} documentation/planning/queue/plan.md", None),
-])
-def test_a_record_with_everything_in_one_line(store, shop, session, line, place):
-    document = put(session("one", shop), "documentation/v1.2 of the vault, not failed.md", text())
-    put(store.session("one"), "receipt.md", line.format(path=document, digest=sha256(document),
-                                                        other=document.with_name("vault notes")))
-    assert look(store, shop)["elsewhere"] == ({place: 1} if place else {})
-
-
-def test_a_record_in_words_counts_as_well(store, shop, session):
+@pytest.mark.parametrize("word", [*unpublished.WENT_OUT, "Published"])
+def test_these_words_say_that_it_went_out(store, shop, session, word):
     document = put(session("one", shop), "a.md", text())
-    put(store.session("one"), "receipt.md", f"Source: {document}\nSHA-256: {sha256(document)}\n"
-                                            f"Result: https://github.com/acme/shop/issues/7\n")
-    assert look(store, shop)["elsewhere"] == {"GitHub": 1} and left_out(store, shop) == {}
+    receipt(store.session("one"), document, "vault", status=word)
+    assert look(store, shop)["elsewhere"] == {"the vault": 1}
 
 
-@pytest.mark.parametrize("change, words", [
-    ({"digest": "0" * 64}, "what went to GitHub is not the text it has now"),
-    ({"status": "failed"}, "its last export left no clear record"),
-    ({"status": "unknown"}, "its last export left no clear record"),
-    ({"destination": "somewhere"}, "its last export left no clear record"),
-])
-def test_a_record_that_proves_nothing_reads_cannot_tell(store, shop, session, change, words):
+@pytest.mark.parametrize("word", [
+    "suggest_update", "suggest_supersede", "duplicate, existing note kept", "prepared", "planned", "draft", "skipped",
+    "declined", "aborted", "timed out", "queued", "in progress", "denied", "waiting for a yes", "incomplete",
+    "nothing written", "already exists", "conflict", "403", "formatted", "failed", "unknown", "created", "completed",
+    "not published", "published in part", "", None])
+def test_every_other_word_reads_cannot_tell(store, shop, session, word):
     document = put(session("one", shop), "a.md", text())
-    receipt(store.session("one"), document, **{"destination": "https://github.com/acme/shop/issues/7", **change})
+    receipt(store.session("one"), document, "vault", status=word)
+    assert reason(store, shop) == unclear("the vault")
+
+
+@pytest.mark.parametrize("lines, place", [
+    ("| {path} | {digest} | " + ISSUE + " | published |", "GitHub"),
+    ("Title: Why it failed\nSource: {path}\nSHA-256: {digest}\nWhere: vault\nStatus: published", "the vault"),
+    ("- Source: `{path}`\n- SHA-256: `{digest}`\n\n- Result: **published**, " + ISSUE, None),
+    ("- Source: `{path}`\n- SHA-256: `{digest}`\n\n- Result: " + ISSUE + "\n- Status: **published**.", "GitHub"),
+    ("| {path} | {digest} | " + ISSUE + " | published | the check failed |", None),
+    ("| {path} | {digest} | " + ISSUE + " |", None),
+    ("| {path} | {digest} | here | published |\n| {path} | {digest} | vault | waiting |", None),
+    ("| {path} | {digest} | " + ISSUE + " | published |\n| {path} | {digest} | vault | waiting |", "GitHub"),
+    ("| {digest} | " + ISSUE + " | published |", None),
+    ("Saved `{path}`, SHA-256 {digest}, published in the vault", None),
+])
+def test_a_receipt_in_plain_text(store, shop, session, lines, place):
+    document = put(session("one", shop), "documentation/v1.2 of the vault, not failed.md", text("Why it failed"))
+    put(store.session("one"), "receipt.md", lines.format(path=document, digest=sha256(document)))
+    data = look(store, shop)
+    assert data["elsewhere"] == ({place: 1} if place else {})
+    assert place or data["documents"][0]["cannot_tell"] == unclear("the vault" if "vault" in lines else "GitHub")
+
+
+@pytest.mark.parametrize("record, place", [
+    ({"verdict": "accepted", "findings": [{"text": "Say it in documentation/guides/EXPORT.md, published last week"}]},
+     "documentation/"),
+    ({"verdict": "accepted", "findings": [{"text": f"The same as {ISSUE}", "state": "published"}]}, "GitHub"),
+    ({"verdict": "accepted", "findings": [{"text": "the vault has a note"}]}, "the vault"),
+    ({"slices": [{"slice": 1, "pr": "https://github.com/acme/shop/pull/12", "status": "published"}]}, "GitHub"),
+    ({"destination": "github-pr", "status": "published", "result": "https://github.com/acme/shop/pull/12"}, "GitHub"),
+    ({"destination": "artifacts", "status": "published", "links": [ISSUE]}, "GitHub"),
+    ({"results": [{"to": "here", "status": "published"}, {"to": "vault", "status": "waiting"}]}, "the vault"),
+    ({"verdict": "accepted", "findings": []}, None),
+    ({"slices": [{"slice": 1, "branch": "feat/queue", "status": "done"}], "repository": "https://github.com/acme/shop"},
+     None),
+    ({"destination": "private artifact area", "status": "published"}, None),
+    ({"destination": "artifacts", "status": "published"}, None),
+])
+def test_a_record_that_is_no_receipt_of_an_export(store, shop, session, record, place):
+    document = put(session("one", shop), "a.md", text())
+    put(store.session("one"), "record.json", json.dumps({"plan": str(document), "plan_sha256": sha256(document),
+                                                         **record}))
+    assert reason(store, shop) == (unclear(place) if place else None)
+    assert left_out(store, shop) == {}
+
+
+SOURCES = [{"path": "{a}", "sha256": "{A}"}, {"path": "{b}", "sha256": "{B}"}]
+WENT, KEPT = {"url": ISSUE, "status": "published"}, {"url": ISSUE, "status": "already there"}
+
+
+@pytest.mark.parametrize("record, gone", [
+    ([{**SOURCES[0], **WENT}, {**SOURCES[1], **KEPT}], ["a"]),
+    ({"results": [{"source": SOURCES[0], "result": WENT}, {"source": SOURCES[1], "result": KEPT}]}, ["a"]),
+    ({"{a}": {"sha256": "{A}", **WENT}, "{b}": {"sha256": "{B}", **KEPT}}, ["a"]),
+    ("| Source | SHA-256 | Where | Status |\n|---|---|---|---|\n"
+     f"| {{a}} | {{A}} | {ISSUE} | published |\n| {{b}} | {{B}} | {ISSUE} | already there |\n", ["a"]),
+    ("\n".join(json.dumps(one) for one in ({**SOURCES[0], **WENT}, {**SOURCES[1], **KEPT})), ["a"]),
+    ("Source: {a}\nSHA-256: {A}\nWhere: vault\nStatus: published\n\n"
+     "Source: {b}\nSHA-256: {B}\nWhere: vault\nStatus: already there\n", ["a"]),
+    ({"sources": SOURCES, "destination": ISSUE, "status": "published"}, ["a", "b"]),
+    ({"sources": SOURCES, "destination": {"kind": "issue", "url": ISSUE}, "status": "published"}, ["a", "b"]),
+    ({"sources": SOURCES, "destination": ISSUE, "status": "published", "errors": [{"file": "b.md"}]}, []),
+    ({"sources": SOURCES, "results": [WENT, KEPT]}, []),
+])
+def test_in_a_record_of_two_documents_each_has_its_own_result(store, shop, session, record, gone):
+    one = session("one", shop)
+    paths = {name: put(one, f"{name}.md", text(name)) for name in ("a", "b")}
+    content = record if isinstance(record, str) else json.dumps(record)
+    for name, path in paths.items():
+        content = content.replace(f"{{{name}}}", str(path)).replace(f"{{{name.upper()}}}", sha256(path))
+    put(one, "receipt.txt", content)
+    entries = look(store, shop)["documents"]
+    assert sorted(entry["title"] for entry in entries) == [name for name in ("a", "b") if name not in gone]
+    assert all(entry["cannot_tell"] for entry in entries)
+
+
+@pytest.mark.parametrize("where", ["https://tracker.example.com/42", "/srv/notes/queue.md", "the wiki"])
+def test_a_receipt_for_a_place_that_is_not_known_reads_cannot_tell(store, shop, session, where):
+    receipt(session("one", shop), put(store.session("one"), "a.md", text()), where)
+    assert reason(store, shop) == "a record says that it went out and names no place that this list knows"
+
+
+def test_what_changed_in_the_copy_is_no_result(store, shop, session):
+    document = put(session("one", shop), "a.md", text())
+    put(store.session("one"), "receipt.json", json.dumps({
+        "source": {"path": str(document), "sha256": sha256(document)}, "result": {"url": ISSUE, "status": "published"},
+        "changes": [{"line": 3, "was": "a"}, {"line": 9, "was": "b"}]}))
+    assert look(store, shop)["elsewhere"] == {"GitHub": 1}
+
+
+def test_another_file_with_the_same_text_went_out_too(store, shop, session):
+    first, second = (put(session(sid, shop), f"{sid}.md", text()) for sid in ("one", "two"))
+    receipt(store.session("one"), first, ISSUE)
+    assert look(store, shop)["elsewhere"] == {"GitHub": 2}
+    second.write_text(text("changed"))
+    assert titles(store, shop) == ["changed"] and reason(store, shop) is None
+
+
+def test_an_older_text_that_went_out_reads_cannot_tell(store, shop, session):
+    document = put(session("one", shop), "a.md", text())
+    receipt(store.session("one"), document, ISSUE, digest="0" * 64)
+    words = "what went to GitHub is not the text it has now"
     assert reason(store, shop) == words
     assert unpublished.render(look(store, shop))[2].endswith(f"Move the export to a queue (cannot tell: {words})")
+    receipt(store.session("one"), document, ISSUE, status="failed", name="receipt-2.json")
+    assert reason(store, shop) == words
 
 
-def test_a_clear_record_counts_beside_a_failed_one(store, shop, session):
+def test_a_copy_in_documentation_counts_while_it_is_there(store, shop, session):
     document = put(session("one", shop), "a.md", text())
-    receipt(store.session("one"), document, "https://github.com/acme/shop/issues/7", status="failed")
-    receipt(store.session("one"), document, "https://github.com/acme/shop/issues/8", name="receipt-2.json")
+    receipt(store.session("one"), document, "documentation/planning/a.md")
+    assert reason(store, shop) == "it went to documentation/, and the file is not there now"
+    (shop / "documentation" / "planning").mkdir(parents=True)
+    (shop / "documentation" / "planning" / "a.md").write_text("a copy")
+    assert look(store, shop)["elsewhere"] == {"documentation/": 1}
+    assert look(store, shop / "documentation")["elsewhere"] == {"documentation/": 1}
+
+
+def test_a_clear_receipt_counts_beside_a_failed_one(store, shop, session):
+    document = put(session("one", shop), "a.md", text())
+    receipt(store.session("one"), document, ISSUE, status="failed")
+    receipt(store.session("one"), document, ISSUE, name="receipt-2.json")
     assert look(store, shop)["elsewhere"] == {"GitHub": 1}
 
 
 def test_a_document_that_names_another_is_no_record(store, shop, session):
     document = put(session("one", shop), "a.md", text("a"))
-    put(store.session("one"), "b.md", text("b") + f"\nSee {document}, {sha256(document)}, "
-                                                  "https://github.com/acme/shop/issues/7\n")
-    put(store.session("one"), "ledger.json", json.dumps({"plan": str(document)}))
+    put(store.session("one"), "b.md", text("b") + f"\nSource: {document}\nSHA-256: {sha256(document)}\n"
+                                                  f"Where: {ISSUE}\nStatus: published\n")
+    put(store.session("one"), "ledger.json", json.dumps({"plan": str(document), "issue": ISSUE}))
     assert sorted(titles(store, shop)) == ["a", "b"]
     assert {entry["cannot_tell"] for entry in look(store, shop)["documents"]} == {None}
+
+
+@pytest.mark.parametrize("long", ["x", "/", "x ", "documentation", "https://a", "|", "[", "{"])
+def test_a_long_record_is_read_quickly(store, shop, session, long):
+    document = put(session("one", shop), "a.md", text())
+    filler = (long * 100_000)[:100_000]
+    put(store.session("one"), "receipt.txt", f"{filler}\n\nSource: {document}\nSHA-256: {sha256(document)}\n"
+                                             f"Where: {ISSUE}\nStatus: published\n")
+    begun = time.monotonic()
+    assert look(store, shop)["elsewhere"] == {"GitHub": 1}
+    assert time.monotonic() - begun < 5
 
 
 @pytest.mark.parametrize("before, words", [
@@ -311,6 +434,8 @@ def test_publish_without_a_record_reads_cannot_tell_when_it_ran_after_the_file(s
                                       "tool_response": {"success": True}},
                       store=store, env=CLI_ENV, host=boundaries.HOSTS["claude"])
     assert reason(store, shop) == words
+    receipt(one, document, "artifacts")
+    assert reason(store, shop) is None
 
 
 def test_the_same_bytes_on_a_remote_branch_take_it_off_the_list(store, shop, session):
@@ -322,9 +447,14 @@ def test_the_same_bytes_on_a_remote_branch_take_it_off_the_list(store, shop, ses
         git(shop, "commit", "-qm", name)
         if name == "a.md":
             git(shop, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(shop, "remote", "add", "origin", "git@github.com:acme/shop.git")
     data = look(store, shop)
     assert [entry["title"] for entry in data["documents"]] == ["committed only"]
     assert data["elsewhere"] == {"a remote branch": 1}
+    for address, gone in (("/srv/git/shop.git", 0), ("../shop.git", 0), ("file:///srv/git/shop.git", 0),
+                          ("https://github.com/acme/shop", 1), ("ssh://git@github.com/acme/shop", 1)):
+        git(shop, "remote", "set-url", "origin", address)
+        assert look(store, shop)["elsewhere"].get("a remote branch", 0) == gone, address
 
 
 def test_when_git_cannot_be_asked_the_last_line_says_so(store, shop, session, monkeypatch):

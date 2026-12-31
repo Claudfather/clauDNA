@@ -12,11 +12,15 @@ decisions, and what lies under ``investigations/``. A ``00_`` file and the
   bot ever opened, a bot those of sessions only it opened. The rest is counted
   by its file names, and its text isn't read.
 * **Private sessions** are neither shown nor counted.
-* **Went elsewhere** is what a record says. ``publish`` leaves a receipt in a
-  session, in no fixed form: it counts when it holds the file's SHA-256, names a
-  place and reports no failure. The same bytes on a remote branch, as of the
-  last fetch, count too. One Git command reads them, and it fetches nothing.
-* **Cannot tell** is said in the document's own row, with the reason.
+* **Went elsewhere** is what a receipt says. ``publish`` leaves them in a session,
+  in no fixed form. One counts when the same part of it holds the document's
+  path, its SHA-256, a place and a word of :data:`WENT_OUT`, each as a value of
+  its own, and no word of failure. A file in ``documentation/`` has to be there
+  still. The same bytes on a branch of a remote server, as of the last fetch,
+  count too; Git reads them and fetches nothing.
+* **Cannot tell** is said in the document's own row, with the reason: every other
+  record that has its SHA-256 and names a place outside. One that names none
+  says nothing.
 * **Text from a document is data.** Control and direction characters in a title
   are written out as escapes, and it is cut at :data:`TITLE_LENGTH`.
 """
@@ -32,7 +36,7 @@ import subprocess
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator, Mapping
+from typing import Iterator, Mapping, NamedTuple
 
 from . import continuity
 from .fsio import epoch_of
@@ -51,9 +55,11 @@ KINDS = ("plan", "audit", "review", "decision")
 HEADING = "Documents of this project with no record that they left this computer, newest first:"
 NONE = "No document of this project stands here without a record that it went elsewhere."
 KNOWN = ("Known here: the records that publish left in the sessions this list reads, and the remote branches at the "
-         "last fetch. A copy made by hand is not known.")
-KNOWN_WITHOUT_GIT = ("Known here: the records that publish left in the sessions this list reads. The remote branches "
-                     "could not be read. A copy made by hand is not known.")
+         "last fetch. What it wrote into documentation/ counts as gone, pushed or not. A copy made by hand is not "
+         "known.")
+KNOWN_WITHOUT_GIT = ("Known here: the records that publish left in the sessions this list reads. What it wrote into "
+                     "documentation/ counts as gone, pushed or not. The remote branches could not be read. A copy made "
+                     "by hand is not known.")
 SWITCHED_OFF = ("The session store is switched off here (CLAUDNA_SESSION_STORE=0): "
                 "documents saved while it is off can be missing.")
 
@@ -62,12 +68,41 @@ _DAY = re.compile(r"\d{4}-\d\d-\d\d", re.ASCII)
 _PART = re.compile(r"\d\d_.*\.md", re.ASCII)
 _TAGGED = re.compile(r"^tags:.*(?:\n\s*-.*)*", re.MULTILINE)
 _RECORD_SUFFIXES = ("", ".json", ".jsonl", ".md", ".txt", ".yaml", ".yml", ".toml")
-_PLACES = (("GitHub", re.compile(r"https://[^/\s]+/[^/\s]+/[^/\s]+/(?:issues|pull)/\d+")),
-           ("Notion", re.compile(r"https://(?:[\w-]+\.)*notion\.(?:so|site|com)/")),
-           ("documentation/", re.compile(r"\bdocumentation/")),
-           ("the vault", re.compile(r"\bvault\b", re.IGNORECASE)))
-_NO_SUCCESS = re.compile(r"\b(?:failed|failure|fails|error|errors|unknown|uncertain|partial|rejected|refused|blocked|"
-                         r"unavailable|cancell?ed|pending|dry[- ]run|not)\b", re.IGNORECASE)
+DOCS = "documentation/"
+WENT_OUT = ("published", "posted", "exported", "uploaded")  #: the only words that say that a document went out
+_PLACES = ((DOCS, re.compile(r"(?:.*/)?documentation/.*")),
+           ("the vault", re.compile(r"(?:the )?vault(?::\s.*)?", re.IGNORECASE)),
+           ("Notion", re.compile(r"https://(?:[\w-]+\.)*notion\.(?:so|site|com)/\S*")),
+           ("GitHub", re.compile(r"https://[^/\s]+/[^/\s]+/[^/\s]+/issues/\d+(?:#\S*)?")))
+_ADDRESS = re.compile(r"https://[^/\s]+/[^/\s]+/[^/\s]+/(?:issues|pull)/\d|https://(?:[\w-]+\.)*notion\.|"
+                      r"\bdocumentation/")
+_MENTIONS = (("Notion", re.compile(r"\bnotion\b", re.IGNORECASE)),
+             ("GitHub", re.compile(r"/(?:issues|pull)/\d|\bgithub\b", re.IGNORECASE)),
+             (DOCS, re.compile(r"\bdocumentation/")),
+             ("the vault", re.compile(r"\bvault\b", re.IGNORECASE)))
+_NO_SUCCESS = re.compile(r"(?<![a-z])(?:failed|failure|fails|errors?|unknown|uncertain|partial|rejected|refused|"
+                         r"blocked|unavailable|cancell?ed|pending|skipped|declined|denied|aborted|dry[- ]run|"
+                         r"not)(?![a-z])",
+                         re.IGNORECASE)
+_HASH = re.compile(r"\b[0-9a-f]{64}\b")
+_FIELD = re.compile(r"\s*(?:[-*+]\s+)?([^:]{1,40}):\s+(.*)")
+_AROUND = " \t\r`*\"'<>,;"
+_SERVER = re.compile(r"(?!file:)[^/\s]+:")
+
+
+class Claim(NamedTuple):
+    """What one part of a record says went out."""
+    documents: set[str]
+    hashes: set[str]
+    places: list[tuple[str, str]]
+    kept: bool  #: it names the private area and nothing outside
+
+
+class Record(NamedTuple):
+    said: str
+    hashes: set[str]
+    place: str | None  #: a place outside that it names, whatever it says of it
+    claims: list[Claim]
 
 
 @dataclass
@@ -181,58 +216,143 @@ def _families(paths: list[Path]) -> list[list[Path]]:
     return found
 
 
-def _plain(text: str) -> str:
-    """A receipt's text. In JSON, a key without a value, such as ``"error": null``, says nothing and is left out."""
+def _tree(text: str) -> object:
+    """A record as parts within parts: JSON as it is, any other text as blocks of lines of cells."""
     try:
-        value = json.loads(text)
+        return json.loads(text)
     except (ValueError, RecursionError):
-        return text
-
-    def said(node: object) -> Iterator[str]:
-        if isinstance(node, dict):
-            for key, inner in node.items():
-                if inner:
-                    yield f"{key}:"
-                    yield from said(inner)
-        elif isinstance(node, list):
-            for inner in node:
-                yield from said(inner)
+        pass
+    blocks: list[list] = [[]]
+    for line in text.splitlines():
+        if not line.strip():
+            blocks.append([])
+        elif line.startswith("{"):
+            try:
+                blocks[-1].append(json.loads(line))
+            except (ValueError, RecursionError):
+                blocks[-1].append(line)
         else:
-            yield str(node)
-    return "\n".join(said(value))
+            fields = [(cell, _FIELD.fullmatch(cell)) for cell in line.split("|")]
+            blocks[-1].append([{field[1]: field[2]} if field else cell for cell, field in fields])
+    return blocks
 
 
-def _judge(document: Document, records: list[tuple[str, str | None]], published: float | None) -> None:
+def _said(node: object, several: bool = True) -> Iterator[str]:
+    """What a part says, value by value. A key without a value, such as ``"error": null``, says nothing.
+
+    Without ``several``, a list of more than one object gives its words of failure only: each is a result of its own.
+    """
+    if isinstance(node, dict):
+        for key, inner in node.items():
+            if inner:
+                yield f"{key}:"
+                yield from (key,) if inner is True or "/" in key or key.lower() == "vault" else ()
+                yield from _said(inner, several)
+    elif isinstance(node, list):
+        apart = not several and sum(isinstance(inner, dict) and len(inner) > 1 for inner in node) > 1
+        for inner in node:
+            yield from (value for value in _said(inner, several) if not apart or _NO_SUCCESS.search(value))
+    elif node is not None:
+        yield str(node).rstrip(_AROUND + ".").lstrip(_AROUND)
+
+
+def _repeats(node: object, artifacts: re.Pattern) -> bool:
+    """Whether a list in this part names documents in more than one entry, such as the rows of a table."""
+    inner = list(node.values()) if isinstance(node, dict) else node if isinstance(node, list) else []
+    naming = [one for one in inner if any(map(artifacts.fullmatch, _said(one)))]
+    return isinstance(node, list) and len(naming) > 1 or any(_repeats(one, artifacts) for one in naming)
+
+
+def _statements(node: object, above: list[str], artifacts: re.Pattern) -> Iterator[list[str]]:
+    """What a record says of one document at a time: the largest part that names one once, and what stands over it."""
+    named = {value for value in _said(node) if artifacts.fullmatch(value)}
+    if len(named) < 2 and not _repeats(node, artifacts):
+        if named:
+            yield above + list(_said(node, several=False))
+        return
+    if isinstance(node, dict):
+        parts = [({key: inner}, inner) for key, inner in node.items()]
+    else:
+        parts = [(inner, inner) for inner in node]
+    apart, shared = [], list(above)
+    for part, inner in parts:
+        said = list(_said(part))
+        number = len({value for value in said if artifacts.fullmatch(value)})
+        if number:
+            apart.append(inner if number > 1 or _repeats(inner, artifacts) else part)
+        elif isinstance(inner, list) or (isinstance(inner, dict) and
+                                         any(isinstance(value, (dict, list)) for value in inner.values())):
+            shared += [value for value in said if _NO_SUCCESS.search(value)]  # it doesn't say whose results these are
+        else:
+            shared += said
+    for part in apart:
+        yield from _statements(part, shared, artifacts)
+
+
+def _record(text: str, titles: set[str], root: str) -> Record:
+    """A file that may be a receipt, read once. A path and a listed title are no words of it."""
+    tree = _tree(text)
+    try:
+        said = list(_said(tree))
+        statements = list(_statements(tree, [], re.compile(re.escape(root) + r"/.*/artifacts/.*\.md")))
+    except RecursionError:
+        said, statements = [text], []
+    claims = []
+    for values in statements:
+        inside = [value for value in values if value.startswith(root + "/")]
+        outside = [value for value in values if not value.startswith(root + "/")]
+        words = " ".join(word for value in outside if value not in titles for word in value.split() if "/" not in word)
+        if _NO_SUCCESS.search(words) or not any(value.lower() in WENT_OUT for value in outside):
+            continue
+        places = [(name, value) for name, pattern in _PLACES for value in outside if pattern.fullmatch(value)]
+        private = any(re.search(r"\bartifacts?\b(?!.*[:/])", value, re.IGNORECASE) for value in outside)
+        if not (private and places):
+            hashes = {found for value in values for found in _HASH.findall(value)}
+            kept = (private or len(inside) > 1) and not any("/" in value for value in outside)
+            claims.append(Claim(set(inside), hashes, places, kept))
+    others = "\n".join(value for value in said if not value.startswith(root + "/"))
+    words = " ".join(word for word in re.sub(re.escape(root) + r"/\S*", " ", others).split()
+                     if "/" not in word or _ADDRESS.search(word))
+    place = next((name for name, pattern in _MENTIONS if pattern.search(words)), None)
+    return Record("\n".join(said), set(_HASH.findall(text)), place, claims)
+
+
+def _judge(document: Document, records: list[Record], published: float | None, folder: Path) -> None:
     """Set the place the document went to, or why that can't be told, from the records that name it."""
     digest, named = hashlib.sha256(document.data).hexdigest(), str(document.path)
-    other = unclear = None
-    for text, place in records:
-        if digest in text and place:
-            document.place = place
-            return
-        if digest in text or (named in text and re.search(r"\b[0-9a-f]{64}\b", text)):
-            if digest not in text and place:
-                other = place
+    older = missing = unclear = unnamed = kept = None
+    for record in records:
+        for claim in record.claims:
+            if digest not in claim.hashes:
+                older = older or (claim.places and claim.hashes and named in claim.documents and claim.places[0][0])
+            elif claim.places:
+                place, target = claim.places[0]
+                if place != DOCS or _there(target, document, folder):
+                    document.place = place
+                    return
+                missing = True
+            elif claim.kept:
+                kept = True
             else:
-                unclear = True
-    if other:
-        document.cannot_tell = f"what went to {other} is not the text it has now"
+                unnamed = True
+        if digest in record.hashes or (record.hashes and named in record.said):
+            unclear = unclear or record.place
+    if older:
+        document.cannot_tell = f"what went to {older} is not the text it has now"
+    elif missing:
+        document.cannot_tell = f"it went to {DOCS}, and the file is not there now"
     elif unclear:
-        document.cannot_tell = "its last export left no clear record"
-    elif published is not None and published >= document.written:
+        document.cannot_tell = f"a record of it names {unclear} and does not clearly say that it went there"
+    elif unnamed:
+        document.cannot_tell = "a record says that it went out and names no place that this list knows"
+    elif published is not None and published >= document.written and not kept:
         document.cannot_tell = "publish ran in its session and left no record of it"
 
 
-def _record(text: str, documents: re.Pattern, root: str) -> tuple[str, str | None]:
-    """A possible receipt's text, and the place it names when it reports no failure.
-
-    A path in the store names no place. A listed document's path is known; any other is taken to the line's end.
-    """
-    text = _plain(text)
-    elsewhere = re.sub(re.escape(root) + r"[^\n\"]*", " ", documents.sub(" ", text))
-    if _NO_SUCCESS.search(re.sub(r"\S*/\S*", " ", elsewhere)):
-        return text, None
-    return text, next((name for name, pattern in _PLACES if pattern.search(elsewhere)), None)
+def _there(target: str, document: Document, folder: Path) -> bool:
+    """Whether the file that a receipt names, or this document in the folder that it names, is there still."""
+    return any(os.path.isfile(path) for base in {folder, *folder.parents, Path(document.folder)}
+               for path in (base / target, base / target / document.path.name))
 
 
 def _published(owner: SessionHandle) -> float | None:
@@ -244,13 +364,24 @@ def _published(owner: SessionHandle) -> float | None:
 
 
 def _on_remote_branches(folder: Path) -> set[str] | None:
-    """The IDs of every file on a remote branch, as of the last fetch. None: Git could not say."""
+    """The IDs of every file on a branch of a remote server, as of the last fetch. None: Git could not say.
+
+    A remote that is a folder is none: it can be on this computer.
+    """
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
     env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_TERMINAL_PROMPT="0")
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-C",
+                               str(folder), *args], capture_output=True, env=env, check=False, timeout=GIT_SECONDS)
     try:
-        result = subprocess.run(["git", "--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-C",
-                                 str(folder), "rev-list", "--objects", "--no-walk", "--remotes"],
-                                capture_output=True, env=env, check=False, timeout=GIT_SECONDS)
+        remotes = git("config", "--null", "--get-regexp", r"^remote\..*\.url$")
+        if remotes.returncode not in (0, 1):
+            return None
+        pairs = [os.fsdecode(entry).partition("\n") for entry in remotes.stdout.split(b"\0")]
+        servers = {key[len("remote."):-len(".url")] for key, _, address in pairs if _SERVER.match(address)}
+        if not servers:
+            return set()
+        result = git("rev-list", "--objects", "--no-walk", *(f"--remotes={name}" for name in sorted(servers)))
     except (OSError, subprocess.SubprocessError):
         return None
     if result.returncode:
@@ -334,7 +465,7 @@ def unpublished(store: SessionStore, env: Mapping[str, str], *, folder: Path | N
             document = _document(path, owner, shared, apart) if path.suffix == ".md" else None
             if document:
                 found[path] = document
-            elif text is not None and re.search(r"\b[0-9a-f]{64}\b", text):
+            elif text is not None and _HASH.search(text):
                 notes.append(text)
                 apart.update(counted)  # a receipt is no document that is missing from the list
         apart["handoffs"] = int(saved)
@@ -342,9 +473,8 @@ def unpublished(store: SessionStore, env: Mapping[str, str], *, folder: Path | N
             left[key] += number
         receipts += notes
         rows += [[found[path] for path in family] for family in _families(list(found))]
-    paths = sorted((str(document.path) for family in rows for document in family), key=len, reverse=True)
-    listed = re.compile("|".join(map(re.escape, paths)) or r"(?!)")
-    records = [_record(text, listed, str(store.root)) for text in receipts]
+    names = {document.title for family in rows for document in family}
+    records = [_record(text, names, str(store.root)) for text in receipts]
     remote = _on_remote_branches(folder) if _in_repository(folder) else set()
     length = len(next(iter(remote))) if remote else 0
     digest = {40: hashlib.sha1, 64: hashlib.sha256}.get(length)
@@ -352,7 +482,7 @@ def unpublished(store: SessionStore, env: Mapping[str, str], *, folder: Path | N
     entries = []
     for family in rows:
         for document in family:
-            _judge(document, records, published[document.session.sid])
+            _judge(document, records, published[document.session.sid], folder)
             if document.place is None and digest:
                 if digest(b"blob %d\0" % len(document.data) + document.data).hexdigest() in remote:
                     document.place, document.cannot_tell = "a remote branch", None
