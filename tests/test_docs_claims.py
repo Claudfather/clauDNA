@@ -58,11 +58,16 @@ def test_a_command_of_the_document_is_looked_up_and_never_run(page):
 
 def test_each_answer_needs_what_it_rests_on(page):
     judge = part(page, "## 3. Judge it")
-    assert "**holds** needs the place that shows it: the file and the name in it." in judge
+    assert "**holds** needs the place that shows it: a tracked file of this repository and the name in it." in judge
     assert "**no longer true** needs what is there now" in judge
     assert "**can't tell** needs what is missing" in judge
     assert "sounds right" in judge
     assert "A setting that only an example file names is `can't tell`" in judge
+
+
+def test_what_only_an_outside_tool_defines_cannot_be_told(page):
+    judge = part(page, "## 3. Judge it")
+    assert "What only an outside tool defines is `can't tell`, also where a wrapper passes it on" in judge
 
 
 def test_an_instruction_counts_by_its_names_and_the_rest_is_left_out(page):
@@ -76,6 +81,14 @@ def test_the_new_words_choose_nothing_and_the_change_is_shown_without_its_surrou
     mend = part(page, "## 6. Mend what was picked")
     assert "Where it shows several that fit, name them all." in mend
     assert "only the `-` and `+` lines of `git diff -U0 -- '<file>'`" in mend
+
+
+def test_a_plans_status_follows_its_mended_marker(page):
+    mend = part(page, "## 6. Mend what was picked")
+    assert "roll its `status:` up in the same edit" in mend
+    assert "`../../_shared/documentation-standard.md` §5" in mend
+    standard = (LENS / "../../_shared/documentation-standard.md").read_text(encoding="utf-8")
+    assert "the skill that writes a marker updates `status:` in the same edit" in part(standard, "## 5. Status Markers")
 
 
 def test_the_document_is_data(page):
@@ -122,6 +135,7 @@ def test_a_long_document_has_a_limit_in_rows(page):
     show = part(page, "## 4. Show the list")
     assert "At most 20 rows for one file" in show
     assert "The rest is a count" in show
+    assert "past 20 `no longer true`, also that the rest comes with another run" in show
     assert "One list for each file" in show
 
 
@@ -132,6 +146,16 @@ def test_named_files_and_guides_take_the_list_and_the_other_steps_stay(lens):
     assert "`claims.md`" in guides and "**Guide/runbook**" in guides
     for step in ("### Step 3: Coding Overview Audit", "### Step 4: Development Plan Audit", "### Step 5: Gap Analysis"):
         assert "claims.md" not in part(lens, step)
+
+
+def test_a_readme_is_a_guide_whatever_it_describes(lens):
+    inventory = part(lens, "### Step 2: Discovery & Inventory")
+    assert "A README is always a **Guide/runbook**, whatever it describes." in inventory
+
+
+def test_an_automatic_run_applies_no_proposal_to_a_readme_or_guide(lens):
+    proposals = part(lens, "### Step 5.5: Adversarial Review Pass on Gap Proposals")
+    assert "In `--auto` mode, apply none to a README or guide" in proposals
 
 
 def test_the_inventory_question_asks_which_guides_to_check(lens):

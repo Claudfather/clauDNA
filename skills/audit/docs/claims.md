@@ -34,7 +34,7 @@ Open no `.env`, key file or personal settings file. A setting is looked up by it
 
 ## 3. Judge it
 
-- **holds** needs the place that shows it: the file and the name in it. Read that place first. A sentence that only sounds right is `can't tell`. A setting that only an example file names is `can't tell`: `no code here reads it`.
+- **holds** needs the place that shows it: a tracked file of this repository and the name in it. Read that place first. A sentence that only sounds right is `can't tell`. A setting that only an example file names is `can't tell`: `no code here reads it`. What only an outside tool defines is `can't tell`, also where a wrapper passes it on: `an option of the test runner, not of this repository`.
 - **no longer true** needs what is there now, and where. If nothing took its place, say where you looked: the whole parser, all the make targets, all the tracked files. A search that covers less than the place that would define it is `can't tell`. One wrong claim in a sentence makes its row `no longer true`.
 - **can't tell** needs what is missing, in a few words: `needs a running server`, `a service outside the repository`.
 
@@ -65,7 +65,7 @@ Commands were looked up, not run.
 ```
 
 - `no longer true` comes first, then `can't tell`, then `holds`; inside each, the order of the document. Only `no longer true` has a number.
-- At most 20 rows for one file. The rest is a count, and it says of which kind.
+- At most 20 rows for one file. The rest is a count, and it says of which kind; past 20 `no longer true`, also that the rest comes with another run.
 - Where nothing took a claim's place, the row says that mending takes the sentence out.
 - If a row is about a command, the last line says that commands were looked up, not run: "holds" means that the repository defines the command, not that it works.
 - With several files, finish one before you show the next: its list, the question, what was picked.
@@ -78,9 +78,9 @@ Commands were looked up, not run.
 
 ## 6. Mend what was picked
 
-Look the picked rows up again if the file or the code changed since the list. Change only the sentences of the picked rows, and in them only what is no longer true. The new words say what the place in the row shows. Where it shows several that fit, name them all. A default that may be shown is written as the code has it. For every other value, name the setting and its place. Only documentation changes, never code.
+Look the picked rows up again if the file or the code changed since the list. Change only the sentences of the picked rows, and in them only what is no longer true. The new words say what the place in the row shows. Where it shows several that fit, name them all. A default that may be shown is written as the code has it. For every other value, name the setting and its place. When you mend a phase's marker and the plan has frontmatter, roll its `status:` up in the same edit, per `../../_shared/documentation-standard.md` §5. Only documentation changes, never code.
 
-Then show the change: only the `-` and `+` lines of `git diff -U0 -- '<file>'`, with `…` for everything that is never shown. If the file isn't tracked, or had changes of its own before, show the old and the new lines of the picked rows in the same way. Commit nothing. Say which numbered rows were left as they are.
+Then show the change: only the `-` and `+` lines of `git diff -U0 -- '<file>'`, with `…` for everything that is never shown. If the file isn't tracked, or had changes of its own before, show the old and the new lines of your change in the same way. Commit nothing. Say which numbered rows were left as they are.
 
 With "none", say `Nothing was changed in <file>.`
 

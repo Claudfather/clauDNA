@@ -59,7 +59,7 @@ Documentation Inventory
   4 files found (1 overview, 1 plan, 1 guide, 1 reference)
 ```
 
-Below the table, say how many of them are READMEs and guides, and ask in the same question which of these to check: each one gets a list and a question of its own (Step 4.5). If the answer doesn't say, check only the README at the top of the scope, and name in the report how many were not checked.
+A README is always a **Guide/runbook**, whatever it describes. Below the table, say how many of them are READMEs and guides, and ask in the same question which of these to check: each one gets a list and a question of its own (Step 4.5). If the answer doesn't say, check only the README at the top of the scope, and name in the report how many were not checked.
 
 Ask the user to confirm the inventory and categories before proceeding. The user may exclude files or recategorize.
 
@@ -132,7 +132,7 @@ Follow `../../_shared/pre-handoff-checklist.md` for the general procedure. The a
 
 3. Fold findings into the proposed content before applying. Specifically: if a finding's `concern_area` is `compatibility` (e.g., "this onboarding step assumes Python 3.10 but project uses 3.8"), revise the content to match observed code reality.
 
-4. Present the revised proposals to the user (interactive mode) or apply directly (`--auto` mode).
+4. Present the revised proposals to the user (interactive mode) or apply directly (`--auto` mode). In `--auto` mode, apply none to a README or guide: name them in the report.
 
 In `--auto` mode, adversarial findings are folded silently. The summary report (Step 6) MUST mention how many adversarial findings were addressed, in the `summary` field of the `--auto` structured result (§10.C).
 
