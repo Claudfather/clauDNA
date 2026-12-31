@@ -26,7 +26,7 @@ def test_it_says_what_was_found_and_never_that_code_is_untested():
     assert 'say "I found no test that calls NAME", and never call any code "untested"' in said
     assert "Where a test reaches it through another function, name that test." in said
     assert ("Where the search can't tell (names built at run time, a language or test folder you don't know, "
-            "no tests at all), say that and leave the line out.") in said
+            "no tests at all), say that too.") in said
     assert "Otherwise say nothing." in said
 
 
