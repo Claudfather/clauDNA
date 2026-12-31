@@ -165,6 +165,7 @@ def test_the_pages_command_looks_at_the_closed_issues_before_anything_is_filed(l
         [], ["not filed: #41 was closed as not planned on 2026-10-02"])
     assert "number, state and date, no title" in text
     assert "`not_searched`: the search failed. Say so, and file it as before." in text
+    assert "For a security finding that includes one closed as not planned: file the finding all the same." in text
 
 
 def test_at_most_three_none_invented_and_no_figure_made_up(page):

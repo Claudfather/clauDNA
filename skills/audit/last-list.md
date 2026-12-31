@@ -36,7 +36,7 @@ It looks for each finding's file and name among the closed issues. The numbers i
 
 - `file`: these can be filed. File those of them that the lens files.
 - `not_filed`: an issue about it was closed as not planned. Don't file it, and don't draft it as `regressed` in the `system` lens. The report gives its `say`.
-- `also`: another closed issue names the same place. That changes nothing; the report gives its `say`.
+- `also`: another closed issue names the same place. That changes nothing; the report gives its `say`. For a security finding that includes one closed as not planned: file the finding all the same.
 - `not_searched`: the search failed. Say so, and file it as before.
 
 A left finding stands in `kept`, changed since or not, so it isn't filed. The report names it as above.

@@ -613,6 +613,17 @@ def test_an_issue_that_somebody_from_outside_opened_changes_nothing(tmp_path):
     assert answer["also"] == [{"finding": 1, "say": "#41, closed on 2026-10-02, names the same place"}]
 
 
+def test_a_closed_issue_holds_back_no_security_finding(tmp_path):
+    """One that doesn't say whether it is a security finding counts as one."""
+    repo = _shop(tmp_path)
+    _closed(tmp_path, {"pay.py": (41, "NOT_PLANNED", "MEMBER")})
+    answer = _issues(tmp_path, repo, [_finding(security=True), _finding(security=None), _finding()])
+    assert answer["file"] == [1, 2]
+    assert [row["finding"] for row in answer["not_filed"]] == [3]
+    say = "#41, closed on 2026-10-02, names the same place"
+    assert answer["also"] == [{"finding": 1, "say": say}, {"finding": 2, "say": say}]
+
+
 def test_a_search_that_fails_is_named_and_files_as_before(tmp_path):
     repo = _shop(tmp_path)
     _closed(tmp_path, {}, down=True)

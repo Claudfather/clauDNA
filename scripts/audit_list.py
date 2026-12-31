@@ -386,7 +386,7 @@ def belongs(repo: str, number: int) -> bool:
 
 
 def issues(lens: str, folder: str, repo: str) -> dict:
-    """Which findings may become issues: not one whose issue was turned down before."""
+    """Which findings may become issues: not one whose issue was turned down before, unless it is a security finding."""
     if not re.fullmatch(r"[A-Za-z0-9_][\w.-]*/[\w.-]+", repo):
         raise Refused("`--repo` is <owner>/<repo>")
     given, kept = asked(folder), find(lens)
@@ -400,7 +400,8 @@ def issues(lens: str, folder: str, repo: str) -> dict:
         if rows is None:
             answer["not_searched"].append(number)
         down = next((r for r in rows or [] if r[1] == "NOT_PLANNED" and belongs(repo, r[0])), None)
-        if down:
+        # One that doesn't say whether it is a security finding counts as one.
+        if down and finding.get("security") is False:
             say = f"not filed: #{down[0]} was closed as not planned on {down[2]}"
             answer["not_filed"].append({"finding": number, "say": say})
             continue
