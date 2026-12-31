@@ -188,6 +188,8 @@ def test_nothing_is_written_without_a_clear_yes(page):
 def test_a_finding_is_named_as_the_file_names_it(page):
     """The next audit and the search among the closed issues go by it."""
     assert "`name` is one name as it stands in the file" in part(page, LIST)
+    assert "Where it is about several, take the first one's name." in part(page, LIST)
+    assert "the file's own name where the finding is about all of it" in part(page, LIST)
 
 
 def test_an_automatic_run_asks_nothing_and_keeps_its_result(page):

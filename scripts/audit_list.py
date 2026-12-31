@@ -31,6 +31,7 @@ from pathlib import Path
 
 from first_map import READ_AT, REPOSITORY, address_path, git, in_documentation, in_vault, one_line, read
 from first_map import this_project, this_projects
+from redact import MASK
 
 TAG = "audit-list"
 LENSES = ("security", "tech-debt", "booby-traps", "docs", "design", "access-path", "data-model")
@@ -335,6 +336,27 @@ def shown(line: str) -> str:
     return " | ".join(parts[:5] + parts[6:])
 
 
+def bare(text: str) -> str:
+    """A text without what a page or a call puts around a name."""
+    return " ".join(re.sub(r"[`*]", "", text).split()).removesuffix("()").casefold()
+
+
+def one_name_each(given: dict, files: Files) -> None:
+    """Every name stands in its file: a search for two names in one finds nothing."""
+    wrong = []
+    for number, finding in enumerate(given["findings"], 1):
+        file, name = finding["file"], bare(finding["name"])
+        text = bare(" ".join(files.lines(file))) if file in files.names else ""
+        whole = [bare(of_all) for of_all in (file, os.path.basename(file), Path(file).stem)]
+        if not text or name in whole or bare(MASK) in name:
+            continue
+        if not all(part in text for part in re.split(r"\.|::|#", name)):
+            wrong.append(str(number))
+    if wrong:
+        say = "give one name as it stands there, or the file's own name where the finding is about all of it"
+        raise Refused(f"finding {', '.join(wrong)}: its `name` doesn't stand in its `file`; {say}")
+
+
 def closed_issues(repo: str, finding: dict) -> list[tuple[int, str, str]] | None:
     """Number, reason and date of the closed issues that name the finding's file and name; None without an answer."""
     words = [" ".join(re.sub(r'["\\]', " ", finding[key]).split()) for key in ("file", "name")]
@@ -365,6 +387,9 @@ def issues(lens: str, folder: str, repo: str) -> dict:
         raise Refused("`--repo` is <owner>/<repo>")
     given, kept = asked(folder), find(lens)
     account(given, kept)
+    top, _ = this_project()
+    if top:
+        one_name_each(given, Files(top))
     answer: dict = {"file": [], "not_filed": [], "also": [], "not_searched": []}
     for number, finding in enumerate(given["findings"], 1):
         rows = closed_issues(repo, finding)

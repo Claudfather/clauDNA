@@ -601,11 +601,32 @@ def test_a_name_cannot_change_the_search(tmp_path):
     assert not (repo / "gone").exists()
 
 
+def test_a_name_that_does_not_stand_in_its_file_is_not_searched(tmp_path):
+    repo = _shop(tmp_path)
+    _write(repo, "src/bank.py", "class Bank:\n    def send(self):\n        return LIMIT\n")
+    _write(repo, "README.md", "# Shop\n\n## Install / `Upgrade`\n")
+    _closed(tmp_path, {})
+    joined = ("Bank/send", "Bank()/send()", "Bank, send", "Bank and send", "send() + LIMIT")
+    findings = [_finding(), *(_finding(file="src/bank.py", name=name, lines=None) for name in joined)]
+    error = _issues(tmp_path, repo, findings, code=1)["error"]
+    assert error == (
+        "finding 2, 3, 4, 5, 6: its `name` doesn't stand in its `file`; give one name as it stands there, "
+        "or the file's own name where the finding is about all of it"
+    )
+    assert not (tmp_path / "gh-asked").exists(), "nothing is searched before every name is right"
+    names = ("send", "send()", "Bank.send", "Bank::send()", "LIMIT", "bank.py", "src/bank.py", "bank")
+    findings = [_finding(file="src/bank.py", name=name, lines=None) for name in names]
+    findings += [_finding(file="README.md", name="Install / Upgrade", lines=None)]
+    findings += [_finding(file="the page /pay", name="Pay / Cancel", lines=None)]
+    assert len(_issues(tmp_path, repo, findings)["file"]) == 10
+    assert len(_page(tmp_path, repo, [_finding(name="refund()/send()")])["show"]) > 1, "a list takes any words"
+
+
 def test_a_left_finding_has_to_be_accounted_for_before_anything_is_filed(tmp_path):
     repo = _shop(tmp_path)
     _closed(tmp_path, {})
     _keep(tmp_path, repo, [_finding(left="fine")])
-    other = _finding(name="export()", lines=None)
+    other = _finding(file="src/old.py", name="export()", lines=None)
     assert "finding 1 of the kept list" in _issues(tmp_path, repo, [other], code=1)["error"]
     assert "was left" in _issues(tmp_path, repo, [_finding(was=1)], code=1)["error"]
     assert _issues(tmp_path, repo, [other], kept=[1])["file"] == [1]
