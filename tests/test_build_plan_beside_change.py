@@ -26,7 +26,8 @@ def test_the_table_has_a_fixed_shape():
 def test_what_no_step_names_is_read_from_the_change():
     audit = step("Step 6: Verify")
     assert "`Changed, named by no step:`" in audit
-    assert "`git diff --stat <base>...HEAD`" in audit
+    assert "`git diff --name-status <base>...HEAD`" in audit
+    assert "--stat" not in audit
     assert "Read the files from that command, never from memory." in audit
     assert "A file name stands on its own line and goes into no command." in audit
     assert "Past 20 files, list the first 20 and then `and N more`." in audit
@@ -36,15 +37,28 @@ def test_the_table_reaches_the_pull_request():
     assert "the plan-and-change table from Step 6" in step("Step 7: Open the PR")
 
 
-def test_a_public_pull_request_quotes_only_a_plan_that_is_in_the_repository():
-    pr = step("Step 7: Open the PR")
-    assert (
-        "In a public PR, or when you can't tell, the plan-and-change table quotes a plan step only "
-        "if the plan is an issue of that repository or a file committed in it." in pr
+def test_a_plan_outside_the_repository_lends_nothing_to_what_is_public():
+    work = step("Step 5: Branch and implement")
+    rule = (
+        "Unless the repository is known to be private, a plan that is neither an issue of that repository "
+        "nor a file committed in it gives no text, name or reference to the branch name, a commit message, "
+        "or the PR's title or description: word those from what the change does."
     )
-    assert "Otherwise it names the steps by number, with no text or quotation from the plan in any column" in pr
-    assert "says where the person finds the full table" in pr
+    assert rule in work
+    assert work.index(rule) < work.index("create `implement/<slug>`")
+    assert SKILL.read_text(encoding="utf-8").count("known to be private") == 1
+
+
+def test_the_table_in_such_a_pull_request_names_steps_by_number():
+    pr = step("Step 7: Open the PR")
+    assert "Where Step 5 keeps a plan's text out, the plan-and-change table in the PR names the steps by number" in pr
+    assert "with no text or quotation from the plan in any column, and says where the person finds the full table." in pr
     assert "On screen and in the `--auto` result the table stays full." in pr
+
+
+def test_the_plan_keeps_its_own_words():
+    audit = step("Step 6: Verify")
+    assert "Never reword a step of the plan; ticking it or setting status is not rewording." in audit
 
 
 def test_the_table_reaches_the_result():
