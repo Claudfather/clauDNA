@@ -102,11 +102,14 @@ Omit `, <maturity>` when it is empty. Label each tier so the source is unambiguo
 ```
 ### This project — most recent
 ### Fleet — most relevant to "<query>"
+### Perhaps — not confirmed as an answer to your question
 ### Unverified — drafts, not yet reviewed
 ```
 Skip a tier's header entirely when its split is empty — never print a heading with nothing under it. On a **bare** recall (no query), title the fleet header `### Fleet — related to <project>` rather than interpolating an empty `"<query>"`.
 
-With `--full`, additionally read and summarize the top note in each tier from its `path` (vault-relative per §2 — resolve it against the vault `root` already in the Step 0 pre-flight envelope; no fresh `claudron status` call). Never read an Unverified note's body, `--full` or not: its title and provenance are all a briefing shows of it. If `data.notes` is empty, say **"No prior notes recalled"** (conventions may still have shown). Never fabricate notes.
+**Perhaps** is `data.held_back` (engine `recall-held-back`): up to 3 reviewed notes that the engine could not confirm as an answer. One line each: `- **<title>** — <summary> \`<path>\``. Pass one on as a perhaps; it becomes an answer only once you have read the note and it answers the question.
+
+With `--full`, additionally read and summarize the top note in each tier from its `path` (vault-relative per §2 — resolve it against the vault `root` already in the Step 0 pre-flight envelope; no fresh `claudron status` call). Never read an Unverified note's body, `--full` or not: its title and provenance are all a briefing shows of it. If `data.notes` and `data.held_back` are both empty, say **"No prior notes recalled"** (conventions may still have shown). Never fabricate notes.
 
 ## Harness memory — re-read on both paths
 

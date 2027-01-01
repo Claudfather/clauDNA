@@ -26,6 +26,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = Path(__file__).parent / "fixtures" / "recall-vault"
 RECALL = REPO_ROOT / "skills" / "recall" / "SKILL.md"
+LOOKUP = REPO_ROOT / "skills" / "claudron" / "lookup.md"
 ENGINE = REPO_ROOT / "skills" / "_shared" / "claudron-engine.md"
 
 
@@ -86,3 +87,27 @@ def test_recall_skill_documents_tier_split_and_adaptive_lead():
     assert "score" in recall and "null" in recall, "tier signal (score null) undocumented"
     assert "adaptive" in recall, "adaptive lead undocumented"
     assert "project" in recall and "fleet" in recall
+
+
+def test_recall_lists_unconfirmed_notes_as_perhaps_between_the_answers_and_the_drafts():
+    recall = RECALL.read_text(encoding="utf-8")
+    headings = re.findall(r"^### (Fleet|Perhaps|Unverified) — ", recall, re.M)
+    assert headings == ["Fleet", "Perhaps", "Unverified"]
+    [rule] = [line for line in recall.splitlines() if line.startswith("**Perhaps** is ")]
+    assert "`data.held_back`" in rule and "`recall-held-back`" in rule
+    assert "`- **<title>** — <summary> \\`<path>\\``" in rule
+    assert "only once you have read the note and it answers the question" in rule
+
+
+def test_recall_says_no_notes_only_when_there_is_no_perhaps_either():
+    said = [line for line in RECALL.read_text(encoding="utf-8").splitlines() if '**"No prior notes recalled"**' in line]
+    assert len(said) == 1
+    assert "If `data.notes` and `data.held_back` are both empty, say" in said[0]
+
+
+def test_lookup_tells_how_many_drafts_were_left_out_and_nothing_else_of_them():
+    [line] = [line for line in LOOKUP.read_text(encoding="utf-8").splitlines() if "external_withheld" in line]
+    assert line == (
+        "- **`data.external_withheld` above 0** → end with one line: "
+        "`<N> drafts from sessions or web pages not shown`."
+    )
