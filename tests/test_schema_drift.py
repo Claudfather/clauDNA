@@ -87,7 +87,8 @@ DOC_STANDARD_STUB = """# Documentation Standard
 
 
 def make_repo(tmp_path, *, guide: str | None = None, publish: str | None = None, index: str | None = None,
-              standard: str | None = None, contract: dict | None = None, ref: str = REF) -> Path:
+              standard: str | None = None, status: str | None = None,
+              contract: dict | None = None, ref: str = REF) -> Path:
     for d in ("skills/_shared", "skills/publish", "skills/index", "contracts"):
         (tmp_path / d).mkdir(parents=True)
     (tmp_path / "skills/_shared/output-guide.md").write_text(guide if guide is not None else guide_text())
@@ -95,6 +96,7 @@ def make_repo(tmp_path, *, guide: str | None = None, publish: str | None = None,
     (tmp_path / "skills/index/SKILL.md").write_text(index if index is not None else INDEX_STUB)
     standard = standard if standard is not None else DOC_STANDARD_STUB
     (tmp_path / "skills/_shared/documentation-standard.md").write_text(standard)
+    (tmp_path / "skills/_shared/plan-status.md").write_text(status if status is not None else DOC_STANDARD_STUB)
     (tmp_path / csd.CONTRACT_REL).write_text(json.dumps(contract if contract is not None else CONTRACT))
     (tmp_path / csd.REF_REL).write_text(ref + "\n")
     return tmp_path
@@ -187,6 +189,11 @@ class TestRunCheck:
         restated = DOC_STANDARD_STUB + "\n| plan | completed, superseded, archived |\n"
         errors = errors_of(make_repo(tmp_path, standard=restated))
         assert any("documentation-standard.md" in e and "inline status-enum" in e for e in errors)
+
+    def test_the_plan_status_page_restating_terminal_statuses_fails(self, tmp_path):
+        restated = DOC_STANDARD_STUB + "\n| plan | completed, superseded, archived |\n"
+        errors = errors_of(make_repo(tmp_path, status=restated))
+        assert any("plan-status.md" in e and "inline status-enum" in e for e in errors)
 
     def test_the_documentation_standard_without_a_pointer_fails(self, tmp_path):
         errors = errors_of(make_repo(tmp_path, standard="# Documentation Standard\n\nNo pointer.\n"))

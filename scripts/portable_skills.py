@@ -16,7 +16,7 @@ SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 # changes outside the excerpts, e.g. a new prerequisite or a change to session output.
 PLANNING_SOURCES = {
     "weigh-development-paths": "2145a7a5ee36d23ac7beb0f440b39a7896126f836374e9a75d2a1a0ed5e021bf",
-    "forge": "b47692f54acdefac819aeaf610c1824c98c46d77069e7d67d7d4da4bf72ea4c3",
+    "forge": "dc31f00848c0b3fbef3e84659a7b8cf3c51f8239a2d07b4919bc0e7b8edcbc2b",
     "adversarial-review": "3aa0b35950920df336a3c547b684f13ea9528d32033a4cd6d5896123c85e6dbc",
     "product-vision": "41c87bfc9089c61e4f86c66af49a9927229452029ba77f877172043bec5faf50",
     "product-enhance": "3119fe918bb7cad933eb18422668246e95d2dfe6da7e9839b3fae3d7fb78b916",
@@ -40,7 +40,7 @@ DIAGNOSTIC_SOURCES = {
     "skills/audit/access-path/access-path.md": "b9225f3207c31b9fdd7526704c4b9ba3b25fa64ff04220645a09d11689ac660e",
     "skills/audit/access-path/scan-categories.md":
         "1918a681e4730fa0ea36391b3be5562cc0c972b7db270450d4b529faf9ae5d53",
-    "skills/investigate-app/SKILL.md": "c074186debe23aee049ec17781b27064503a63bcac09145a414b585ab30d9fc2",
+    "skills/investigate-app/SKILL.md": "ccb31d17def3371853f4951f2acc10b636d886455ab9be3d845cfdceaaa69d53",
     "skills/investigate-app/evidence-gathering-checklist.md":
         "99a8a4dd92c29e33d3523be65c08f42f65e92b543ec802b4640065bc4ed7727d",
     "skills/investigate-app/root-cause-tracing.md":

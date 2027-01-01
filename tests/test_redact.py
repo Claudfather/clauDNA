@@ -216,6 +216,51 @@ class TestCliFileMode:
         assert proc.returncode == 1 and "not redacted" in proc.stderr
 
 
+class TestStopIfMasked:
+    """`--stop-if-masked` ends with 3 after a mask, so a command that follows with `&&` doesn't run."""
+
+    STOPPED = "redact.py: stopped. Show the masked lines, never the value; run this again only after a yes\n"
+
+    @staticmethod
+    def _run(*arguments) -> subprocess.CompletedProcess[str]:
+        command = [sys.executable, str(REDACT_PY), *map(str, arguments)]
+        return subprocess.run(command, input="", capture_output=True, text=True, check=False)
+
+    def test_clean_files_pass(self, tmp_path):
+        title, body = tmp_path / "title.txt", tmp_path / "body.md"
+        title.write_text("fix: keep the date\n")
+        body.write_text("The export keeps the date.\n")
+        proc = self._run("--stop-if-masked", title, body)
+        assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+
+    def test_a_masked_file_stops_it_once(self, tmp_path):
+        title, body = tmp_path / "title.txt", tmp_path / "body.md"
+        title.write_text("fix: keep the date\n")
+        body.write_text(f"key {FAKE['github_pat']}\n")
+        proc = self._run("--stop-if-masked", title, body)
+        assert (proc.returncode, proc.stdout) == (3, f"redact.py: {body}: masked\n{self.STOPPED}")
+        assert MASK in body.read_text() and FAKE["github_pat"] not in body.read_text()
+        again = self._run("--stop-if-masked", title, body)
+        assert (again.returncode, again.stdout) == (0, "")
+
+    def test_a_file_that_cannot_be_read_counts_as_failed(self, tmp_path):
+        body = tmp_path / "body.md"
+        body.write_text(f"key {FAKE['github_pat']}\n")
+        proc = self._run("--stop-if-masked", tmp_path / "none.txt", body)
+        assert proc.returncode == 1 and "not redacted" in proc.stderr
+        assert proc.stdout == f"redact.py: {body}: masked\n{self.STOPPED}"
+
+    def test_it_wants_a_file(self):
+        proc = self._run("--stop-if-masked")
+        assert proc.returncode == 2 and proc.stdout == "" and "--stop-if-masked" in proc.stderr
+
+    def test_without_the_option_a_masked_file_ends_with_0(self, tmp_path):
+        body = tmp_path / "body.md"
+        body.write_text(f"key {FAKE['github_pat']}\n")
+        proc = self._run(body)
+        assert (proc.returncode, proc.stdout) == (0, f"redact.py: {body}: masked\n")
+
+
 class TestConnectionStrings:
     """DB/service URLs with embedded credentials — the neon `query` verb's
     DATABASE_URL is the primary neon credential and slips every prefix rule."""

@@ -76,8 +76,9 @@ def test_it_stands_where_each_skill_looks_already():
     step = filing.partition("**4c. ")[2].partition("**4d. ")[0]
     assert LINK in step and "gh issue list" not in filing, "one search for doubles, on the shared page"
     assert "do NOT silently file a second one" in step
-    first = text_of("investigate-app").partition("### Step 1: ")[2].partition("### Step 2: ")[0]
-    assert first.index("earlier-notes.md") < first.index(LINK)
+    asked = text_of("investigate-app").partition("\n## On request\n")[2].partition("\n## ")[0]
+    assert "**Seen before?** At Step 1 when the call asks for it, else when they ask, follow" in asked
+    assert asked.index("earlier-notes.md") < asked.index(LINK)
 
 
 def test_the_chat_only_edition_leaves_the_step_out():

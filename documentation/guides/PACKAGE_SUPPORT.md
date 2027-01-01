@@ -96,14 +96,14 @@ Source package version: **0.42.0**. Generated declarations; native certification
 |---|:---:|:---:|:---:|---:|---|
 | [adversarial-review](../../skills/adversarial-review/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [audit](../../skills/audit/SKILL.md) | Selected | Selected | Selected | 40 | None declared |
-| [build](../../skills/build/SKILL.md) | Selected | Selected | Selected | 5 | None declared |
+| [build](../../skills/build/SKILL.md) | Selected | Selected | Selected | 6 | None declared |
 | [capture](../../skills/capture/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [claudron](../../skills/claudron/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 | [cleanup-legacy-install](../../skills/cleanup-legacy-install/SKILL.md) | Selected | Excluded | Excluded | 0 | None declared |
 | [dbt](../../skills/dbt/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [delegate](../../skills/delegate/SKILL.md) | Selected | Excluded | Selected | 1 | None declared |
 | [deliver](../../skills/deliver/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
-| [development-retro](../../skills/development-retro/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [development-retro](../../skills/development-retro/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [extract-system-spec](../../skills/extract-system-spec/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [file-github-issue](../../skills/file-github-issue/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [find-skills](../../skills/find-skills/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
@@ -127,7 +127,7 @@ Source package version: **0.42.0**. Generated declarations; native certification
 | [recall](../../skills/recall/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [review-work](../../skills/review-work/SKILL.md) | Selected | Selected | Selected | 7 | None declared |
 | [session](../../skills/session/SKILL.md) | Selected | Selected | Selected | 12 | None declared |
-| [ship](../../skills/ship/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [ship](../../skills/ship/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [skill-scaffold](../../skills/skill-scaffold/SKILL.md) | Selected | Excluded | Excluded | 0 | repo-clone |
 | [sync-branches](../../skills/sync-branches/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [synthesize](../../skills/synthesize/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
@@ -137,7 +137,7 @@ Source package version: **0.42.0**. Generated declarations; native certification
 | [weigh-development-paths](../../skills/weigh-development-paths/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [worktree](../../skills/worktree/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
 
-Companion counts exclude each workflow’s SKILL.md. The package also includes 27 shared files and 9 role prompts. The host’s agent policy determines how a role can run.
+Companion counts exclude each workflow’s SKILL.md. The package also includes 31 shared files and 9 role prompts. The host’s agent policy determines how a role can run.
 
 [checkout-editor](../../agents/checkout-editor.md), [code-reviewer](../../agents/code-reviewer.md), [dbt-engineer](../../agents/dbt-engineer.md), [modal-ops](../../agents/modal-ops.md), [neon-analyst](../../agents/neon-analyst.md), [railway-ops](../../agents/railway-ops.md), [snowflake-analyst](../../agents/snowflake-analyst.md), [spec-reviewer](../../agents/spec-reviewer.md), [vercel-ops](../../agents/vercel-ops.md)
 
