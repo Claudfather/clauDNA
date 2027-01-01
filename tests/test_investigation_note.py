@@ -1,4 +1,4 @@
-"""The note an investigation ends in, and how a later session goes on from it."""
+"""The note of an investigation, written when the person asks for it, and how a later session goes on from it."""
 
 from __future__ import annotations
 
@@ -44,18 +44,17 @@ def test_an_empty_heading_is_said_and_not_left_out():
     assert "One page at most" in rules
 
 
-def test_every_way_an_investigation_stops_ends_in_the_note():
-    section = part("SKILL.md", "## The investigation note", "## ")
-    for stop in ("after Step 8", "no cause found", "no fix wanted", "the escalation above", "the user ends it"):
-        assert stop in section, stop
-    assert "investigation note" in part("SKILL.md", "### Step 6: Fix Proposals", "---")
-    assert "investigation note" in part("SKILL.md", "### Escalation: 3+ Failed Fixes", "---")
-    assert "investigation note" in part("SKILL.md", "### Step 8: Postmortem Summary & Handoff", "---")
+def test_the_note_is_written_when_the_person_asks_and_named_at_every_end():
+    section = part("SKILL.md", "## On request", "---")
+    assert section.startswith("Only when the person asks, in the call or in words, now or later:")
+    assert "then follow [`investigation-note.md`](./investigation-note.md)." in section
+    assert ("However an investigation ends, name both in one line: \"On request: a look whether this was seen before, "
+            "and a note for whoever goes on.\"") in section
+    assert "investigation note" not in raw("SKILL.md"), "no step writes the note unasked"
 
 
 def test_a_chat_only_run_makes_no_note():
-    section = part("SKILL.md", "## The investigation note", "## ")
-    assert "`--output session` writes nothing, so it makes no note" in section
+    assert "`--output session` writes nothing, so it makes no note" in read("investigation-note.md")
 
 
 def test_a_line_that_was_only_reported_says_so():

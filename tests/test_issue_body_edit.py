@@ -21,8 +21,7 @@ def flat(text: str) -> str:
 
 
 def section() -> str:
-    guide = read("_shared/source-guide.md")
-    return guide.split("\n### Editing issue bodies\n", 1)[1].split("\n## 5. ", 1)[0]
+    return read("_shared/editing-issue-bodies.md")
 
 
 def commands() -> list[str]:
@@ -186,7 +185,7 @@ def test_the_rule_names_the_writers_it_binds_and_leaves_labels_and_comments_alon
 
 
 def test_each_writer_points_to_the_rule():
-    pointer = "(../_shared/source-guide.md#editing-issue-bodies)"
+    pointer = "(../_shared/editing-issue-bodies.md)"
     publish = read("publish/SKILL.md")
     update = publish.split("**In-place update (", 1)[1].split("\n### Adapter: github-pr", 1)[0]
     assert pointer in update and update.index(pointer) < update.index("gh issue edit")
@@ -200,5 +199,5 @@ def test_each_writer_points_to_the_rule():
 def test_no_other_page_replaces_a_body_without_the_pointer():
     for page in SKILLS.rglob("*.md"):
         text = page.read_text(encoding="utf-8")
-        if re.search(r"gh issue edit [^\n`]*--body", text) and page.name != "source-guide.md":
-            assert "#editing-issue-bodies" in text, page.relative_to(SKILLS).as_posix()
+        if re.search(r"gh issue edit [^\n`]*--body", text) and page.name != "editing-issue-bodies.md":
+            assert "editing-issue-bodies.md" in text, page.relative_to(SKILLS).as_posix()

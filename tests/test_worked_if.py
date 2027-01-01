@@ -22,6 +22,7 @@ SKILLS = REPO / "skills"
 SHARED = SKILLS / "_shared" / "worked-if.md"
 WRITERS = ("forge", "kindle")
 RETRO = "development-retro"
+PAGE = SKILLS / RETRO / "did-it-work.md"
 
 
 def raw(skill: str) -> str:
@@ -37,8 +38,8 @@ def paragraphs() -> list[str]:
 
 
 def section() -> str:
-    """The retro's part about a plan, up to the retro as it is without one."""
-    return raw(RETRO).partition("## Did the Plan Work?\n")[2].partition("\n## Process\n")[0]
+    """The retro's page about a plan, without its title."""
+    return PAGE.read_text(encoding="utf-8").partition("# Did the plan work?\n\n")[2]
 
 
 def examples() -> list[str]:
@@ -52,13 +53,13 @@ def step(number: int) -> str:
 
 
 def test_three_skills_follow_the_text_and_only_deliver_names_the_line_beside_them():
-    assert all("(../_shared/worked-if.md)" in raw(skill) for skill in (*WRITERS, RETRO))
+    assert all("(../_shared/worked-if.md)" in text for text in (*map(raw, WRITERS), section()))
     texts = [p for d in ("skills", "agents", "plugin-hooks", "project-template") for p in (REPO / d).rglob("*")
              if p.is_file() and "__pycache__" not in p.parts]
     naming = {p.relative_to(REPO).as_posix() for p in texts
               if re.search("worked-if|Worked if:", p.read_text(encoding="utf-8", errors="replace"))}
-    assert naming == {"skills/_shared/worked-if.md",
-                      *(f"skills/{skill}/SKILL.md" for skill in (*WRITERS, RETRO, "deliver"))}
+    assert naming == {"skills/_shared/worked-if.md", "skills/development-retro/did-it-work.md",
+                      *(f"skills/{skill}/SKILL.md" for skill in (*WRITERS, "deliver"))}
 
 
 def test_deliver_takes_the_line_for_no_requirement():
@@ -135,9 +136,12 @@ def test_the_rule_for_public_places_stands_on_its_own():
 
 def test_a_retro_that_goes_into_the_docs_follows_that_rule():
     [target] = [line for line in raw(RETRO).splitlines() if line.startswith("- For `docs`: ")]
-    for part in ("publish a copy instead, `<artifacts>/development-retro-docs/00_RETRO.md`",
+    assert "When a plan was named, publish the copy that [did the plan work](did-it-work.md) describes instead." in target
+    assert "keep the canonical source" in target
+    [target] = [p for p in section().split("\n\n") if "development-retro-docs" in p]
+    for part in ("publish a copy in place of the retro, `<artifacts>/development-retro-docs/00_RETRO.md`",
                  "the plan's line and the answer", "the rule for public places",
-                 "(../_shared/worked-if.md)", "keep the canonical source"):
+                 "(../_shared/worked-if.md)"):
         assert part in target, part
 
 
@@ -145,8 +149,8 @@ def test_the_retro_answers_only_when_a_plan_is_named():
     assert flat(section()).startswith("Only when a plan is named.")
     front, *_ = parse_frontmatter_text(raw(RETRO))
     assert front["argument-hint"].startswith("[plan] ")
-    before, _, after = raw(RETRO).partition("## Did the Plan Work?\n")
-    assert "## When to Use" in before and "## What to Reflect On" in after
+    [argument] = [line for line in raw(RETRO).splitlines() if line.startswith("- `<plan>` (optional)")]
+    assert "Only then read [did the plan work](did-it-work.md) and follow it first." in argument
 
 
 def test_a_retro_that_holds_only_the_answer_is_saved_like_every_other():
@@ -154,7 +158,7 @@ def test_a_retro_that_holds_only_the_answer_is_saved_like_every_other():
     assert "whole retro" not in rule, "the short retro reads as the skill's last step"
     where = "It still goes where `--output` says, by default into a file whose path you name."
     assert where in flat(section()), "nothing says that the short retro is saved"
-    before, *_ = raw(RETRO).partition("## Did the Plan Work?\n")
+    before = raw(RETRO)
     assert "Default (no flag): write the canonical retro report" in before and "then present its path" in before
 
 

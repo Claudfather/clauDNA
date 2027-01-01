@@ -1,4 +1,4 @@
-"""`build` on a GitHub issue: it says first whether somebody may already be on it."""
+"""`build` on a GitHub issue: it says whether somebody may already be on it, when the issue shows a sign or on request."""
 
 from __future__ import annotations
 
@@ -42,12 +42,22 @@ def answers(jq: str, data: object) -> list[str]:
     return run.stdout.splitlines()
 
 
-def test_the_step_stands_before_any_work_on_an_issue():
-    text = raw("SKILL.md")
-    step = text.split("\n### Step 1.2: Is somebody on it\n", 1)[1].split("\n### Step 1.5", 1)[0]
-    assert "[is somebody on it](on-it.md)" in step
-    assert "without a word, for a plan that is a file or pasted text, for `--fold` and for a slice Deliver hands over" in step
-    assert text.index("### Step 1: ") < text.index("### Step 1.2") < text.index("### Step 1.5")
+def test_the_step_is_followed_on_a_sign_in_the_issue_or_on_request():
+    step = raw("SKILL.md").split("\n### Step 1: ", 1)[1].split("\n### Step 1.5", 1)[0]
+    [line] = [line for line in step.splitlines() if "on-it.md" in line]
+    for sign in ("somebody else assigned", "an in-progress label where you aren't assigned", "a linked pull request"):
+        assert sign in line, sign
+    assert "follow [is somebody on it](on-it.md) before any other work; else go on without a word." in line
+    assert "Follow it too when the person asks who is on the issue." in line
+    assert "Not for `--fold` or a slice Deliver hands over." in line
+
+
+def test_the_signs_come_from_the_one_read_of_the_issue():
+    step = raw("SKILL.md").split("\n### Step 1: ", 1)[1].split("\n### Step 1.5", 1)[0]
+    [fields] = re.findall(r"`gh issue view <number> --json ([\w,]+)`", step)
+    assert {"labels", "assignees", "closedByPullRequestsReferences"} <= set(fields.split(","))
+    assert "an older `gh` refuses the last field: read again without it" in step
+    assert fields.endswith(",closedByPullRequestsReferences")
 
 
 def test_every_command_only_reads():

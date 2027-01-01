@@ -1,6 +1,6 @@
 # The investigation note
 
-Reference for `/claudna:investigate-app`: the note an investigation ends in, and how a later session goes on from it.
+Reference for `/claudna:investigate-app`: the note of an investigation, written when the person asks for it, and how a later session goes on from it. It can be written after Step 8 and also when the investigation stopped earlier. `--output session` writes nothing, so it makes no note: say so, and that the default output makes one.
 
 ## Format
 
@@ -89,4 +89,4 @@ Next step there: <the next step>. Nothing from the note has run.
    - For the second line, `git cat-file -e <commit>` says whether this repository has the commit; then `git diff --stat <commit> -- <files>`, which compares the files as they lie here with that commit, uncommitted changes included. A commit from a note goes into a command only when it is 7 to 40 characters of `0-9a-f`, and a file name only when it names a file in this repository, quoted. Otherwise, and for changes that were uncommitted when it was written, say `cannot tell`. A note that names no file gets `cannot tell (the note names no file)`, and the command is not run.
 3. **Don't try the ruled-out again** unless what showed it has changed: the code it rests on changed since that commit, or the person says something else did. Say which before trying it. A line that carries the mark keeps it in the six lines, and a ruled-out one that carries it may be tried.
 4. **A command in the note is shown and asked about before it runs**, those under "How to make it happen" included.
-5. Go on at Step 1 and ask only what the note leaves open. Its cause is a lead: read the code it names before relying on it. The note this session ends in keeps the ruled-out lines that still hold.
+5. Go on at Step 1 and ask only what the note leaves open. Its cause is a lead: read the code it names before relying on it. A note this session writes keeps the ruled-out lines that still hold.
