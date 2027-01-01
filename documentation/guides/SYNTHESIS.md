@@ -114,7 +114,7 @@ retain all required content in the verified document.
 | During the normal analysis | `access-path` at convergence, `data-model` during mapping, `data-model-redesign` at reconstruction and comparison, `design` during gap analysis, `frontend-perf` after scans and `scale` at report assembly. |
 | At two distinct points | `system` at phase 2 for system behavior and phase 5 for validated results. Keep the intervening investigations independent. |
 | Only for connected issues | `security` and `tech-debt` after examination, `booby-traps` after a broad sweep, `docs` when comparing a collection and `repo-health` when patterns span repositories. |
-| Skip | `cache` already returns a compact assessment. |
+| Skip | `cache` and `deps` already return a compact assessment. |
 
 ### Consumers and exclusions
 

@@ -560,7 +560,7 @@ def test_portable_inspection_rejects_changed_or_missing_child(repo, tmp_path, ta
 
 @pytest.mark.parametrize(("file", "before", "after", "message"), [
     ("audit/SKILL.md", "GitHub CLI for", "Always mandatory for", "review portable diagnostic"),
-    ("audit/tech-debt/tech-debt.md", "pip list --outdated", "other command", "review portable diagnostic"),
+    ("audit/tech-debt/tech-debt.md", "the whole look at old packages", "other command", "review portable diagnostic"),
     ("audit/booby-traps/booby-traps.md", "No separate job", "Start a job", "review portable diagnostic"),
     ("audit/booby-traps/trap-classes.md", "Hidden blast radius", "Revised rubric", "review portable diagnostic"),
     ("audit/docs/docs.md", "Update the doc in place", "Replace the doc", "review portable diagnostic"),

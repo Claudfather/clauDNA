@@ -103,22 +103,11 @@ Look for:
 
 ## H. Dependency Hygiene
 
-Run each as a **separate Bash call** (never chain or pipe):
+Run the `deps` command of the audit's first answer (`audit_list.py find`), then the `look` command that it gives, without asking its question. Report its `one_line` as it stands. It is the whole look at old packages here.
 
-```bash
-npm outdated
-```
+A scan that doesn't have the first answer begins with `python3 -B "<claudna-root>/scripts/deps.py" read` instead, with `<claudna-root>` per `../../_shared/claudna-root.md`.
 
-```bash
-pip list --outdated
-```
-
-Claude can read the full output — no need to truncate with `head`. Also cross-reference lock files with audit results above for known-vulnerable package versions.
-
-Flag:
-- Dependencies not updated in >6 months
-- Packages with known CVEs (cross-reference with audit results)
-- Unmaintained packages (archived repos, no releases in >1 year)
+Also cross-reference lock files with audit results above for known-vulnerable package versions, and flag packages with known CVEs.
 
 ## I. CI Triggers
 

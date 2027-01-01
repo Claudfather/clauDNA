@@ -436,6 +436,7 @@ Every `--auto` run emits a single fenced JSON block as its final output (the las
 |---|---|---|
 | `/claudna:audit tech-debt` | ✅ Yes | Scan + selected output, no user input needed |
 | `/claudna:audit security` | ✅ Yes | Scan + selected output, no user input needed |
+| `/claudna:audit deps` | ✅ Yes | Asks nothing; a package whose source no file names isn't looked at |
 | `/claudna:audit booby-traps` | ✅ Yes | Read-only sweep or focused spot check; finalizes owned scratch before its result |
 | `/claudna:product-enhance` | ✅ Yes | Uses triage path (skip discovery/interview) |
 | `/claudna:audit frontend-perf` | ✅ Yes | Requires page/flow in arguments |

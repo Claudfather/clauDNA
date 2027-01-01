@@ -29,11 +29,11 @@ DISCOVERY_REFERENCES = {
 # The offline routes deliberately omit live collection, publication and plan
 # phases. Review changes to those requirements even outside the excerpts.
 DIAGNOSTIC_SOURCES = {
-    "skills/audit/SKILL.md": "58ee9751b3304dcc416ea2e9f1a6b6bd33b76dba329b89ebb5ba4fbcdb20a86b",
+    "skills/audit/SKILL.md": "d378094adbffa13efbc722cb118ed4d99ce53858555039e9ffc5de5b78b9b83e",
     "skills/_shared/audit-lens-contract.md": "4cb188eed8d4475b880fdcbfb957b9f075823a9ea9e4703438e7c963a5810551",
     "skills/_shared/contracts/lens-result-contract.md":
         "eb79a1903f0ab1ed2f4ce6a865a370679659e1ea88c3f341b53d92e5b7c094dd",
-    "skills/audit/tech-debt/tech-debt.md": "191b2c1d476e05ce572e011217524c72d207122df52a1a76e7b2458cc3348766",
+    "skills/audit/tech-debt/tech-debt.md": "1d3e95fbdc25db53863cc5502f57f0cc52daf6e54074926ce12165dac139341a",
     "skills/audit/booby-traps/booby-traps.md": "b7e461c89b731a60a5b92b06c0e8243373b76659c7ff464a4f68527df593fff2",
     "skills/audit/booby-traps/trap-classes.md": "e3ee54220b4a6203263d913ac9a419b9cac7f87d9a3f36fca4eb53e24493b1b4",
     "skills/audit/docs/docs.md": "e81c7e8a8a3c16e31d802eed9ee9dbe8d553ffb848f39c289bafd0a4b865ee00",
