@@ -427,12 +427,22 @@ def named(project: Project) -> int:
 
 
 def question(unknown: list[dict]) -> str:
-    places: dict[str, list[str]] = {}
+    """What the person decides: which names go where, and what a no means."""
+    places: dict[str, dict[str, None]] = {}
     for row in unknown:
-        places.setdefault(" and ".join(hosts_for([row])), []).append(row["name"])
-    asked = ", ".join(f"{', '.join(names)} ({hosts} would be asked)" for hosts, names in sorted(places.items()))
-    come = "this package comes" if len(unknown) == 1 else f"these {len(unknown)} packages come"
-    return f"No file says where {come} from: {asked}. Shall I ask there? Their names go out with it."
+        places.setdefault(" and ".join(hosts_for([row])), {})[row["name"]] = None
+    asked = ", ".join(f"{', '.join(names)} ({hosts})" for hosts, names in sorted(places.items()))
+    sites = "this public site" if len(hosts_for(unknown)) == 1 else "these public sites"
+    count = sum(len(names) for names in places.values())
+    if count == 1:
+        return (
+            f"No file says where this package comes from: {asked}. May I ask {sites} about it? Only the name is sent. "
+            "If it should stay private, say no: then it isn't looked at."
+        )
+    return (
+        f"No file says where these {count} packages come from: {asked}. May I ask {sites} about them? Only the names "
+        "are sent. If one of them should stay private, say no: then none of them is looked at."
+    )
 
 
 def read() -> dict:
@@ -522,9 +532,12 @@ def judge(row: dict, told: dict, lines: list[dict]) -> None:
         row |= {"kind": SMALL, "to": up["small"]}
 
 
+def called(row: dict) -> str:
+    return row["name"] if "registry" in row else SPOKEN[row["name"]]
+
+
 def short(row: dict) -> str:
-    name = SPOKEN[row["name"]] if "registry" not in row else row["name"]
-    return f"{name} {row['version']}" + (f" to {row['to']}" if row["to"] else "")
+    return f"{called(row)} {row['version']}" + (f" to {row['to']}" if row["to"] else "")
 
 
 def says(row: dict) -> str:
@@ -657,6 +670,8 @@ def report(project, count, looked, languages, left, notes, unsaid) -> dict:
         notes.append(f"For {several(len(unnamed), 'package')} nobody names an end of support.")
     for why, names in unsaid.items():
         notes.append(f"Whether a line of {' or '.join(sorted(names))} has ended isn't known: endoflife.date {why}.")
+    if count:
+        notes.append("Known faults aren't part of this look: `/claudna:audit security` looks for them.")
     first = f"{several(count, 'package')} named by this project, "
     current = sum(row["kind"] == CURRENT for row in looked)
     first += f"{current} of them current" if looked else "none of them looked at"
@@ -677,7 +692,7 @@ def in_one_line(groups: dict, small: list[dict], looked: list[dict], missed: lis
     ended, jumps = groups[ENDED], groups[JUMP]
     found = []
     if ended:
-        found.append(f"{len(ended)} without support ({names_of([row['name'] for row in ended])})")
+        found.append(f"{len(ended)} without support ({names_of([called(row) for row in ended])})")
     if jumps:
         found.append(several(len(jumps), "jump"))
     if small:

@@ -37,6 +37,9 @@ def _node(tmp_path, dev=(), **versions):
     return _project(tmp_path, **files)
 
 
+KNOWN_FAULTS = "Known faults aren't part of this look: `/claudna:audit security` looks for them."
+
+
 def _numbered(answer):
     return [line for line in answer["show"] if line[:1].isdigit() and ". " in line[:4]]
 
@@ -77,6 +80,7 @@ def test_the_whole_list(tmp_path, registry):  # noqa: F811
         "- yarn.lock: this look doesn't read such a file. `yarn outdated` answers for it.",
         "",
         "For 4 packages nobody names an end of support.",
+        KNOWN_FAULTS,
     ]
     assert answer["one_line"] == (
         "2 without support (django, request), 2 jumps, 2 small raises: `/claudna:audit deps` lists them. "
@@ -146,8 +150,9 @@ def test_names_from_an_unknown_source_are_asked_about_only_after_a_yes(tmp_path,
     repo = _project(tmp_path, **{"go.mod": text, "requirements.txt": "django==5.2\n"})
     answer = _read(tmp_path, repo)
     assert answer["question"] == (
-        "No file says where these 3 packages come from: x.example/Mail, x.example/pay (proxy.golang.org would be "
-        "asked), django (pypi.org and endoflife.date would be asked). Shall I ask there? Their names go out with it."
+        "No file says where these 3 packages come from: x.example/Mail, x.example/pay (proxy.golang.org), django "
+        "(pypi.org and endoflife.date). May I ask these public sites about them? Only the names are sent. If one of "
+        "them should stay private, say no: then none of them is looked at."
     )
     assert "`question`" in answer["next"] and "`--auto`" in answer["next"]
     assert answer["commands"]["look"].endswith(" look")
@@ -165,6 +170,16 @@ def test_names_from_an_unknown_source_are_asked_about_only_after_a_yes(tmp_path,
     answer = _look(tmp_path, repo, registry, "--with-unknown")
     assert _numbered(answer) == ["1. x.example/Mail"]
     assert "   Not run: go get -- 'x.example/Mail@v1.3.0'" in answer["show"]
+
+
+def test_the_question_names_a_package_once(tmp_path):
+    repo = _project(tmp_path, **{"requirements.txt": "flask==3.0.0\n", "tools/requirements.txt": "flask==2.3.0\n"})
+    answer = _read(tmp_path, repo)
+    assert len(answer["source_unknown"]) == 2
+    assert answer["question"] == (
+        "No file says where this package comes from: flask (pypi.org). May I ask this public site about it? Only the "
+        "name is sent. If it should stay private, say no: then it isn't looked at."
+    )
 
 
 def test_what_was_left_stands_apart(tmp_path, registry):  # noqa: F811
@@ -212,6 +227,7 @@ def test_the_languages_get_a_line(tmp_path, registry):  # noqa: F811
         "Node 99, web/.node-version:1: endoflife.date doesn't list this line.",
     ]
     assert answer["findings"][0]["name"] == "18.20.1"
+    assert answer["one_line"] == "1 without support (Node): `/claudna:audit deps` lists them."
 
 
 @pytest.mark.parametrize(
@@ -290,6 +306,7 @@ def test_what_gives_no_answer_is_said_and_the_rest_goes_on(tmp_path, registry): 
         "",
         "For 1 package nobody names an end of support.",
         "Whether a line of react has ended isn't known: endoflife.date gave an answer that can't be read.",
+        KNOWN_FAULTS,
     ]
 
 
@@ -301,6 +318,8 @@ def test_without_a_network_nothing_is_called_current(tmp_path, registry):  # noq
         "",
         "Not looked at",
         "- p0, p1, p10 and 9 more: registry.npmjs.org gave no answer. `npm outdated` answers for them.",
+        "",
+        KNOWN_FAULTS,
     ]
     assert answer["one_line"] == "No package was looked at: registry.npmjs.org gave no answer."
     assert answer["findings"] == []
@@ -313,6 +332,7 @@ def test_nothing_old(tmp_path, registry):  # noqa: F811
         "1 package named by this project, 1 of them current.",
         "",
         "For 1 package nobody names an end of support.",
+        KNOWN_FAULTS,
     ]
     assert answer["one_line"] == "Nothing old among the packages looked at."
 
