@@ -31,6 +31,13 @@ def section(text: str, number: int) -> str:
     return m.group(0)
 
 
+def required_by_publish() -> set[str]:
+    """The frontmatter fields without which `/claudna:publish` refuses a file."""
+    publish = (SKILLS / "publish" / "SKILL.md").read_text(encoding="utf-8")
+    table = publish.split("Validate required fields exist", 1)[1].split("Optional fields:", 1)[0]
+    return set(re.findall(r"^\| `(\w+)` \|", table, re.M))
+
+
 def test_every_archive_move_points_at_section_6() -> None:
     seen, offenders = [], []
     for md in sorted(SKILLS.rglob("*.md")):
@@ -62,10 +69,22 @@ def test_what_a_plan_needs_is_what_publish_and_the_contract_ask() -> None:
     still_open, closed = rest.split(", and at the end ")
     assert set(re.findall(r"`(\w+)`", still_open)) == set(plan["canonical"]) - set(plan["terminal"])
     assert set(re.findall(r"`(\w+)`", closed.split(".")[0])) == set(plan["terminal"])
-    publish = (SKILLS / "publish" / "SKILL.md").read_text(encoding="utf-8")
-    required = publish.split("Validate required fields exist", 1)[1].split("Optional fields:", 1)[0]
-    assert set(re.findall(r"`(\w+):", fields)) == set(re.findall(r"^\| `(\w+)` \|", required, re.M))
+    assert set(re.findall(r"`(\w+):", fields)) == required_by_publish()
     assert "`type: plan`" in fields
+
+
+def test_what_a_retro_report_needs_is_what_publish_and_the_contract_ask() -> None:
+    """The line that writes the report names its frontmatter, so a retro reads no further for it."""
+    retro = (SKILLS / "development-retro" / "SKILL.md").read_text(encoding="utf-8")
+    [line] = [ln for ln in retro.splitlines() if ln.startswith("- For `artifacts` (default): ")]
+    assert "(frontmatter: " in line, line
+    listed = line.split("(frontmatter: ", 1)[1].split(")", 1)[0]
+    assert set(re.findall(r"`(\w+)", listed)) == required_by_publish()
+    value = dict(re.findall(r"`(\w+): ([^`]+)`", listed))
+    # The report is final when it is written, and its source stays unchanged afterwards.
+    statuses = json.loads(CONTRACT.read_text(encoding="utf-8"))["statuses"][value["type"]]
+    assert value["status"] in set(statuses["canonical"]) & set(statuses["terminal"])
+    assert "output-guide" not in line
 
 
 def frontmatter(md: Path) -> dict:
