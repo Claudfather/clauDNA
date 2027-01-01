@@ -773,6 +773,13 @@ def in_one_line(groups: dict, small: list[dict], looked: list[dict], missed: lis
         line = "Nothing old among the packages looked at."
     elif missed:
         whys = {row["why"] for row in project.not_looked_at()}
+        if whys == {NO_SOURCE}:
+            return f"No package was looked at: {NO_SOURCE}. `/claudna:audit deps` asks you about them first."
+        if NO_SOURCE in whys:
+            return (
+                f"No package was looked at. For some of them {NO_SOURCE}: `/claudna:audit deps` asks you about those "
+                "first."
+            )
         return f"No package was looked at: {sorted(whys)[0]}." if len(whys) == 1 else "No package was looked at."
     else:
         return "No package is named by this project."

@@ -433,6 +433,19 @@ def test_without_a_network_nothing_is_called_current(tmp_path, registry):  # noq
     assert answer["findings"] == []
 
 
+def test_the_one_line_says_where_the_names_are_asked_about(tmp_path, registry):  # noqa: F811
+    repo = _project(tmp_path, **{"requirements.txt": "django==5.2\nflask==3.0.0\n"})
+    assert _run(tmp_path, repo, registry, "look")["one_line"] == (
+        "No package was looked at: no file names a source. `/claudna:audit deps` asks you about them first."
+    )
+    (repo / "requirements.txt").write_text("django==5.2\nrequests>=2\n")
+    assert _run(tmp_path, repo, registry, "look")["one_line"] == (
+        "No package was looked at. For some of them no file names a source: `/claudna:audit deps` asks you about those "
+        "first."
+    )
+    assert registry.server.connects == []
+
+
 def test_nothing_old(tmp_path, registry):  # noqa: F811
     registry.npm("ms", "1.0.0")
     answer = _look(tmp_path, _node(tmp_path, ms="1.0.0"), registry)

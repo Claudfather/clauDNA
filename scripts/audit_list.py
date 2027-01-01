@@ -36,6 +36,7 @@ from redact import MASK, redact_text
 TAG = "audit-list"
 LENSES = ("security", "tech-debt", "booby-traps", "docs", "design", "access-path", "data-model")
 LENSES += ("frontend-perf", "system", "cache", "scale", "deps")
+LOOK_AT_PACKAGES = ("deps", "security", "tech-debt")
 LENS = re.compile(r"^Audit: ([a-z-]+)[ \t]*$", re.M)
 STATUS = re.compile(r"(open|left (\d{4}-\d{2}-\d{2}))(, security)?")
 MARK = re.compile(r"([0-9a-f]{6})-([0-9a-f]{10})/(\d+)(?:x(\d+))?")
@@ -214,6 +215,8 @@ def ready_commands(lens: str, session: str, host: str) -> dict[str, str]:
     ready = {"folder": shlex.join([*store, "--host", host, "--label", TAG])}
     if not re.fullmatch(r"[\w.-]+", session):
         ready = {}
+    if lens in LOOK_AT_PACKAGES:
+        ready = {"deps": shlex.join(["python3", "-B", str(PACKAGE / "scripts" / "deps.py"), "read"])} | ready
     for step, more in (("issues", ' --repo "<owner>/<repo>"'), ("page", "")):
         ready[step] = shlex.join([*script, step, "--lens", lens]) + f' --folder "<scratch>"{more}'
     return ready
