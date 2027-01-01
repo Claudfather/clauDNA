@@ -91,8 +91,9 @@ def test_recall_skill_documents_tier_split_and_adaptive_lead():
 
 def test_recall_lists_unconfirmed_notes_as_perhaps_between_the_answers_and_the_drafts():
     recall = RECALL.read_text(encoding="utf-8")
-    headings = re.findall(r"^### (Fleet|Perhaps|Unverified) — ", recall, re.M)
+    headings = re.findall(r"^### (Fleet|Perhaps|Unverified)\b", recall, re.M)
     assert headings == ["Fleet", "Perhaps", "Unverified"]
+    assert "\n### Perhaps, not confirmed as an answer to your question\n" in recall
     [rule] = [line for line in recall.splitlines() if line.startswith("**Perhaps** is ")]
     assert "`data.held_back`" in rule and "`recall-held-back`" in rule
     assert "`- **<title>** — <summary> \\`<path>\\``" in rule
@@ -103,6 +104,12 @@ def test_recall_says_no_notes_only_when_there_is_no_perhaps_either():
     said = [line for line in RECALL.read_text(encoding="utf-8").splitlines() if '**"No prior notes recalled"**' in line]
     assert len(said) == 1
     assert "If `data.notes` and `data.held_back` are both empty, say" in said[0]
+
+
+def test_show_more_lists_no_note_that_stands_under_perhaps():
+    recall = RECALL.read_text(encoding="utf-8")
+    offer = recall.split("### When an explicit question is still unanswered\n")[1].split("\n1. ")[0]
+    assert "List only notes that don't stand under **Perhaps**; if there are none, say so." in offer
 
 
 def test_lookup_tells_how_many_drafts_were_left_out_and_nothing_else_of_them():

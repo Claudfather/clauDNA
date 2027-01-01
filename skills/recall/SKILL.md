@@ -102,7 +102,7 @@ Omit `, <maturity>` when it is empty. Label each tier so the source is unambiguo
 ```
 ### This project — most recent
 ### Fleet — most relevant to "<query>"
-### Perhaps — not confirmed as an answer to your question
+### Perhaps, not confirmed as an answer to your question
 ### Unverified — drafts, not yet reviewed
 ```
 Skip a tier's header entirely when its split is empty — never print a heading with nothing under it. On a **bare** recall (no query), title the fleet header `### Fleet — related to <project>` rather than interpolating an empty `"<query>"`.
@@ -139,7 +139,7 @@ Close with a one-line orientation, not just a dump: point at the single most rel
 
 ### When an explicit question is still unanswered
 
-Only in an interactive session, if Step 0 reported `lookup-choices` in `data.capabilities`, offer to look for a reviewed source. Skip this for bare recall, an answered question, automatic briefings and the fallback. Keep the briefing unchanged.
+Only in an interactive session, if Step 0 reported `lookup-choices` in `data.capabilities`, offer to look for a reviewed source. Skip this for bare recall, an answered question, automatic briefings and the fallback. Keep the briefing unchanged. List only notes that don't stand under **Perhaps**; if there are none, say so.
 
 1. If the user wants a search, reuse the exact query file from Step 1. Keep the same vault and project throughout. Write the Step 0 `data.root` and Step 1 `data.project` into separate files in `<scratch>` with the Write tool. Omit the project flag throughout if there is no project. Validate each lookup envelope and matching `data.query` per claudron-engine.md §2.
 
