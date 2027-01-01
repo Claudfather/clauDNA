@@ -181,3 +181,13 @@ def test_issues_as_the_output_do_not_skip_the_question(lens):
 
 def test_the_report_of_an_automatic_run_holds_the_list_itself(page):
     assert "With `--auto` the list itself stands in the report" in part(page, "## 7. The report")
+
+
+def test_the_short_report_is_saved_like_every_other(page, lens):
+    report = " ".join(part(page, "## 7. The report").split())
+    assert "whole report" not in report, "the short report reads as the lens's last step"
+    assert "as \"Output Targets\" in `docs.md` says" in report, "nothing says that the short report is saved"
+    assert "the answer names its path" in report, "nothing says that the answer names the report's path"
+    assert "With `--output session` there is no file." in report
+    targets = part(lens, "## Output Targets")
+    assert "defaults to `--output artifacts`" in targets and "<artifacts>/00_DOCS_AUDIT.md" in targets

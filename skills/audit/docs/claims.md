@@ -86,4 +86,4 @@ With "none", say `Nothing was changed in <file>.`
 
 ## 7. The report
 
-Per file: the first line of its list, and for each numbered row in a few words its line, what it is about, and whether it was mended or left. Rows of one kind can share a line. When the person named the files, that is the whole report of Step 6. With `--auto` the list itself stands in the report, with the count that `docs.md` asks for.
+Per file: the first line of its list, and for each numbered row in a few words its line, what it is about, and whether it was mended or left. Rows of one kind can share a line. When the person named the files, that is all that the report of Step 6 says. It is saved all the same, as "Output Targets" in `docs.md` says, and the answer names its path. With `--output session` there is no file. With `--auto` the list itself stands in the report, with the count that `docs.md` asks for.

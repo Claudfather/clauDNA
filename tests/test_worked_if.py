@@ -149,6 +149,15 @@ def test_the_retro_answers_only_when_a_plan_is_named():
     assert "## When to Use" in before and "## What to Reflect On" in after
 
 
+def test_a_retro_that_holds_only_the_answer_is_saved_like_every_other():
+    [rule] = [p for p in flat(section()).split(". ") if "no journey to look back on" in p]
+    assert "whole retro" not in rule, "the short retro reads as the skill's last step"
+    where = "It still goes where `--output` says, by default into a file whose path you name."
+    assert where in flat(section()), "nothing says that the short retro is saved"
+    before, *_ = raw(RETRO).partition("## Did the Plan Work?\n")
+    assert "Default (no flag): write the canonical retro report" in before and "then present its path" in before
+
+
 def test_the_retro_selects_and_reads_a_plan_as_the_source_guide_says():
     [rule] = [p for p in section().split("\n\n") if "(../_shared/source-guide.md)" in p]
     for part in ("its checks before the reading", "`docs` for a file, a folder or a plan that a session kept",
