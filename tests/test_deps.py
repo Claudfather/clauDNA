@@ -74,6 +74,7 @@ def test_npm_names_what_the_project_names_and_counts_the_rest(tmp_path):
     repo = _project(tmp_path, **{"package.json": manifest, "package-lock.json": _lock(root=root, **installed)})
     answer = _read(tmp_path, repo)
     assert answer["read"] == ["package-lock.json"]
+    assert [row.pop("n") for row in answer["packages"]] == [1, 2]
     assert answer["packages"] == [
         {"registry": "npm", "name": "jest", "version": "29.7.0", "at": ["package.json:6"], "development": True},
         {"registry": "npm", "name": "react", "version": "17.0.2", "at": ["package.json:3"], "development": False},
@@ -114,12 +115,12 @@ def test_a_package_under_another_name_is_the_real_one(tmp_path):
 @pytest.mark.parametrize(
     ("resolved", "why"),
     [
-        ("https://npm.shop.example/ui/-/ui-1.0.0.tgz", "it comes from another address than the public registry"),
-        (f"{NPM}.shop.example/ui/-/ui-1.0.0.tgz", "it comes from another address than the public registry"),
-        (f"{NPM}@shop.example/ui/-/ui-1.0.0.tgz", "it comes from another address than the public registry"),
-        ("http://registry.npmjs.org/ui/-/ui-1.0.0.tgz", "it comes from another address than the public registry"),
-        ("git+ssh://git@github.com/shop/ui.git#1234567", "it comes from Git"),
-        ("file:../ui", "it comes from a folder or a file"),
+        ("https://npm.shop.example/ui/-/ui-1.0.0.tgz", "from another address than the public registry"),
+        (f"{NPM}.shop.example/ui/-/ui-1.0.0.tgz", "from another address than the public registry"),
+        (f"{NPM}@shop.example/ui/-/ui-1.0.0.tgz", "from another address than the public registry"),
+        ("http://registry.npmjs.org/ui/-/ui-1.0.0.tgz", "from another address than the public registry"),
+        ("git+ssh://git@github.com/shop/ui.git#1234567", "from Git"),
+        ("file:../ui", "from a folder or a file"),
     ],
 )
 def test_a_package_from_elsewhere_is_not_looked_at(tmp_path, resolved, why):
@@ -134,7 +135,7 @@ def test_a_package_without_a_source_is_named_apart(tmp_path):
     answer = _node(tmp_path, ui={"version": "1.0.0"}, ms=_npm("ms", "2.0.0"))
     assert _rows(answer) == [("npm", "ms", "2.0.0")]
     row = {"registry": "npm", "name": "ui", "version": "1.0.0", "at": ["package.json:3"], "development": False}
-    assert answer["source_unknown"] == [row]
+    assert answer["source_unknown"] == [{"n": 2} | row]
 
 
 def test_cargo_names_what_its_own_packages_use(tmp_path):
@@ -181,7 +182,7 @@ source = "git+https://github.com/shop/ledger#1234567"
     answer = _read(tmp_path, _project(tmp_path, **files))
     assert _rows(answer) == [("crates.io", "rand", "0.8.5")]
     assert answer["packages"][0]["at"] == ["Cargo.toml:5"]
-    assert _left_out(answer, "ledger")["why"] == "it comes from Git"
+    assert _left_out(answer, "ledger")["why"] == "from Git"
     assert (answer["named"], answer["brought_along"]) == (2, 2)
 
 
@@ -237,7 +238,7 @@ source = {PYPI}
         (["pyproject.toml:4"], False),
         (["pyproject.toml:9"], True),
     ]
-    assert _left_out(answer, "ledger")["why"] == "it comes from another address than the public registry"
+    assert _left_out(answer, "ledger")["why"] == "from another address than the public registry"
     assert (answer["named"], answer["brought_along"]) == (3, 1)
 
 
@@ -272,7 +273,7 @@ replace example.com/ledger => ../ledger
         ("go", "github.com/Shop/one", "v1.2.0", ["go.mod:5"]),
         ("go", "github.com/gin-gonic/gin", "v1.7.7", ["go.mod:8"]),
     ]
-    assert _left_out(answer, "example.com/ledger")["why"] == "the project puts something else in its place"
+    assert _left_out(answer, "example.com/ledger")["why"] == "the project puts something else there"
     assert (answer["named"], answer["brought_along"]) == (3, 1)
 
 
@@ -294,7 +295,7 @@ ledger @ https://shop.example/ledger.whl
         ("ruff", "0.6.2", ["api/requirements-dev.txt:1"], True),
     ]
     assert _left_out(answer, "idna")["why"] == "no file says which version is in use"
-    assert _left_out(answer, "ledger")["why"] == "it comes from another address than the public registry"
+    assert _left_out(answer, "ledger")["why"] == "from another address than the public registry"
     assert answer["named"] == 5
 
 
@@ -302,7 +303,7 @@ def test_requirements_with_an_address_of_their_own_are_not_looked_at(tmp_path):
     text = "--extra-index-url https://pip.shop.example/simple\nidna==3.4\n"
     answer = _read(tmp_path, _project(tmp_path, **{"requirements.txt": text}))
     assert answer["source_unknown"] == []
-    assert _left_out(answer, "idna")["why"] == "it comes from another address than the public registry"
+    assert _left_out(answer, "idna")["why"] == "from another address than the public registry"
     assert "shop.example" not in json.dumps(answer)
 
 
@@ -311,7 +312,7 @@ def test_a_name_out_of_form_is_only_counted(tmp_path, name):
     answer = _node(tmp_path, **{name: _npm("ui", "1.0.0"), "ms": _npm("ms", "2.0.0")})
     assert _rows(answer) == [("npm", "ms", "2.0.0")]
     row = _left_out(answer, "1 package")
-    assert row["why"] == "its name or version isn't in the registry's form"
+    assert row["why"] == "a name or version out of the registry's form"
     assert name not in json.dumps(answer, ensure_ascii=False).replace("package.json", "")
 
 
@@ -400,8 +401,8 @@ def test_the_languages_that_the_project_pins(tmp_path):
     files = {".nvmrc": "v20.11.1\n", ".python-version": "3.9\n3.12\n", "web/.node-version": "lts/iron\n"}
     answer = _read(tmp_path, _project(tmp_path, **files))
     assert answer["languages"] == [
-        {"name": "nodejs", "version": "20.11.1", "at": [".nvmrc:1"]},
-        {"name": "python", "version": "3.9", "at": [".python-version:1"]},
+        {"n": 1, "name": "nodejs", "version": "20.11.1", "at": [".nvmrc:1"]},
+        {"n": 2, "name": "python", "version": "3.9", "at": [".python-version:1"]},
     ]
 
 

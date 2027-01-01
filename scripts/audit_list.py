@@ -35,7 +35,7 @@ from redact import MASK, redact_text
 
 TAG = "audit-list"
 LENSES = ("security", "tech-debt", "booby-traps", "docs", "design", "access-path", "data-model")
-LENSES += ("frontend-perf", "system", "cache", "scale")
+LENSES += ("frontend-perf", "system", "cache", "scale", "deps")
 LENS = re.compile(r"^Audit: ([a-z-]+)[ \t]*$", re.M)
 STATUS = re.compile(r"(open|left (\d{4}-\d{2}-\d{2}))(, security)?")
 MARK = re.compile(r"([0-9a-f]{6})-([0-9a-f]{10})/(\d+)(?:x(\d+))?")

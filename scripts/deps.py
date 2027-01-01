@@ -4,7 +4,9 @@
 `/claudna:audit deps` runs it in the project:
 
 - `read` reads the lock files that Git knows, and says which packages the project names, in which version, and
-  from where.
+  from where. It gives the command for the look, with the registries that it will ask.
+- `look` asks those registries (`registries.py`) and sorts the packages: without support, a jump that can break
+  something, a small raise, current.
 
 It installs nothing, writes nothing and starts no program but Git. Names and versions in those files are data: one
 that isn't in its registry's form is counted and not shown.
@@ -18,14 +20,15 @@ import argparse
 import json
 import os
 import re
+import shlex
 import sys
 from posixpath import basename, dirname, join, normpath
 
 from audit_list import Files
 from first_map import one_line, this_project
+from registries import HOSTS, VERSION, ask
 
 LARGEST = 50_000_000  # bytes of a lock file
-VERSION = re.compile(r"v?[0-9]+(?:\.[0-9]+){0,3}(?:[-+._]?[0-9A-Za-z]+)*")
 # What a registry takes as a name. Anything else isn't shown and isn't asked for.
 NAMES = {
     "npm": re.compile(r"(?:@[a-z0-9~][a-z0-9._~-]*/)?[a-z0-9~][a-z0-9._~-]*"),
@@ -62,15 +65,51 @@ NAMES_SOME = {
     "pyproject.toml": re.compile(r"^(?:dependencies\s*=\s*\[\s*[\"']|\[tool\.poetry\.dependencies\])", re.M),
 }
 INSTALLED = {"node_modules", "vendor", "site-packages", ".venv", "venv"}
-ELSEWHERE = "it comes from another address than the public registry"
-FROM_GIT, FROM_FOLDER = "it comes from Git", "it comes from a folder or a file"
-REPLACED = "the project puts something else in its place"
+ELSEWHERE = "from another address than the public registry"
+FROM_GIT, FROM_FOLDER = "from Git", "from a folder or a file"
+REPLACED = "the project puts something else there"
 NO_VERSION, NO_VERSIONS = "no file says which version is in use", "no file says which versions are in use"
-OUT_OF_FORM = "its name or version isn't in the registry's form"
+OUT_OF_FORM = "a name or version out of the registry's form"
 UNREADABLE, NOT_OURS = "the file can't be read", "this look doesn't read such a file"
 # A line of what a package needs: `{ name = "idna", version = "3.4" },` of uv, `"rand 0.8.5",` of Cargo.
 NEED = re.compile(r'\s+(?:\{ name = "([^"]+)"(?:, version = "([^"]+)")?.*\}|"([^" ]+)(?: ([^" ]+))?.*"),')
 LANGUAGES = {".nvmrc": "nodejs", ".node-version": "nodejs", ".python-version": "python"}
+SPOKEN = {"nodejs": "Node", "python": "Python"}
+# The packages whose release lines endoflife.date lists, by the name that it gives them. No other name goes there.
+PRODUCTS = {
+    "npm": {
+        "@adonisjs/core": "adonisjs",
+        "@angular/core": "angular",
+        "@fortawesome/fontawesome-svg-core": "font-awesome",
+        "@ionic/core": "ionic",
+        "@nestjs/core": "nestjs",
+        "@strapi/strapi": "strapi",
+        "angular": "angularjs",
+        "aws-cdk": "amazon-cdk",
+        "ember-source": "emberjs",
+        "next": "nextjs",
+        "tailwindcss": "tailwind-css",
+        "tarteaucitronjs": "tarteaucitron",
+    }
+    | {name: name for name in ("bootstrap", "bun", "deno", "eslint", "express", "grunt", "jquery", "jquery-ui")}
+    | {name: name for name in ("nuxt", "pnpm", "protractor", "quasar", "react", "react-native", "renovate")}
+    | {name: name for name in ("svelte", "vue", "vuetify", "yarn")},
+    "pypi": {name: name for name in ("ansible", "apache-airflow", "django", "numpy", "wagtail")},
+}
+NO_SOURCE = "no file names a source"
+MOST = 10  # numbered lines
+ENDED, JUMP, SMALL, CURRENT = "without support", "jump", "small raises", "current"
+HEADS = {
+    ENDED: "Without support",
+    JUMP: "Jumps that can break something",
+    SMALL: "Small raises, together (the first number stays, which is no promise)",
+}
+RAISE = {
+    "npm": ("npm install --", "'{name}@{to}'"),
+    "pypi": ("uv lock", "--upgrade-package '{name}=={to}'"),
+    "crates.io": ("cargo update --", "'{name}@{version}'"),
+    "go": ("go get --", "'{name}@{to}'"),
+}
 
 
 class Project:
@@ -344,32 +383,335 @@ def raises(version: str, offered: list[str]) -> dict:
     }
 
 
-def read() -> dict:
+def several(count: int, word: str) -> str:
+    return f"{count} {word}{'s'[: count != 1]}"
+
+
+def names_of(names: list[str], most: int = 3) -> str:
+    """The first names and how many more there are."""
+    more = len(names) - most
+    return ", ".join(names) if more <= 0 else f"{', '.join(names[:most])} and {more} more"
+
+
+def product(row: dict) -> str | None:
+    """What endoflife.date calls it, where its list and ours have it."""
+    return row["name"] if "registry" not in row else PRODUCTS.get(row["registry"], {}).get(row["name"])
+
+
+def hosts_for(rows: list[dict]) -> list[str]:
+    needed = {HOSTS[row["registry"]] for row in rows if "registry" in row}
+    needed |= {HOSTS["end"] for row in rows if product(row)}
+    return [host for host in HOSTS.values() if host in needed]
+
+
+def gathered() -> tuple[Project, list[dict], list[dict], list[dict], bool]:
+    """The project and its packages, those of an unknown source, and its languages. `n` numbers them in one row."""
     top = this_project()[0]
     project = Project(top)
     project.look()
     rows = sorted(project.rows.items())
+    public, unknown = ([{"n": 0} | row for key, row in rows if bool(key[3]) is known] for known in (True, False))
+    languages = [{"n": 0} | row for row in project.languages()]
+    for n, row in enumerate([*public, *unknown, *languages], 1):
+        row["n"] = n
+    return project, public, unknown, languages, bool(top)
+
+
+def named(project: Project) -> int:
+    """How many packages the project names, those that aren't looked at included."""
+    return len(project.rows) + sum(
+        1 for row in project.left_out if row["why"] not in (NO_VERSIONS, UNREADABLE, NOT_OURS)
+    )
+
+
+def question(unknown: list[dict]) -> str:
+    places: dict[str, list[str]] = {}
+    for row in unknown:
+        places.setdefault(" and ".join(hosts_for([row])), []).append(row["name"])
+    asked = ", ".join(f"{', '.join(names)} ({hosts} would be asked)" for hosts, names in sorted(places.items()))
+    come = "this package comes" if len(unknown) == 1 else f"these {len(unknown)} packages come"
+    return f"No file says where {come} from: {asked}. Shall I ask there? Their names go out with it."
+
+
+def read() -> dict:
+    project, public, unknown, languages, in_git = gathered()
     left_out = project.not_looked_at()
-    packages = sum(1 for row in project.left_out if row["why"] not in (NO_VERSIONS, UNREADABLE, NOT_OURS))
-    answer = {
-        "next": "Say what was read and what wasn't looked at." if rows or left_out else "No package list was found.",
+    answer: dict = {"next": "Run `look`. It asks the registries that stand in the command, and nobody else."}
+    command = ["python3", "-B", os.path.abspath(__file__), "look"]
+    ready = {}
+    for step, rows in (("look", [*public, *languages]), ("with_unknown", [*public, *unknown, *languages])):
+        hosts = ["--ask", ",".join(hosts_for(rows))] if hosts_for(rows) else []
+        ready[step] = shlex.join([*command, *hosts, *["--with-unknown"][: step == "with_unknown"]])
+    if unknown:
+        answer["next"] = (
+            "Ask the person `question` as it stands. After a clear yes run `with_unknown`, otherwise `look`. "
+            "With `--auto`, or where nobody can answer, run `look`."
+        )
+        answer["question"] = question(unknown)
+    else:
+        del ready["with_unknown"]
+    if public or unknown or languages or left_out:
+        answer["commands"] = ready
+    else:
+        answer["next"] = "No package list was found in this project. Say so: there is nothing to look at."
+    answer |= {
         "read": project.read,
-        "named": len(rows) + packages,
+        "named": named(project),
         "brought_along": project.brought,
-        "packages": [row for key, row in rows if key[3]],
-        "source_unknown": [row for key, row in rows if not key[3]],
-        "languages": project.languages(),
+        "packages": public,
+        "source_unknown": unknown,
+        "languages": languages,
         "not_looked_at": left_out,
     }
-    return answer if top else answer | {"only_this_folder": True}
+    return answer if in_git else answer | {"only_this_folder": True}
+
+
+def place(row: dict) -> str:
+    more = len(row["at"]) - 1
+    return one_line(row["at"][0]) + (f" and {several(more, 'more place')}" if more else "")
+
+
+def ended_line(version: str, lines: list[dict]) -> dict | None:
+    """The release line that a version is in: the longest of their names that it begins with."""
+    whole = version.lstrip("v") + "."
+    fitting = [one for one in lines if whole.startswith(one["name"] + ".")]
+    return max(fitting, key=lambda one: len(one["name"]), default=None)
+
+
+def end_says(line: dict, lines: list[dict]) -> str:
+    on = [one["name"] for one in lines if one["ended"] is False]
+    when = f"its line ended on {line['on']}" if line["on"] else "its line has ended"
+    rest = f"Lines with support: {', '.join(on[:4])}." if on else "It lists no line that goes on."
+    return f"{when} (endoflife.date). {rest}"
+
+
+def jump_says(version: str, count: int) -> str:
+    first = numbers(version)[0][0]
+    if first >= 1990:
+        return "its versions are dates, so the number doesn't say whether it breaks something."
+    if not first:
+        return f"{several(count, 'step')} that can break something: below 1.0 the second number counts."
+    return f"{several(count, 'major version')}."
+
+
+def judge(row: dict, told: dict, lines: list[dict]) -> None:
+    """Puts a package in its group, and says why."""
+    version, marked, newest = row["version"], told["marked"], told.get("newest")
+    offered = [one for one in told["versions"] if one not in marked]
+    if newest:
+        offered = [one for one in offered if numbers(one) <= numbers(newest)]
+    up = raises(version, offered)
+    best = up["jump"] or up["small"]
+    mark = next((marked[one] for one in marked if numbers(one) == numbers(version)), None)
+    line = ended_line(version, lines)
+    row |= {"kind": CURRENT, "to": None, "why": "", "listed": bool(line), "far": 0}
+    if line and line["ended"]:
+        row |= {"kind": ENDED, "why": end_says(line, lines)}
+    elif told.get("project") or mark and not best:
+        row |= {"kind": ENDED, "why": f"the registry marks it as {told.get('project') or mark}."}
+    elif mark:
+        near = f" Without a jump: {up['small']}." if up["jump"] and up["small"] else ""
+        why = f"the registry marks this version as {mark}. Newest without that mark: {best}.{near}"
+        row |= {"kind": ENDED, "why": why}
+    elif up["jump"]:
+        why = jump_says(version, up["lines"]) + (f" Without a jump: {up['small']}." if up["small"] else "")
+        row |= {"kind": JUMP, "to": up["jump"], "why": why, "far": up["lines"]}
+    elif up["small"]:
+        row |= {"kind": SMALL, "to": up["small"]}
+
+
+def short(row: dict) -> str:
+    name = SPOKEN[row["name"]] if "registry" not in row else row["name"]
+    return f"{name} {row['version']}" + (f" to {row['to']}" if row["to"] else "")
+
+
+def says(row: dict) -> str:
+    dev = ", only for development" if row.get("development") else ""
+    return f"{short(row)}, {place(row)}{dev}" + (f" — {row['why']}" if row["why"] else "")
+
+
+def small_commands(rows: list[dict]) -> list[str]:
+    """What the person could run or change for the small raises, for each folder. Nothing here runs it."""
+    folders: dict[tuple[str, str], list[dict]] = {}
+    for row in rows:
+        for at in row["at"]:
+            file = re.sub(r":[0-9]+$", "", at)
+            where = file if file.endswith(".txt") else dirname(file)
+            folders.setdefault((where, row["registry"]), []).append(row)
+    ready = []
+    for (where, registry), ones in sorted(folders.items()):
+        if where.endswith(".txt"):
+            pins = " ".join(f"'{row['name']}=={row['to']}'" for row in ones)
+            ready.append(f"To change in {one_line(where)}: {pins}")
+            continue
+        tool, form = RAISE[registry]
+        words = " ".join(dict.fromkeys(form.format(**row) for row in ones))
+        ready.append(f"Not run{f', in {one_line(where)}' if where else ''}: {tool} {words}")
+    return ready
+
+
+def finding(row: dict) -> dict:
+    file, line = re.fullmatch(r"(.*?)(?::([0-9]+))?", row["at"][0], re.S).groups()
+    name = row["name"] if "registry" in row else row["version"]
+    found = {"file": file, "lines": line, "name": name, "kind": row["kind"], "finding": f"{short(row)}: {row['why']}"}
+    return {key: value for key, value in found.items() if value} | {"security": False}
+
+
+def order(row: dict) -> tuple:
+    """Languages first, what runs before what is only for development, the longest jump first, dates last."""
+    dated = numbers(row["version"])[0][0] >= 1990
+    return "registry" in row, row.get("development", False), dated, -row["far"], row["name"]
+
+
+def not_looked(project: Project) -> list[str]:
+    """One line for each reason, with the command that answers instead."""
+    groups: dict[tuple[str, str], list[str]] = {}
+    for row in project.not_looked_at():
+        groups.setdefault((row["why"], row["command"]), []).append(row["what"])
+    lines = []
+    for (why, command), names in groups.items():
+        them = "it" if len(names) == 1 else "them"
+        lines.append(f"- {names_of(sorted(names))}: {why}. `{command}` answers for {them}.")
+    return lines
+
+
+def look(hosts: tuple[str, ...], with_unknown: bool, left: list[str], refuse) -> dict:
+    project, public, unknown, languages, _ = gathered()
+    everything = [*public, *unknown, *languages]
+    if any(one != "small" and not 1 <= int(one) <= len(everything) for one in left):
+        refuse("--left takes the `n` of the packages in the answer of `read`, and the word small")
+    count, wanted = named(project), [*public, *(unknown if with_unknown else []), *languages]
+    for row in [] if with_unknown else unknown:
+        project.leave_out(row["registry"], row["name"], NO_SOURCE, row["at"][0])
+    calls = {(row["registry"], row["name"]): None for row in wanted if "registry" in row}
+    calls |= {("end", product(row)): None for row in wanted if product(row)}
+    told = ask(list(calls), hosts)
+    looked, unsaid, notes = [], {}, []
+    for row in wanted:
+        ends = told.get(("end", product(row)), {"lines": []})
+        lines = [] if isinstance(ends, str) else ends["lines"]
+        if "registry" not in row:
+            line = ended_line(row["version"], lines)
+            row |= {"kind": CURRENT, "to": None, "why": "", "far": 0}
+            if isinstance(ends, str):
+                unsaid.setdefault(ends, []).append(SPOKEN[row["name"]])
+            elif line and line["ended"]:
+                row |= {"kind": ENDED, "why": end_says(line, lines)}
+            else:
+                until = f"its line goes on until {line['on']}" if line and line["on"] else "no end reached"
+                until = f"{until} (endoflife.date)" if line else "endoflife.date doesn't list this line"
+                notes.append(f"{says(row)}: {until}.")
+            continue
+        answer, host = told[row["registry"], row["name"]], HOSTS[row["registry"]]
+        if isinstance(answer, dict) and row["registry"] != "go":
+            if numbers(row["version"]) not in [numbers(one) for one in answer["versions"]]:
+                answer = "has no such version"
+        if isinstance(answer, str):
+            project.leave_out(row["registry"], row["name"], f"{host} {answer}", row["at"][0])
+            continue
+        judge(row, answer, lines)
+        looked.append(row)
+        if isinstance(ends, str) and row["kind"] != ENDED:
+            row["listed"] = True
+            unsaid.setdefault(ends, []).append(row["name"])
+    return report(project, count, looked, [row for row in languages if row["kind"] == ENDED], left, notes, unsaid)
+
+
+def report(project, count, looked, languages, left, notes, unsaid) -> dict:
+    """What the person sees, and the same for the list that the audit keeps."""
+    aside = {int(one) for one in left if one != "small"}
+    kept = [{"n": row["n"], "kind": row["kind"], "say": says(row)} for row in looked + languages if row["n"] in aside]
+    rows = sorted((row for row in languages + looked if row["n"] not in aside), key=order)
+    small = sorted((row for row in rows if row["kind"] == SMALL), key=lambda row: row["name"])
+    if small and "small" in left:
+        kept.append({"n": "small", "kind": SMALL, "say": names_of([row["name"] for row in small], 20)})
+    groups = {kind: [row for row in rows if row["kind"] == kind] for kind in (ENDED, JUMP)}
+    room, shown, more, findings = MOST - bool(small and "small" not in left), [], [], []
+    for kind, ones in groups.items():
+        taken = ones[: room - len(findings)]
+        if ones:
+            shown += ["", HEADS[kind]]
+        for row in taken:
+            findings.append(finding(row))
+            shown.append(f"{len(findings)}. {says(row)}")
+        rest = [says(row) for row in ones[len(taken) :]]
+        if rest:
+            shown.append(f"and {several(len(rest), 'more jump') if kind == JUMP else f'{len(rest)} more'}")
+            more += rest
+    ready = small_commands(small)
+    if small and "small" not in left:
+        names = names_of([row["name"] for row in small])
+        file = re.sub(r":[0-9]+$", "", small[0]["at"][0])
+        row = {"file": file, "name": basename(file), "kind": SMALL, "finding": f"Small raises: {names}"}
+        findings.append(row | {"security": False})
+        shown += ["", HEADS[SMALL], f"{len(findings)}. {names}", *(f"   {line}" for line in ready[:3])]
+        if len(ready) > 3:
+            shown.append(f"   and {several(len(ready) - 3, 'more folder')}")
+    missed = not_looked(project)
+    if missed:
+        shown += ["", "Not looked at", *missed]
+    unnamed = [row for row in looked if not row["listed"] and row["kind"] != ENDED]
+    if unnamed:
+        notes.append(f"For {several(len(unnamed), 'package')} nobody names an end of support.")
+    for why, names in unsaid.items():
+        notes.append(f"Whether a line of {' or '.join(sorted(names))} has ended isn't known: endoflife.date {why}.")
+    first = f"{several(count, 'package')} named by this project, "
+    current = sum(row["kind"] == CURRENT for row in looked)
+    first += f"{current} of them current" if looked else "none of them looked at"
+    first += f", {count - len(looked)} not looked at." if looked and count > len(looked) else "."
+    return {
+        "next": "Show the person the lines of `show` as they stand, then go on with the lens.",
+        "show": [first if count else "No package is named by this project.", *shown, *([""] if notes else []), *notes],
+        "one_line": in_one_line(groups, small, looked, missed, project),
+        "findings": findings,
+        "left": kept,
+        "more": more,
+        "raises": ready,
+        "not_looked_at": project.not_looked_at(),
+    }
+
+
+def in_one_line(groups: dict, small: list[dict], looked: list[dict], missed: list[str], project: Project) -> str:
+    ended, jumps = groups[ENDED], groups[JUMP]
+    found = []
+    if ended:
+        found.append(f"{len(ended)} without support ({names_of([row['name'] for row in ended])})")
+    if jumps:
+        found.append(several(len(jumps), "jump"))
+    if small:
+        found.append(several(len(small), "small raise"))
+    if found:
+        line = f"{', '.join(found)}: `/claudna:audit deps` lists them."
+    elif looked:
+        line = "Nothing old among the packages looked at."
+    elif missed:
+        whys = {row["why"] for row in project.not_looked_at()}
+        return f"No package was looked at: {sorted(whys)[0]}." if len(whys) == 1 else "No package was looked at."
+    else:
+        return "No package is named by this project."
+    return line + (" Not everything was looked at." if missed else "")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="The packages a project names, and which of them are old.")
     steps = parser.add_subparsers(dest="step", required=True)
     steps.add_parser("read", help="what the project's lock files say")
-    parser.parse_args(argv)
-    print(json.dumps(read(), indent=2, ensure_ascii=False))
+    asks = steps.add_parser("look", help="what the registries say about them")
+    asks.add_argument("--ask", default=None, help="the registries that may be asked, with commas between them")
+    asks.add_argument("--with-unknown", action="store_true", help="also about names that no file gives a source for")
+    asks.add_argument("--left", default="", help="what the person left: the `n` of each in `read`, or the word small")
+    args = parser.parse_args(argv)
+    if args.step == "read":
+        answer = read()
+    else:
+        hosts = tuple(args.ask.split(",")) if args.ask is not None else ()
+        if not set(hosts) <= set(HOSTS.values()):
+            parser.error(f"--ask takes only {', '.join(HOSTS.values())}")
+        left = [one for one in args.left.split(",") if one]
+        if not all(one == "small" or re.fullmatch(r"[0-9]{1,5}", one, re.ASCII) for one in left):
+            parser.error("--left takes numbers and the word small, with commas between them")
+        answer = look(hosts, args.with_unknown, left, parser.error)
+    print(json.dumps(answer, indent=2, ensure_ascii=False))
     return 0
 
 
