@@ -187,7 +187,7 @@ If verification exposes a lapsed exemption, silent safeguard or a CI failure app
 
 Push the tested branch and open one PR within the authorized scope. Before creation record repository, branch, expected head and action identity. On an unknown result look up that branch and head. Adopt a unique match or hold. Never repeat an uncertain creation. Include the source reference permitted for public use, scope, exclusions, actual verification, the plan-and-change table from Step 6, open checks and visual evidence decision. Read back the open PR and verify the remote head equals the tested commit. Missing push or PR authority leaves a local handoff with the unmet step.
 
-Where Step 5 keeps a plan's text out, the plan-and-change table in the PR names the steps by number, with no text or quotation from the plan in any column, and says where the person finds the full table. On screen and in the `--auto` result the table stays full.
+Where Step 5 keeps a plan's text out, the plan-and-change table in the PR names the steps by number, with no text, name or quotation from the plan in any column, so a reason names only what the change holds, and says where the person finds the full table. On screen and in the `--auto` result the table stays full.
 
 - **Composed or partial work** — reference the parent without closing keywords. Keep the parent and its remaining criteria open. Deliver owns integrated completion and authorized archival.
 - **Complete standalone GitHub issue** — only for its entire verified scope, use the issue's normal closing reference and remove the authorized in-progress label. A label change is separate from the merge.

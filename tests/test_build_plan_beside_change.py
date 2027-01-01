@@ -52,7 +52,8 @@ def test_a_plan_outside_the_repository_lends_nothing_to_what_is_public():
 def test_the_table_in_such_a_pull_request_names_steps_by_number():
     pr = step("Step 7: Open the PR")
     assert "Where Step 5 keeps a plan's text out, the plan-and-change table in the PR names the steps by number" in pr
-    assert "with no text or quotation from the plan in any column, and says where the person finds the full table." in pr
+    assert ("with no text, name or quotation from the plan in any column, so a reason names only what the change "
+            "holds, and says where the person finds the full table.") in pr
     assert "On screen and in the `--auto` result the table stays full." in pr
 
 
