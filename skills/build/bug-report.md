@@ -69,7 +69,7 @@ A layout, a timing, a wording: say that no test shows it, and name what you look
 
 ## The pull request
 
-Steps 6 to 9 then apply, with the tests around the fault in place of a plan's checklist. The description holds two lines, in your own words:
+Steps 6 to 9 then apply, with the tests around the fault in place of a plan's checklist. A report has no steps, so it gets no plan-and-change table: none in a message, none in the description, and no `plan_vs_change` or `unplanned` in the result. The description holds two lines, in your own words:
 
 ```text
 Made to happen: <how>.

@@ -162,7 +162,7 @@ Use the assigned isolated branch or create `implement/<slug>` from the selected 
 
 ### Step 6: Verify
 
-**A. Deliverable Audit** — Account for each assigned criterion with evidence or report the gap. Keep shared plan status unchanged. Fix gaps. Never reword a step of the plan; ticking it or setting status is not rewording. Then set the plan beside the change and present it to the person, one row for each step or criterion assigned to this build:
+**A. Deliverable Audit** — Account for each assigned criterion with evidence or report the gap. Keep shared plan status unchanged. Fix gaps. Once the challenge round is over, never reword a step of the plan; ticking it or setting status is not rewording. Then set the plan beside the change and present it to the person, one row for each step or criterion assigned to this build (not for a bug report: it has no steps and gets neither this table nor the list under it):
 
 `| Plan step | In the change | Evidence |`, where "In the change" is `as planned`, `done another way: what, and why`, or `not done: why`. Done another way is an answer, not a fault.
 
@@ -185,13 +185,13 @@ If verification exposes a lapsed exemption, silent safeguard or a CI failure app
 
 ### Step 7: Open the PR
 
-Push the tested branch and open one PR within the authorized scope. Before creation record repository, branch, expected head and action identity. On an unknown result look up that branch and head. Adopt a unique match or hold. Never repeat an uncertain creation. Include the source reference permitted for public use, scope, exclusions, actual verification, the plan-and-change table from Step 6, open checks and visual evidence decision. Read back the open PR and verify the remote head equals the tested commit. Missing push or PR authority leaves a local handoff with the unmet step.
+Push the tested branch and open one PR within the authorized scope. Before creation record repository, branch, expected head and action identity. On an unknown result look up that branch and head. Adopt a unique match or hold. Never repeat an uncertain creation. Include the source reference permitted for public use, scope, exclusions, actual verification, the plan-and-change table from Step 6, open checks and visual evidence decision. Bring the table and the list under it up to date with the tested commit before they go in. Read back the open PR and verify the remote head equals the tested commit. Missing push or PR authority leaves a local handoff with the unmet step.
 
-Where Step 5 keeps a plan's text out, the plan-and-change table in the PR names the steps by number, with no text, name or quotation from the plan in any column, so a reason names only what the change holds, and says where the person finds the full table. On screen and in the `--auto` result the table stays full.
+Where Step 5 keeps a plan's text out, the plan-and-change table in the PR names the steps by number, with no text, name or quotation from the plan in any column, so a reason names only what the change holds, and says in words, without a path or file name, where the person finds the full table. On screen and in the `--auto` result the table stays full.
 
-- **Composed or partial work** — reference the parent without closing keywords. Keep the parent and its remaining criteria open. Deliver owns integrated completion and authorized archival.
-- **Complete standalone GitHub issue** — only for its entire verified scope, use the issue's normal closing reference and remove the authorized in-progress label. A label change is separate from the merge.
-- **Complete standalone editable project plan** — prepare the authorized status, PR reference and terminal frontmatter per `../_shared/documentation-standard.md` §6. When this makes a standalone plan doc due for archiving, include `git mv`, terminal status and link updates in a single commit on the same PR. Retest, push and read back any changed head before handoff. Subsequent fixes follow the archived paths.
+- **Composed or partial work** — reference the parent, only where it is an issue of this repository, without closing keywords. Keep the parent and its remaining criteria open. Deliver owns integrated completion and authorized archival.
+- **Complete standalone GitHub issue** — only for its entire verified scope, use the issue's normal closing reference, only for an issue of this repository, and remove the authorized in-progress label. A label change is separate from the merge.
+- **Complete standalone editable project plan** — prepare the authorized status, PR reference and terminal frontmatter per `../_shared/documentation-standard.md` §6. Only a plan file committed in this repository is archived; any other stays where it is and is never added to a commit. When this makes a standalone plan doc due for archiving, include `git mv`, terminal status and link updates in a single commit on the same PR. Retest, push and read back any changed head before handoff. Subsequent fixes follow the archived paths.
 
 **Canonical artifact exception:** authorized source edits stay at the selected
 artifact path, terminal in place; do not stage that private file into the code PR
