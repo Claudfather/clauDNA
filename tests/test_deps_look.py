@@ -10,7 +10,7 @@ import sys
 
 import pytest
 from test_deps import SCRIPT, _lock, _npm, _project, _read
-from test_first_map import _env
+from test_first_map import _env, _write
 from test_registries import certificate, registry  # noqa: F401  fixtures
 
 NPM, PYPI, END = "registry.npmjs.org", "pypi.org", "endoflife.date"
@@ -716,3 +716,45 @@ def test_the_closing_takes_the_findings_as_they_are(tmp_path, registry):  # noqa
     answer = json.loads(done.stdout)
     assert done.returncode == 0 and "error" not in answer, done.stdout + done.stderr
     assert any("react" in line for line in answer["show"]) and "keep" in answer
+
+
+def test_a_module_without_a_tagged_version_is_not_looked_at(tmp_path, registry):  # noqa: F811
+    registry.go("x.example/exp")
+    registry.go("x.example/pay", "v1.0.0")
+    lines = ["module x.example/y", "", "require x.example/exp v0.0.0-20240102150405-0123456789ab"]
+    repo = _project(tmp_path, **{"go.mod": "\n".join([*lines, "require x.example/pay v1.0.0"]) + "\n"})
+    answer = _yes(tmp_path, repo, registry)
+    assert answer["show"][0] == "2 packages named by this project, 1 of them current, 1 not looked at."
+    assert "- x.example/exp: proxy.golang.org lists no tagged version. `go list -m -u all` answers for it." in (
+        answer["show"]
+    )
+    assert answer["one_line"] == "Nothing old among the packages looked at. Not everything was looked at."
+
+
+def test_the_one_line_says_that_an_end_of_support_is_not_known(tmp_path, registry):  # noqa: F811
+    root = {"dependencies": {"express": "^5"}}
+    lock = _lock(root=root, **{"node_modules/express": _npm("express", "5.2.1")})
+    registry.npm("express", "5.2.1")
+    repo = _project(tmp_path, **{"package-lock.json": lock, "package.json": json.dumps(root), ".nvmrc": "22\n"})
+    answer = _look(tmp_path, repo, registry)
+    unknown = [line for line in answer["show"] if line.startswith("Whether a line of Node or express has ended")]
+    assert len(unknown) == 1
+    assert answer["one_line"] == f"Nothing old among the packages looked at. {unknown[0]}"
+
+
+def test_the_list_says_when_only_one_folder_was_read(tmp_path, registry):  # noqa: F811
+    folder = tmp_path / "plain"
+    _write(folder, "go.mod", "module x.example/y\n\nrequire x.example/pay v1.0.0\n")
+    registry.go("x.example/pay", "v1.0.0")
+    said = "This folder isn't under Git, so only its own files were read."
+    assert said in _yes(tmp_path, folder, registry)["show"]
+    repo = _project(tmp_path, **{"go.mod": "module x.example/y\n\nrequire x.example/pay v1.0.0\n"})
+    assert said not in _yes(tmp_path, repo, registry)["show"]
+
+
+def test_a_version_range_written_like_a_version(tmp_path, registry):  # noqa: F811
+    registry.pypi("idna", "3.4")
+    repo = _project(tmp_path, **{"requirements.txt": "acme-stock==1.2.*\nidna==3.4\n"})
+    answer = _yes(tmp_path, repo, registry)
+    assert "- 1 package: a name or version out of the registry's form." in answer["show"]
+    assert TRUST not in answer["show"]

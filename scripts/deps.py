@@ -70,6 +70,8 @@ INSTALLED = {"node_modules", "vendor", "site-packages", ".venv", "venv"}
 ELSEWHERE = "from another address than the public registry"
 FROM_GIT, FROM_FOLDER = "from Git", "from a folder or a file"
 REPLACED = "the project puts something else there"
+WHICH = "the file doesn't say which address a package comes from"
+ONLY_HERE = "This folder isn't under Git, so only its own files were read."
 NO_VERSION, NO_VERSIONS = "no file says which version is in use", "no file says which versions are in use"
 OUT_OF_FORM = "a name or version out of the registry's form"
 UNREADABLE, NOT_OURS = "the file can't be read", "this look doesn't read such a file"
@@ -131,6 +133,7 @@ class Project:
         self.left_out: list[dict] = []
         self.quiet: set[str] = set()  # registries whose tools aren't named: they would send a name that stays here
         self.texts: dict[str, str] = {}
+        self.locked: dict[str, dict] = {}  # what the uv.lock of a folder says: each version's source, by package
 
     def text(self, name: str) -> str:
         """A file of the project, or nothing where there is no such file or it is too large."""
@@ -138,7 +141,7 @@ class Project:
             path = os.path.join(self.top, name)
             try:
                 small = name in self.names and os.path.getsize(path) <= LARGEST
-                with open(path if small else os.devnull, encoding="utf-8", errors="replace") as handle:
+                with open(path if small else os.devnull, encoding="utf-8-sig", errors="replace") as handle:
                     self.texts[name] = handle.read()
             except OSError:
                 self.texts[name] = ""
@@ -160,13 +163,13 @@ class Project:
         """One package that the project names. `source` is "public", None where no file says it, or the reason why
         it isn't looked at."""
         if not isinstance(name, str) or len(name) > 214 or not NAMES[registry].fullmatch(name):
-            return self.leave_out(registry, "", OUT_OF_FORM, at.split(":")[0])
+            return self.leave_out(registry, "", OUT_OF_FORM, at.split(":")[0], unasked=source != "public")
         if source not in ("public", None):
             return self.leave_out(registry, name, source, at, unasked=True)
         if version == "":
             return self.leave_out(registry, name, NO_VERSION, at, unasked=source is None)
         if not isinstance(version, str) or len(version) > 64 or not VERSION.fullmatch(version):
-            return self.leave_out(registry, "", OUT_OF_FORM, at.split(":")[0])
+            return self.leave_out(registry, "", OUT_OF_FORM, at.split(":")[0], unasked=source != "public")
         row = {"registry": registry, "name": name, "version": version, "at": [], "development": True}
         row = self.rows.setdefault((registry, name, version, source or ""), row)
         row["at"] = sorted({*row["at"], at})
@@ -188,9 +191,11 @@ class Project:
                     named.add(key)
                     if row.get("link"):
                         continue  # a part of this project
-                    source = self.npm_source(row.get("resolved"))
+                    version = row.get("version", "")
+                    address = version if ":" in str(version) else None  # npm 6 writes it in place of the version
+                    source = self.npm_source(row.get("resolved", address))
                     at = self.place(manifest, rf'"{re.escape(name)}"\s*:')
-                    self.add("npm", row.get("name", name), row.get("version", ""), source, at, kind[:3] == "dev")
+                    self.add("npm", row.get("name", name), version, source, at, kind[:3] == "dev")
         installed = {key for key, row in packages.items() if "node_modules" in key.split("/") and not row.get("link")}
         self.brought += len(installed - named)
 
@@ -250,14 +255,27 @@ class Project:
                         line = rf"(?i)[\"']{written}(?![\w.-])"
                     places = {self.place(path, line) for path in self.names if self.below(path, folder, manifest)}
                     at = sorted(place for place in places if ":" in place) or [lock]
-                    source = "public" if block["source"].startswith(public) else ELSEWHERE
-                    if re.match(r"git\+|\{ git = ", block["source"]):
-                        source = FROM_GIT
-                    elif re.match(r"\{ (?:path|directory|editable|virtual) = ", block["source"]):
-                        source = FROM_FOLDER
+                    source = self.block_source(block["source"], public)
                     for place in at if source == "public" else at[:1]:
                         self.add(registry, name, block["version"], source, place, dev)
         self.brought += len(blocks) - len(ours) - len(named)
+        for block in blocks if registry == "pypi" else []:
+            source = self.block_source(block["source"], public)
+            self.locked.setdefault(folder, {}).setdefault(block["name"], {})[block["version"]] = source
+
+    @staticmethod
+    def block_source(written: str, public: tuple[str, ...]) -> str:
+        if re.match(r"git\+|\{ git = ", written):
+            return FROM_GIT
+        if re.match(r"\{ (?:path|directory|editable|virtual) = ", written):
+            return FROM_FOLDER
+        return "public" if written.startswith(public) else ELSEWHERE
+
+    @staticmethod
+    def above(name: str) -> list[str]:
+        """The folders that a file is in, from the top one down."""
+        parts = name.split("/")[:-1]
+        return ["/".join(parts[:end]) for end in range(len(parts) + 1)]
 
     @staticmethod
     def below(path: str, folder: str, manifest: str) -> bool:
@@ -296,19 +314,55 @@ class Project:
         lines = [re.split(r"(?:^|\s)#", line)[0].strip() for line in self.text(name).split("\n")]
         own = any(re.match(r"(?:-i|-f|--index-url|--extra-index-url|--find-links)\b", line) for line in lines)
         dev = bool(re.search(r"dev|test|lint|doc", basename(name)))
-        continued, pins = False, []
+        continued, pins, locked = False, [], {}
+        for folder in self.above(name):
+            locked |= self.locked.get(folder, {})
         for number, line in enumerate(lines, 1):
             starts, continued = not continued, line.endswith("\\")
+            line, at = re.sub(r"^(?:-e|--editable)(?:\s+|=)", "", line), f"{name}:{number}"
+            if not starts or not line or line.startswith("-"):
+                continue
             need = re.match(r"([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(.*)", line)
-            if not starts or not need or re.match(r"[\w.+-]+:", line):
+            address = need[2][1:].strip() if need and need[2].startswith("@") else line
+            source = self.address_source(address)
+            if address is line and source:
+                if not re.fullmatch(r"(?:file:)?\./?(?:\[[^\]]*\])?", line):  # that is this project itself
+                    egg = re.search(r"(?:^|&)egg=([\w.-]+)", line.partition("#")[2])
+                    package = re.sub(r"[-_.]+", "-", egg[1]).lower() if egg else ""
+                    if not NAMES["pypi"].fullmatch(package):
+                        package = f"line {number} of {one_line(name)}"
+                    if package not in locked:
+                        self.leave_out("pypi", package, source, at, unasked=True)
+                continue
+            if not need:
+                self.leave_out("pypi", "", OUT_OF_FORM, name, unasked=True)
                 continue
             pin = re.match(r"===?\s*([^\s;,\\]+)\s*(?:$|[;\\]|--)", need[2])
-            source = ELSEWHERE if own or need[2].startswith("@") else None
-            package = re.sub(r"[-_.]+", "-", need[1]).lower()
-            self.add("pypi", package, pin[1] if pin else "", source, f"{name}:{number}", dev)
+            package, version = re.sub(r"[-_.]+", "-", need[1]).lower(), pin[1] if pin else ""
+            source = source or (WHICH if own else None)
+            if package in locked:
+                known = locked[package]
+                if version in known or not version:  # the lock file has said it: a further place of the same package
+                    row = self.rows.get(("pypi", package, version, "public"))
+                    if row:
+                        row["at"] = sorted({*row["at"], at})
+                    continue
+                source = next((one for one in known.values() if one != "public"), "public")
+            self.add("pypi", package, version, source, at, dev)
             pins.append(pin)
         if pins and not any(pins):  # nothing to compare, so no question comes that shows the names first
             self.quiet.add("pypi")
+
+    @staticmethod
+    def address_source(text: str) -> str | None:
+        """Where a package comes from that a line of a requirements file names by an address or a folder."""
+        if text.startswith("git+"):
+            return FROM_GIT
+        if re.match(r"[\w.+-]+:", text):
+            return FROM_FOLDER if text.startswith("file:") else ELSEWHERE
+        first = re.split(r"[\s;\[]", text)[0]
+        folder = "/" in first or first.startswith(".") or first.endswith((".whl", ".zip", ".tar.gz", ".tgz"))
+        return FROM_FOLDER if folder else None
 
     def languages(self) -> list[dict]:
         found = []
@@ -324,14 +378,12 @@ class Project:
             if basename(name) not in LOCKS or not NAMES_SOME[basename(name)].search(self.text(name)):
                 continue
             registry, locks = LOCKS[basename(name)]
-            parts = name.split("/")[:-1]
-            above = {"/".join(parts[:end]) for end in range(len(parts) + 1)}
-            if not any(basename(other) in locks and dirname(other) in above for other in self.names):
-                self.leave_out(registry, one_line(name), NO_VERSIONS, one_line(name))
+            if not any(basename(other) in locks and dirname(other) in self.above(name) for other in self.names):
+                self.leave_out(registry, one_line(name), NO_VERSIONS, one_line(name), unasked=True)
 
     def look(self) -> None:
         readers = {"package-lock.json": self.npm, "Cargo.lock": self.cargo, "uv.lock": self.uv, "go.mod": self.go}
-        for name in self.names:
+        for name in sorted(self.names, key=lambda name: basename(name) != "uv.lock"):  # it speaks for the others
             last, shown = basename(name), one_line(name)
             reader = readers.get(last)
             if re.fullmatch(r"(?:.*/)?(?:requirements[\w.-]*|requirements/[\w.-]+)\.txt", name, re.ASCII):
@@ -543,7 +595,8 @@ def read() -> dict:
     if public or unknown or languages or left_out:
         answer["commands"] = ready
     else:
-        answer["next"] = "No package list was found in this project. Say so: there is nothing to look at."
+        where = "" if in_git else f" {ONLY_HERE}"
+        answer["next"] = f"No package list was found in this project.{where} Say so: there is nothing to look at."
     answer |= {
         "read": project.read,
         "named": named(project),
@@ -680,7 +733,7 @@ def not_looked(project: Project) -> list[str]:
 
 def look(hosts: tuple[str, ...], shown: str | None, private: str | None, left: list[str], refuse) -> dict:
     """`shown` is the mark of the list that the person said yes to, `private` the numbers they kept out of it."""
-    project, public, unknown, languages, _ = gathered()
+    project, public, unknown, languages, in_git = gathered()
     everything, asked = [*public, *unknown, *languages], in_question(unknown)
     if any(one != "small" and not 1 <= int(one) <= len(everything) for one in left):
         refuse("--left takes the `n` of the packages in the answer of `read`, and the word small")
@@ -700,7 +753,7 @@ def look(hosts: tuple[str, ...], shown: str | None, private: str | None, left: l
     calls = {(row["registry"], row["name"]): None for row in wanted if "registry" in row}
     calls |= {("end", product(row)): None for row in wanted if product(row)}
     told = ask(list(calls), hosts)
-    looked, unsaid, notes = [], {}, []
+    looked, unsaid, notes = [], {}, [] if in_git else [ONLY_HERE]
     for row in wanted:
         ends = told.get(("end", product(row)), {"lines": []})
         lines = [] if isinstance(ends, str) else ends["lines"]
@@ -720,6 +773,8 @@ def look(hosts: tuple[str, ...], shown: str | None, private: str | None, left: l
         if isinstance(answer, dict) and row["registry"] != "go":
             if numbers(row["version"]) not in [numbers(one) for one in answer["versions"]]:
                 answer = "has no such version"
+        elif isinstance(answer, dict) and not answer["versions"]:
+            answer = "lists no tagged version"
         if isinstance(answer, str):
             project.leave_out(row["registry"], row["name"], f"{host} {answer}", row["at"][0])
             continue
@@ -769,8 +824,11 @@ def report(project, count, looked, languages, left, notes, unsaid) -> dict:
     unnamed = [row for row in looked if not row["listed"] and row["kind"] != ENDED]
     if unnamed:
         notes.append(f"For {several(len(unnamed), 'package')} nobody names an end of support.")
-    for why, names in unsaid.items():
-        notes.append(f"Whether a line of {' or '.join(sorted(names))} has ended isn't known: endoflife.date {why}.")
+    unknown = [
+        f"Whether a line of {' or '.join(sorted(names))} has ended isn't known: endoflife.date {why}."
+        for why, names in unsaid.items()
+    ]
+    notes += unknown
     if count:
         notes.append("Known faults aren't part of this look: `/claudna:audit security` looks for them.")
     first = f"{several(count, 'package')} named by this project, "
@@ -780,7 +838,7 @@ def report(project, count, looked, languages, left, notes, unsaid) -> dict:
     return {
         "next": "Show the person the lines of `show` as they stand, then go on with the lens.",
         "show": [first if count else "No package is named by this project.", *shown, *([""] if notes else []), *notes],
-        "one_line": in_one_line(groups, small, looked, missed, project),
+        "one_line": " ".join([in_one_line(groups, small, looked, missed, project), *unknown]),
         "findings": findings,
         "left": kept,
         "more": more,

@@ -89,7 +89,10 @@ def test_two_other_lenses_take_this_look_and_send_no_name_of_unknown_source(tmp_
     registry.npm("react", "17.0.2", "19.3.1")
     read = _answer(tmp_path, repo, _find(tmp_path, repo, lens=lens)["commands"][steps[0]])
     answer = _answer(tmp_path, repo, read["commands"][steps[1]], registry.env)
-    assert answer[steps[2]] == "1 jump: `/claudna:audit deps` lists them. Not everything was looked at."
+    assert answer[steps[2]] == (
+        "1 jump: `/claudna:audit deps` lists them. Not everything was looked at. "
+        "Whether a line of react has ended isn't known: endoflife.date has no such package."
+    )
     assert "question" in read and not re.search("django|flask", " ".join(registry.asked))
 
 

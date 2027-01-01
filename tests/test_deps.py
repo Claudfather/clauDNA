@@ -308,15 +308,85 @@ ledger @ https://shop.example/ledger.whl
     ]
     assert _left_out(answer, "idna")["why"] == "no file says which version is in use"
     assert _left_out(answer, "ledger")["why"] == "from another address than the public registry"
-    assert answer["named"] == 5
+    assert _left_out(answer, "line 8 of api/requirements.txt")["why"] == "from a folder or a file"
+    assert answer["named"] == 6
 
 
 def test_requirements_with_an_address_of_their_own_are_not_looked_at(tmp_path):
     text = "--extra-index-url https://pip.shop.example/simple\nidna==3.4\n"
     answer = _read(tmp_path, _project(tmp_path, **{"requirements.txt": text}))
     assert answer["source_unknown"] == []
-    assert _left_out(answer, "idna")["why"] == "from another address than the public registry"
+    assert _left_out(answer, "idna")["why"] == "the file doesn't say which address a package comes from"
     assert "shop.example" not in json.dumps(answer)
+
+
+def test_lines_of_a_requirements_file_with_an_address_are_named(tmp_path):
+    lines = [
+        "-e .[dev]",
+        "-e git+https://token@git.shop.example/acme/ledger.git@v2#egg=acme-ledger",
+        "git+https://git.shop.example/acme/tools.git",
+        "https://files.shop.example/acme_mail-1.0-py3-none-any.whl",
+        "--editable=libs/pay",
+        "./libs/stock",
+        "libs/acme_box-1.0.tar.gz",
+        "acme-pin @ git+https://git.shop.example/acme/pin.git",
+        "./",
+        "-e file:.",
+        "-r more.txt",
+    ]
+    answer = _read(tmp_path, _project(tmp_path, **{"requirements.txt": "\n".join(lines) + "\n"}))
+    assert [(row["what"], row["why"], row["command"]) for row in answer["not_looked_at"]] == [
+        ("acme-ledger", "from Git", ""),
+        ("line 3 of requirements.txt", "from Git", ""),
+        ("line 4 of requirements.txt", "from another address than the public registry", ""),
+        ("line 5 of requirements.txt", "from a folder or a file", ""),
+        ("line 6 of requirements.txt", "from a folder or a file", ""),
+        ("line 7 of requirements.txt", "from a folder or a file", ""),
+        ("acme-pin", "from Git", ""),
+    ]
+    assert answer["named"] == 7
+    assert "shop.example" not in json.dumps(answer) and "token" not in json.dumps(answer)
+
+
+def test_a_line_out_of_form_is_counted(tmp_path):
+    lines = [chr(0xFEFF) + "idna==3.4", "${ACME_BOX}", "", "# a word"]
+    answer = _read(tmp_path, _project(tmp_path, **{"requirements.txt": "\n".join(lines) + "\n"}))
+    assert [(row["name"], row["at"]) for row in answer["source_unknown"]] == [("idna", ["requirements.txt:1"])]
+    assert _left_out(answer, "1 package")["why"] == "a name or version out of the registry's form"
+    assert answer["named"] == 2
+
+
+def _locked(name: str, version: str, source: str = "https://pypi.org/simple") -> str:
+    return f'[[package]]\nname = "{name}"\nversion = "{version}"\nsource = {{ registry = "{source}" }}\n\n'
+
+
+def test_a_lock_file_answers_for_the_requirements_written_from_it(tmp_path):
+    shop = '[[package]]\nname = "shop"\nversion = "0.1.0"\nsource = { virtual = "." }\ndependencies = [\n'
+    shop += '    { name = "idna" },\n    { name = "ledger" },\n]\n'
+    own = "https://pip.shop.example/simple"
+    lock = _locked("idna", "3.4") + _locked("six", "1.16.0") + _locked("ledger", "1.0", own) + _locked("box", "2", own)
+    lines = ["idna==3.4", "six==1.16.0", "ledger==1.0", "box==3", "ms==1.0", "six==1.15.0"]
+    files = {"uv.lock": lock + shop, "pyproject.toml": '[project]\ndependencies = ["idna", "ledger"]\n'}
+    answer = _read(tmp_path, _project(tmp_path, **files, **{"requirements.txt": "\n".join(lines) + "\n"}))
+    assert [row["name"] for row in answer["source_unknown"]] == ["ms"]
+    assert [(row["name"], row["version"], row["at"]) for row in answer["packages"]] == [
+        ("idna", "3.4", ["pyproject.toml:2", "requirements.txt:1"]),
+        ("six", "1.15.0", ["requirements.txt:6"]),
+    ]
+    assert [(row["what"], row["why"]) for row in answer["not_looked_at"]] == [
+        ("ledger", "from another address than the public registry"),
+        ("box", "from another address than the public registry"),
+    ]
+    assert answer["named"] == 5
+
+
+def test_a_lock_file_answers_only_for_its_folder_and_those_below(tmp_path):
+    shop = '[[package]]\nname = "shop"\nversion = "0.1.0"\nsource = { virtual = "." }\n'
+    files = {"shop/uv.lock": _locked("idna", "3.4") + shop, "shop/pyproject.toml": '[project]\nname = "shop"\n'}
+    files |= {"shop/requirements/dev.txt": "idna==3.4\n", "jobs/requirements.txt": "idna==3.4\n"}
+    answer = _read(tmp_path, _project(tmp_path, **files))
+    assert [(row["name"], row["at"]) for row in answer["source_unknown"]] == [("idna", ["jobs/requirements.txt:1"])]
+    assert answer["packages"] == [] and answer["not_looked_at"] == []
 
 
 @pytest.mark.parametrize("name", ["a b", "../ui", "-ui", "ui@2", "ui;x", "'ui'", "UI", "\u00fci", "@shop", "@a/b/c", "u" * 215])
@@ -368,10 +438,35 @@ def test_a_project_without_a_lock_file_is_named(tmp_path):
     }
     answer = _read(tmp_path, _project(tmp_path, **files))
     assert [(row["what"], row["why"], row["command"]) for row in answer["not_looked_at"]] == [
-        ("api/pyproject.toml", "no file says which versions are in use", "pip list --outdated"),
-        ("core/Cargo.toml", "no file says which versions are in use", "cargo update --dry-run"),
-        ("package.json", "no file says which versions are in use", "npm outdated"),
+        ("api/pyproject.toml", "no file says which versions are in use", ""),
+        ("core/Cargo.toml", "no file says which versions are in use", ""),
+        ("package.json", "no file says which versions are in use", ""),
     ]
+
+
+def test_a_name_out_of_form_from_another_address(tmp_path):
+    root = {"dependencies": {"Acme Stock": "^1", "ms": "^2"}}
+    stock = {"version": "1.0.0", "resolved": "https://npm.shop.example/stock/-/stock-1.0.0.tgz"}
+    lock = _lock(root=root, **{"node_modules/Acme Stock": stock, "node_modules/ms": {"version": "2.0.0 beta"}})
+    answer = _read(tmp_path, _project(tmp_path, **{"package-lock.json": lock, "package.json": json.dumps(root)}))
+    assert [(row["what"], row["command"]) for row in answer["not_looked_at"]] == [("2 packages", "")]
+
+
+@pytest.mark.parametrize(
+    ("version", "why"),
+    [
+        ("git+ssh://git@git.shop.example/acme/pay.git#1f2e3d", "from Git"),
+        ("github:acme/pay#1f2e3d", "from Git"),
+        ("file:../pay", "from a folder or a file"),
+        ("https://files.shop.example/pay-1.0.0.tgz", "from another address than the public registry"),
+    ],
+)
+def test_an_old_lock_file_with_an_address_in_place_of_a_version(tmp_path, version, why):
+    lock = json.dumps({"lockfileVersion": 1, "dependencies": {"pay": {"version": version}, "ms": _npm("ms", "2.0.0")}})
+    manifest = '{"dependencies": {"pay": "*", "ms": "^2"}}'
+    answer = _read(tmp_path, _project(tmp_path, **{"package-lock.json": lock, "package.json": manifest}))
+    assert [(row["what"], row["why"], row["command"]) for row in answer["not_looked_at"]] == [("pay", why, "")]
+    assert _rows(answer) == [("npm", "ms", "2.0.0")]
 
 
 def test_several_managers_make_one_list(tmp_path):
@@ -427,6 +522,14 @@ def test_a_folder_outside_git_is_read_too(tmp_path):
     answer = _read(tmp_path, folder)
     assert [row["name"] for row in answer["source_unknown"]] == ["x.example/z"]
     assert answer["only_this_folder"] is True
+
+
+def test_a_folder_outside_git_without_a_list_says_what_was_read(tmp_path):
+    _write(tmp_path / "plain", "deeper/go.mod", "module x.example/y\n\nrequire x.example/w v1.0.0\n")
+    assert _read(tmp_path, tmp_path / "plain")["next"] == (
+        "No package list was found in this project. This folder isn't under Git, so only its own files were read. Say "
+        "so: there is nothing to look at."
+    )
 
 
 def test_it_starts_git_alone_and_writes_nothing(tmp_path):
