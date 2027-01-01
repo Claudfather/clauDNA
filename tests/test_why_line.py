@@ -99,8 +99,8 @@ def _run(tmp_path: Path, cwd: Path, *args: str) -> dict:
 
 
 def _run_for(tmp_path: Path, cwd: Path, seconds: int, *args: str) -> dict:
-    """The same, where all looks at the history have only so many seconds."""
-    code = f"import sys, why_line; why_line.SECONDS = {seconds}; sys.exit(why_line.main(sys.argv[1:]))"
+    """The same, where Git's looks have only so many seconds."""
+    code = f"import sys, why_line as w; w.SECONDS = w.OTHER_SECONDS = {seconds}; sys.exit(w.main(sys.argv[1:]))"
     env = _env(tmp_path) | {"PYTHONPATH": str(SCRIPT.parent), "PYTHONDONTWRITEBYTECODE": "1"}
     command = [sys.executable, "-c", code, *args]
     done = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=30)
@@ -129,8 +129,8 @@ def _vault(tmp_path: Path, *notes: tuple[str, str]) -> str:
     return str(vault)
 
 
-def _note(*entries: str) -> str:
-    return "---\nstatus: current\n---\n# Why: src/tax.py\n\n" + "\n\n".join(entries) + "\n"
+def _note(*entries: str, more: str = "") -> str:
+    return f"---\nstatus: current\n{more}---\n# Why: src/tax.py\n\n" + "\n\n".join(entries) + "\n"
 
 
 def _entry(tmp_path: Path, repo: Path, place: str, reason: str) -> str:
@@ -196,14 +196,77 @@ def test_a_file_name_is_only_ever_a_name(tmp_path, name):
 def test_moves_splits_renames_and_re_indenting_are_not_taken_for_the_change(tmp_path):
     repo, commit = _repo(tmp_path)
     inside = "class Sum:\n" + "".join(f"    {line}\n" for line in CODE.splitlines())
-    _commit(tmp_path, repo, "Tidy", "2026-03-01", **{"src/tax.py": "import math\n\n\n" + inside})
+    tidy = _commit(tmp_path, repo, "Tidy", "2026-03-01", **{"src/tax.py": "import math\n\n\n" + inside})
     split = {"src/tax.py": "import math\n", "src/the sums.py": "import math\n\n\n" + inside}
     _commit(tmp_path, repo, "Split", "2026-03-02", **split)
     moved = {"src/the sums.py": None, "core/sums.py": "import math\n\n\n" + inside}
     _commit(tmp_path, repo, "Rename", "2026-03-03", **moved)
-    newest = _run(tmp_path, repo, "history", "--", "core/sums.py:7")["commits"][0]
+    spaced, newest = _run(tmp_path, repo, "history", "--", "core/sums.py:7")["commits"][:2]
     assert (newest["commit"], newest["date"], newest["path"], newest["line"]) == (commit, "2026-02-01", "src/tax.py", 3)
-    assert REASON in newest["message"]
+    assert REASON in newest["message"] and "spacing_only" not in newest
+    assert (spaced["commit"], spaced["date"], spaced["spacing_only"]) == (tidy, "2026-03-01", True)
+
+
+MAIL = """def tell(user, message):
+    log(user)
+    if user.opted_in:
+        send(user, message)
+    return user
+"""
+
+
+def _mail(tmp_path: Path, was: str, now: str, name: str) -> tuple[Path, str, str]:
+    """A repository where a later commit changed a line's spacing and nothing else."""
+    repo, _ = _repo(tmp_path)
+    older = _commit(tmp_path, repo, "Add\n\nOnly who opted in gets it.", "2026-03-01", **{name: was})
+    return repo, older, _commit(tmp_path, repo, "Later", "2026-04-01", **{name: now})
+
+
+@pytest.mark.parametrize(
+    ("was", "now", "line", "texts"),
+    [
+        (MAIL, MAIL.replace("        send", "    send"), 4, ["    send(user, message)", "        send(user, message)"]),
+        ('A = 1\nPREFIX = "Bearer "\n', 'A = 1\nPREFIX = "Bearer"\n', 2, ['PREFIX = "Bearer"', 'PREFIX = "Bearer "']),
+    ],
+)
+def test_a_change_of_spacing_alone_comes_first_and_is_marked(tmp_path, was, now, line, texts):
+    repo, older, later = _mail(tmp_path, was, now, "mail.py")
+    history = _run(tmp_path, repo, "history", "--", f"mail.py:{line}")
+    assert [(c["commit"], c.get("spacing_only", False)) for c in history["commits"]] == [(later, True), (older, False)]
+    assert [c["text"] for c in history["commits"]] == texts
+    assert history["goes_on"] is False
+    assert history["note"]["lines"].endswith(f"Line from: {later}, line {line} of mail.py")
+
+
+def test_a_change_of_spacing_counts_on_top_of_the_three(tmp_path):
+    repo, _ = _repo(tmp_path)
+    for day, rate in enumerate(("0.3", "0.4"), 1):
+        _commit(tmp_path, repo, "Change", f"2026-03-0{day}", **{"src/tax.py": CODE.replace("0.2", rate)})
+    wide = CODE.replace("rate = 0.2", "rate  =  0.4")
+    _commit(tmp_path, repo, "Form", "2026-03-03", **{"src/tax.py": wide})
+    history = _run(tmp_path, repo, "history", "--", "src/tax.py:3")
+    assert [c["text"].strip() for c in history["commits"]] == ["rate  =  0.4", "rate = 0.4", "rate = 0.3", "rate = 0.2"]
+    assert history["goes_on"] is True
+
+
+def test_a_spacing_that_is_not_committed_yet_has_no_commit_and_no_note(tmp_path):
+    repo, commit = _repo(tmp_path)
+    vault = _vault(tmp_path, ("w", _note(_entry(tmp_path, repo, "src/tax.py:3", "the contract fixes it."))))
+    (repo / "src/tax.py").write_text(CODE.replace("    rate", "        rate"))
+    history = _run(tmp_path, repo, "history", "--", "src/tax.py:3")
+    first, second = history["commits"][:2]
+    assert (first["commit"], first["date"], first["spacing_only"]) == (None, None, True)
+    assert second["commit"] == commit and history["note"] is None
+    kept = _run(tmp_path, repo, "place", "--vault", vault, "--", "src/tax.py:3")["kept"]
+    assert kept["state"] == "changed"
+    assert kept["changed_in"] == {"commit": None, "date": None, "spacing_only": True}
+
+
+def test_a_spacing_that_went_back_is_no_change(tmp_path):
+    repo, commit = _repo(tmp_path)
+    _commit(tmp_path, repo, "Out", "2026-03-01", **{"src/tax.py": CODE.replace("    rate", "        rate")})
+    _commit(tmp_path, repo, "Back", "2026-03-02", **{"src/tax.py": CODE})
+    assert _run(tmp_path, repo, "history", "--", "src/tax.py:3")["commits"][0]["commit"] == commit
 
 
 def test_the_commits_come_newest_first_with_the_line_as_it_was(tmp_path):
@@ -249,6 +312,37 @@ def test_a_look_that_takes_too_long_ends_with_a_plain_sentence(tmp_path):
     for command in ("place", "history"):
         answer = _run_for(tmp_path, repo, 1, command, "--", "src/tax.py:3")
         assert answer == {"stop": "Git took too long to read this line's history."}
+
+
+@pytest.mark.parametrize("asked", ["--show-toplevel", "HEAD", "ls-files", "get-url"])
+def test_where_git_gives_no_answer_nothing_is_told_as_a_fact(tmp_path, asked):
+    repo, _ = _repo(tmp_path)
+    for then, sentence in (
+        ("sys.exit(128)", "Git could not read this repository."),
+        ("time.sleep(60)", "Git took too long to read this repository."),
+    ):
+        _git_that(tmp_path, f"{asked!r} in a", then)
+        for command in ("place", "history"):
+            assert _run_for(tmp_path, repo, 1, command, "--", "src/tax.py:3") == {"stop": sentence}
+
+
+def test_a_commit_whose_text_git_cannot_read_has_no_empty_message(tmp_path):
+    repo, commit = _repo(tmp_path)
+    _git_that(tmp_path, "'log' in a", "sys.exit(128)")
+    first = _run(tmp_path, repo, "history", "--", "src/tax.py:3")["commits"][0]
+    assert (first["commit"], first["date"], first["message"]) == (commit, None, None)
+
+
+def test_the_project_is_named_as_everywhere_else(tmp_path):
+    code = "import json, first_map, why_line; top, other = first_map.this_project(); mine = why_line.project(top); "
+    code += "print(json.dumps([mine, {key: other[key] for key in mine}]))"
+    repo, _ = _repo(tmp_path)
+    env = _env(tmp_path) | {"PYTHONPATH": str(SCRIPT.parent), "PYTHONDONTWRITEBYTECODE": "1"}
+    for url in ("git@git.example.invalid:acme/other.git", "https://git.example.invalid/acme/odd%20name/", None):
+        _git(tmp_path, repo, "remote", *(["set-url", "origin", url] if url else ["remove", "origin"]))
+        done = subprocess.run([sys.executable, "-c", code], cwd=repo, env=env, capture_output=True, text=True, check=True)
+        mine, other = json.loads(done.stdout)
+        assert mine == other and set(mine) == {"name", "repository"}
 
 
 def test_a_commits_text_names_nobody_and_is_cut(tmp_path):
@@ -317,7 +411,7 @@ def test_a_note_is_offered_only_where_every_file_name_is_one_plain_line(tmp_path
     assert len(history["commits"]) == 3 and history["note"] is None
     _commit(tmp_path, repo, "Back", "2026-03-03", **{"src/tax\nrates.py": None, "src/tax.py": code})
     history = _run(tmp_path, repo, "history", "--", "src/tax.py:3")
-    assert history["commits"][0]["path"] == "src/tax\nrates.py" and history["note"] is None
+    assert history["commits"][0]["path"] == "src/tax rates.py" and history["note"] is None
 
 
 def test_a_kept_reason_answers_for_its_line_and_for_no_other(tmp_path):
@@ -329,7 +423,7 @@ def test_a_kept_reason_answers_for_its_line_and_for_no_other(tmp_path):
     other = _entry(tmp_path, repo, "src/tax.py:5", "callers want the sum.")
     vault = _vault(tmp_path, ("why-src-tax-py", _note(other, entry)))
     kept = _run(tmp_path, repo, "place", "--vault", vault, "--", "src/tax.py:3")["kept"]
-    assert kept == {"state": "answers", "path": "projects/shop/why-src-tax-py.md", "entry": entry}
+    assert kept == {"state": "answers", "path": "projects/shop/why-src-tax-py.md", "entry": entry, "trusted": True}
     assert _run(tmp_path, repo, "place", "--vault", vault, "--", "src/tax.py:4")["kept"] is None
 
 
@@ -351,6 +445,25 @@ def test_when_the_line_changed_since_the_answer_says_in_which_commit(tmp_path):
     assert kept["changed_in"] == {"commit": later, "date": "2026-04-01"}
 
 
+def test_a_note_for_the_line_before_its_spacing_changed_says_so_until_it_is_kept_again(tmp_path):
+    repo, _ = _repo(tmp_path)
+
+    def kept(*entries):
+        vault = _vault(tmp_path, ("w", _note(*entries)))
+        return _run(tmp_path, repo, "place", "--vault", vault, "--", "src/tax.py:3")["kept"]
+
+    first = _entry(tmp_path, repo, "src/tax.py:3", "the contract fixes it.")
+    form = _commit(tmp_path, repo, "Form", "2026-04-01", **{"src/tax.py": CODE.replace("rate = 0.2", "rate  = 0.2")})
+    assert kept(first)["changed_in"] == {"commit": form, "date": "2026-04-01", "spacing_only": True}
+    second = _entry(tmp_path, repo, "src/tax.py:3", "the contract still fixes it.")
+    assert kept(first, second)["state"] == "answers" and kept(first, second)["entry"] == second
+    # A note that was kept for a state between two changes of spacing is found too.
+    wide = _commit(tmp_path, repo, "Wide", "2026-04-02", **{"src/tax.py": CODE.replace("rate = 0.2", "rate  =  0.2")})
+    assert kept(second)["changed_in"] == {"commit": wide, "date": "2026-04-02", "spacing_only": True}
+    other = _commit(tmp_path, repo, "Raise", "2026-04-03", **{"src/tax.py": CODE.replace("0.2", "0.3")})
+    assert kept(second)["changed_in"] == {"commit": other, "date": "2026-04-03"}
+
+
 def test_the_note_still_answers_after_the_file_was_renamed(tmp_path):
     repo, _ = _repo(tmp_path)
     entry = _entry(tmp_path, repo, "src/tax.py:3", "the contract fixes it.")
@@ -364,6 +477,58 @@ def test_a_note_that_was_put_aside_does_not_answer(tmp_path):
     text = _note(_entry(tmp_path, repo, "src/tax.py:3", "no longer so."))
     vault = _vault(tmp_path, ("w", text.replace("status: current", "status: superseded")))
     assert _run(tmp_path, repo, "place", "--vault", vault, "--", "src/tax.py:3")["kept"] is None
+
+
+@pytest.mark.parametrize(
+    ("more", "trusted"),
+    [
+        ("maturity: draft\n", False),
+        ('maturity: "Draft"\n', False),
+        ("maturity: verified\n", True),
+        ("source_type: url\n", False),
+        ("source_type: url\nmaturity: canonical\n", True),
+    ],
+)
+def test_a_note_that_nobody_confirmed_is_marked(tmp_path, more, trusted):
+    repo, _ = _repo(tmp_path)
+    vault = _vault(tmp_path, ("w", _note(_entry(tmp_path, repo, "src/tax.py:3", "so it is."), more=more)))
+    assert _run(tmp_path, repo, "place", "--vault", vault, "--", "src/tax.py:3")["kept"]["trusted"] is trusted
+
+
+def test_only_what_was_kept_is_the_reason_in_a_note_written_by_hand(tmp_path):
+    repo, _ = _repo(tmp_path)
+    entry = _entry(tmp_path, repo, "src/tax.py:3", "the contract fixes it.")
+    for block in (entry, entry.replace("\nSays", "\n\nSays")):
+        for above in ("By hand.\n\nMore by hand.\n\n", "By hand.\n\n## Addendum\n\n"):
+            vault = _vault(tmp_path, ("w", _note(above + block)))
+            kept = _run(tmp_path, repo, "place", "--vault", vault, "--", "src/tax.py:3")["kept"]
+            assert kept["entry"] == block
+
+
+def test_the_note_that_is_there_already_is_named_and_one_put_aside_is_not(tmp_path):
+    repo, _ = _repo(tmp_path)
+
+    def there(*notes):
+        return _run(tmp_path, repo, "place", "--vault", _vault(tmp_path, *notes), "--", "src/tax.py:3")["note_there"]
+
+    by_hand, aside = _note("By hand."), _note("By hand.").replace("status: current", "status: stale")
+    titled = '---\ntitle: "Why: src/tax.py"\n---\nBy hand.\n'
+    other = by_hand.replace("Why: src/tax.py", "Why: src/tax.pyi")
+    assert there(("w", by_hand)) == there(("o", other), ("w", titled)) == "projects/shop/w.md"
+    assert there(("w", aside)) is there(("o", other)) is there() is None
+
+
+@pytest.mark.parametrize("when", [OLDER, NEXT])
+def test_where_git_cannot_read_further_back_an_older_note_may_exist(tmp_path, when):
+    repo, _ = _repo(tmp_path)
+    entry = _entry(tmp_path, repo, "src/tax.py:3", "the contract fixes it.")
+    _commit(tmp_path, repo, "Raise", "2026-04-01", **{"src/tax.py": CODE.replace("0.2", "0.3")})
+    vault = _vault(tmp_path, ("w", _note(entry)))
+    _git_that(tmp_path, when, "sys.exit(128)")
+    found = _run(tmp_path, repo, "place", "--vault", vault, "--", "src/tax.py:3")
+    assert found["kept"] is None
+    assert found["older_note"] == "Git could not read what came before, so an older note may exist."
+    assert "older_note" not in _run(tmp_path, repo, "place", "--vault", _vault(tmp_path), "--", "src/tax.py:3")
 
 
 def test_a_vault_that_cannot_be_searched_is_said(tmp_path):
@@ -524,3 +689,34 @@ def test_a_reason_is_kept_only_after_a_yes_to_the_shown_note():
     assert part.index("Show the note and its place") < part.index("Without a clear yes nothing is kept")
     assert part.index("Without a clear yes nothing is kept") < part.index("through `/claudna:capture`")
     assert "nothing kept" in _part("## With `--auto`", "`read 12` stays")
+
+
+def test_the_flags_of_recall_are_not_taken_for_the_place():
+    part = _part("## 1.", "## 2.")
+    flags = re.findall(r"^- `(--[a-z-]+)", RECALL.read_text(), re.M)
+    assert "--project" in flags and "--why" in flags
+    first = part[: part.index("`<place>`")]
+    assert all(f"`{flag}`" in first for flag in [*flags, "--auto"])
+
+
+def test_what_could_not_be_looked_at_is_not_told_as_a_fact():
+    assert "A sentence in `goes_on` means that Git couldn't tell" in _part("## 3.", "## 4.")
+    assert "Where `message` is null, Git couldn't read that commit's text" in _part("## 3.", "## 4.")
+    assert 'on any other exit but 0 it says "I couldn\'t check its author"' in _part("## 4.", "## 5.")
+    assert "`older_note`: that sentence belongs in the answer" in _part("## 1.", "## 2.")
+
+
+def test_a_change_of_spacing_is_told_and_is_never_the_reason():
+    part = _part("## 3.", "## 4.")
+    assert "The spacing is never told as a reason." in part
+    assert "say that the older reason may no longer hold" in part
+
+
+def test_a_note_is_told_as_a_note_and_a_draft_as_a_draft():
+    assert '"A kept note says", and with "A draft note says" where its `trusted` is false' in _part("## 1.", "## 2.")
+
+
+def test_the_question_names_the_note_that_it_adds_to():
+    part = _part("## 6.", "## With `--auto`")
+    assert part.index("It adds to your note `<note_there>`") < part.index("Without a clear yes nothing is kept")
+    assert "append the block to the note that the question named. Where it named none, create a new one" in part
