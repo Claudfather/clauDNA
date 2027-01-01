@@ -318,6 +318,32 @@ def test_another_registrys_tool_is_still_named(tmp_path, registry):  # noqa: F81
     ]
 
 
+def test_names_that_nobody_was_asked_about_are_sent_by_no_tool(tmp_path, registry):  # noqa: F811
+    idna = '[[package]]\nname = "idna"\nversion = "3.0"\nsource = { registry = "https://pypi.org/simple" }\n'
+    shop = '[[package]]\nname = "shop"\nsource = { virtual = "." }\ndependencies = [\n    { name = "idna" },\n]\n'
+    files = {"api/requirements.txt": "# the shop's own\nacme-mailer>=1.4\ndjango\n", "uv.lock": idna + shop}
+    repo = _project(tmp_path, **files, **{"yarn.lock": "x\n"})
+    registry.pypi("idna", "3.0", "3.7")
+    answer = _read(tmp_path, repo)
+    assert "question" not in answer and list(answer["commands"]) == ["look"]
+    rows = [(row["what"], row["command"]) for row in answer["not_looked_at"]]
+    assert rows == [("acme-mailer", ""), ("django", ""), ("yarn.lock", "yarn outdated")]
+    answer = _run(tmp_path, repo, registry, *shlex.split(answer["commands"]["look"])[3:])
+    assert answer["show"][2:] == [
+        "Small raises, together (the first number stays, which is no promise)",
+        "1. idna",
+        "   New versions: idna 3.7",
+        "",
+        "Not looked at",
+        "- acme-mailer, django: no file says which version is in use.",
+        "- yarn.lock: this look doesn't read such a file. `yarn outdated` answers for it.",
+        TRUST,
+        "",
+        "For 1 package nobody names an end of support.",
+        KNOWN_FAULTS,
+    ]
+
+
 def test_without_a_command_nothing_is_said_about_tools(tmp_path, registry):  # noqa: F811
     repo = _project(tmp_path, **{"requirements.txt": "flask==3.0.0\n"})
     registry.pypi("flask", "3.0.0", "3.1.2")

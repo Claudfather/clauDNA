@@ -295,7 +295,7 @@ class Project:
         lines = [re.split(r"(?:^|\s)#", line)[0].strip() for line in self.text(name).split("\n")]
         own = any(re.match(r"(?:-i|-f|--index-url|--extra-index-url|--find-links)\b", line) for line in lines)
         dev = bool(re.search(r"dev|test|lint|doc", basename(name)))
-        continued = False
+        continued, pins = False, []
         for number, line in enumerate(lines, 1):
             starts, continued = not continued, line.endswith("\\")
             need = re.match(r"([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(.*)", line)
@@ -305,6 +305,9 @@ class Project:
             source = ELSEWHERE if own or need[2].startswith("@") else None
             package = re.sub(r"[-_.]+", "-", need[1]).lower()
             self.add("pypi", package, pin[1] if pin else "", source, f"{name}:{number}", dev)
+            pins.append(pin)
+        if pins and not any(pins):  # nothing to compare, so no question comes that shows the names first
+            self.quiet.add("pypi")
 
     def languages(self) -> list[dict]:
         found = []
@@ -529,7 +532,7 @@ def read() -> dict:
         answer["question"] = question(asked)
         every = f"1-{len(asked)}" if len(asked) > 1 else "1"
         ready["with_none"] = f"{ready['look']} --with-unknown {mark(asked)} --private {every}"
-        project.quiet = {row["registry"] for row in unknown}
+        project.quiet |= {row["registry"] for row in unknown}
         left_out = project.not_looked_at()
         if len(asked) > 1:
             ready["with_private"] = f"{ready['with_unknown']} --private NUMBERS"
