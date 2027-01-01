@@ -46,6 +46,7 @@ def _node(tmp_path, dev=(), **versions):
     return _project(tmp_path, **files)
 
 
+TRUST = "Such a tool can run the project's own files: use it only in a project you trust."
 KNOWN_FAULTS = "Known faults aren't part of this look: `/claudna:audit security` looks for them."
 
 
@@ -87,6 +88,7 @@ def test_the_whole_list(tmp_path, registry):  # noqa: F811
         "",
         "Not looked at",
         "- yarn.lock: this look doesn't read such a file. `yarn outdated` answers for it.",
+        TRUST,
         "",
         "For 4 packages nobody names an end of support.",
         KNOWN_FAULTS,
@@ -164,21 +166,26 @@ def test_names_from_an_unknown_source_are_asked_about_only_after_a_yes(tmp_path,
         "Say yes, no, or the numbers that should stay private."
     )
     assert answer["next"] == (
-        "Ask the person `question` as it stands, once. After a clear yes run `with_unknown`. After clear numbers of "
-        "what stays private run `with_private`, with them in place of NUMBERS, such as 2,5 or 4-9. After any other "
-        "answer, with `--auto`, or where nobody can answer, run `look`."
+        "Ask the person `question` as it stands, once. After a clear yes run `with_unknown`, after a clear no "
+        "`with_none`. After clear numbers of what stays private run `with_private`, with them in place of NUMBERS, "
+        "such as 2,5 or 4-9. After any other answer, with `--auto`, or where nobody can answer, run `look`."
     )
     commands = answer["commands"]
     assert commands["look"].endswith(" look")
     asks = rf" look --ask {PYPI},proxy.golang.org,{END} --with-unknown [0-9a-f]{{8}}"
     assert re.search(asks + "$", commands["with_unknown"])
     assert commands["with_private"] == commands["with_unknown"] + " --private NUMBERS"
+    assert re.search(" look --with-unknown [0-9a-f]{8} --private 1-3$", commands["with_none"])
     without = _run(tmp_path, repo, registry, "look")
     assert registry.server.connects == []
     assert without["show"][0] == "3 packages named by this project, none of them looked at."
-    assert "- x.example/Mail, x.example/pay: no file names a source. `go list -m -u all` answers for them." in (
-        without["show"]
-    )
+    assert without["show"][2:] == [
+        "Not looked at",
+        "- django, x.example/Mail, x.example/pay: no file names a source. `/claudna:audit deps` asks you about them "
+        "first.",
+        "",
+        KNOWN_FAULTS,
+    ]
     registry.go("x.example/pay", "v1.0.0")
     registry.go("x.example/!mail", "v1.2.0", "v1.3.0")
     registry.pypi("django", "5.2")
@@ -197,6 +204,7 @@ def test_the_question_names_a_package_once(tmp_path):
         "should stay private, say no: then it isn't looked at."
     )
     assert "with_private" not in answer["commands"] and "NUMBERS" not in answer["next"]
+    assert answer["commands"]["with_none"].endswith(" --private 1")
 
 
 def test_a_package_that_both_sites_know(tmp_path):
@@ -221,7 +229,7 @@ def test_an_answer_in_numbers_keeps_those_names_here(tmp_path, registry):  # noq
     assert len(registry.asked) == 3 and "acme" not in " ".join(registry.asked)
     assert _numbered(answer) == ["1. flask"]
     assert answer["show"][0] == "3 packages named by this project, 1 of them current, 1 not looked at."
-    assert "- acme-mailer: kept private, as you asked. `pip list --outdated` answers for it." in answer["show"]
+    assert "- acme-mailer: kept private, as you asked." in answer["show"]
 
 
 def test_what_stays_private_is_sent_from_no_other_file(tmp_path, registry):  # noqa: F811
@@ -245,7 +253,75 @@ def test_what_stays_private_is_sent_from_no_other_file(tmp_path, registry):  # n
     registry.npm("zod", "1.0.0")
     answer = _yes(tmp_path, repo, registry, private="1")
     assert registry.asked == [f"{NPM}/zod"]
-    assert "- ms: kept private, as you asked. `npm outdated` answers for it." in answer["show"]
+    assert "- ms: kept private, as you asked." in answer["show"]
+
+
+TOOLS = "npm |pnpm |yarn |bun |pip |uv |poetry |pdm |pipenv |cargo |go "
+
+
+@pytest.mark.parametrize("answered", ["with_unknown", "with_private", "with_none", "look"])
+def test_no_tool_that_would_send_a_kept_name_is_named(tmp_path, registry, answered):  # noqa: F811
+    lock = _lock(root={"dependencies": {"acme-ui": "1", "ms": "1"}}, **{
+        "node_modules/acme-ui": {"version": "1.0.0"},
+        "node_modules/ms": _npm("ms", "1.0.0"),
+    })
+    repo = _project(tmp_path, **{"package-lock.json": lock, "yarn.lock": "x\n", "Gemfile.lock": "x\n"})
+    registry.npm("ms", "1.0.0", "1.1.0")
+    registry.npm("acme-ui", "1.0.0")
+    answer = _read(tmp_path, repo)
+    assert "npm outdated" not in json.dumps(answer) and "yarn outdated" not in json.dumps(answer)
+    command = answer["commands"].get(answered, answer["commands"]["with_none"])
+    answer = _run(tmp_path, repo, registry, *shlex.split(command)[3:])
+    small = {"with_unknown": "   Not run: npm install -- 'ms@1.1.0'"}.get(answered, "   New versions: ms 1.1.0")
+    rows = {
+        "with_unknown": [
+            "- Gemfile.lock: this look doesn't read such a file. `bundle outdated` answers for it.",
+            "- yarn.lock: this look doesn't read such a file. `yarn outdated` answers for it.",
+        ],
+        "look": [
+            "- acme-ui: no file names a source. `/claudna:audit deps` asks you about it first.",
+            "- yarn.lock: this look doesn't read such a file.",
+            "- Gemfile.lock: this look doesn't read such a file. `bundle outdated` answers for it.",
+        ],
+    }
+    kept = ["- acme-ui: kept private, as you asked.", *rows["look"][1:]]
+    assert answer["show"][2:-3] == [
+        "Small raises, together (the first number stays, which is no promise)",
+        "1. ms",
+        small,
+        "",
+        "Not looked at",
+        *rows.get(answered, kept),
+        TRUST,
+    ]
+    assert answered == "with_unknown" or not re.search(f"[`:] ?({TOOLS})|\"({TOOLS})", json.dumps(answer))
+
+
+def test_another_registrys_tool_is_still_named(tmp_path, registry):  # noqa: F811
+    repo = _node(tmp_path, ms="1.0.0")
+    (repo / "requirements.txt").write_text("acme-mailer==1.4.0\nidna==3.0\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, env=_env(tmp_path), check=True)
+    registry.npm("ms", "1.0.0", "1.1.0")
+    registry.pypi("idna", "3.0", "3.7")
+    assert _yes(tmp_path, repo, registry, private="1")["show"][2:] == [
+        "Small raises, together (the first number stays, which is no promise)",
+        "1. idna, ms",
+        "   Not run: npm install -- 'ms@1.1.0'",
+        "   To change in requirements.txt: 'idna==3.7'",
+        TRUST,
+        "",
+        "Not looked at",
+        "- acme-mailer: kept private, as you asked.",
+        "",
+        "For 2 packages nobody names an end of support.",
+        KNOWN_FAULTS,
+    ]
+
+
+def test_without_a_command_nothing_is_said_about_tools(tmp_path, registry):  # noqa: F811
+    repo = _project(tmp_path, **{"requirements.txt": "flask==3.0.0\n"})
+    registry.pypi("flask", "3.0.0", "3.1.2")
+    assert TRUST not in _yes(tmp_path, repo, registry)["show"]
 
 
 @pytest.mark.parametrize("private", ["0", "4", "1,4", "2-4", "3-2", "1,,2", "", "NUMBERS", "flask", "-1"])
@@ -411,6 +487,7 @@ def test_what_gives_no_answer_is_said_and_the_rest_goes_on(tmp_path, registry): 
         "Not looked at",
         "- vue: registry.npmjs.org has no such version. `npm outdated` answers for it.",
         "- zod: registry.npmjs.org has no such package. `npm outdated` answers for it.",
+        TRUST,
         "",
         "For 1 package nobody names an end of support.",
         "Whether a line of react has ended isn't known: endoflife.date gave an answer that can't be read.",
@@ -426,6 +503,7 @@ def test_without_a_network_nothing_is_called_current(tmp_path, registry):  # noq
         "",
         "Not looked at",
         "- p0, p1, p10 and 9 more: registry.npmjs.org gave no answer. `npm outdated` answers for them.",
+        TRUST,
         "",
         KNOWN_FAULTS,
     ]

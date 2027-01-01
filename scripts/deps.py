@@ -46,15 +46,15 @@ COMMANDS = {
 }
 # Lock files that need a reader of their own, each with the command that answers for it.
 NOT_READ = {
-    "pnpm-lock.yaml": "pnpm outdated",
-    "yarn.lock": "yarn outdated",
-    "bun.lock": "bun outdated",
-    "bun.lockb": "bun outdated",
-    "poetry.lock": "poetry show --outdated",
-    "pdm.lock": "pdm outdated",
-    "Pipfile.lock": "pipenv update --outdated",
-    "Gemfile.lock": "bundle outdated",
-    "composer.lock": "composer outdated",
+    "pnpm-lock.yaml": ("npm", "pnpm outdated"),
+    "yarn.lock": ("npm", "yarn outdated"),
+    "bun.lock": ("npm", "bun outdated"),
+    "bun.lockb": ("npm", "bun outdated"),
+    "poetry.lock": ("pypi", "poetry show --outdated"),
+    "pdm.lock": ("pypi", "pdm outdated"),
+    "Pipfile.lock": ("pypi", "pipenv update --outdated"),
+    "Gemfile.lock": ("rubygems", "bundle outdated"),
+    "composer.lock": ("packagist", "composer outdated"),
 }
 LOCKS = {
     "package.json": ("npm", {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"}),
@@ -98,7 +98,9 @@ PRODUCTS = {
     | {name: name for name in ("svelte", "vue", "vuetify", "yarn")},
     "pypi": {name: name for name in ("ansible", "apache-airflow", "django", "numpy", "wagtail")},
 }
+NOT_RUN = "Not run"
 NO_SOURCE, PRIVATE = "no file names a source", "kept private, as you asked"
+TRUST = "Such a tool can run the project's own files: use it only in a project you trust."
 MOST, FEW = 10, 8  # numbered lines; names that stand within the question's sentence
 ENDED, JUMP, SMALL, CURRENT = "without support", "jump", "small raises", "current"
 HEADS = {
@@ -127,6 +129,7 @@ class Project:
         self.brought = 0
         self.read: list[str] = []
         self.left_out: list[dict] = []
+        self.quiet: set[str] = set()  # registries whose tools aren't named: they would send a name that stays here
         self.texts: dict[str, str] = {}
 
     def text(self, name: str) -> str:
@@ -149,7 +152,8 @@ class Project:
         return manifest
 
     def leave_out(self, registry: str, name: str, why: str, at: str) -> None:
-        self.left_out.append({"what": name, "why": why, "at": at, "command": COMMANDS[registry]})
+        row = {"registry": registry, "what": name, "why": why, "at": at, "command": COMMANDS[registry]}
+        self.left_out.append(row)
 
     def add(self, registry: str, name: object, version: object, source: str | None, at: str, dev: bool) -> None:
         """One package that the project names. `source` is "public", None where no file says it, or the reason why
@@ -329,7 +333,8 @@ class Project:
             if re.fullmatch(r"(?:.*/)?(?:requirements[\w.-]*|requirements/[\w.-]+)\.txt", name, re.ASCII):
                 reader = self.requirements
             if last in NOT_READ:
-                row = {"what": shown, "why": NOT_OURS, "at": shown, "command": NOT_READ[last]}
+                registry, command = NOT_READ[last]
+                row = {"registry": registry, "what": shown, "why": NOT_OURS, "at": shown, "command": command}
                 self.left_out.append(row)
             elif reader:
                 before = {key: dict(row) for key, row in self.rows.items()}, self.brought, len(self.left_out)
@@ -344,13 +349,17 @@ class Project:
         self.without_lock()
 
     def not_looked_at(self) -> list[dict]:
-        """What isn't looked at. Names out of form are counted, for each file."""
+        """What isn't looked at, with the command that answers instead, where one may be named. Names out of form are
+        counted, for each file."""
         counts: dict[tuple, int] = {}
-        for row in self.left_out:
+        left_out = [{key: row[key] for key in row if key != "registry"} for row in self.left_out]
+        for row, whole in zip(left_out, self.left_out):
+            if whole["registry"] in self.quiet:
+                row["command"] = ""
             if not row["what"]:
                 key = (row["at"], row["command"])
                 counts[key] = counts.get(key, 0) + 1
-        rows = {json.dumps(row): row for row in self.left_out if row["what"]}
+        rows = {json.dumps(row): row for row in left_out if row["what"]}
         unnamed = [
             {"what": f"{n} package{'s'[: n > 1]}", "why": OUT_OF_FORM, "at": at, "command": command}
             for (at, command), n in counts.items()
@@ -512,11 +521,16 @@ def read() -> dict:
             "or 4-9. "
         )
         answer["next"] = (
-            "Ask the person `question` as it stands, once. After a clear yes run `with_unknown`. "
+            "Ask the person `question` as it stands, once. After a clear yes run `with_unknown`, after a clear no "
+            "`with_none`. "
             f"{numbers_too if len(asked) > 1 else ''}After any other answer, with `--auto`, or where nobody can "
             "answer, run `look`."
         )
         answer["question"] = question(asked)
+        every = f"1-{len(asked)}" if len(asked) > 1 else "1"
+        ready["with_none"] = f"{ready['look']} --with-unknown {mark(asked)} --private {every}"
+        project.quiet = {row["registry"] for row in unknown}
+        left_out = project.not_looked_at()
         if len(asked) > 1:
             ready["with_private"] = f"{ready['with_unknown']} --private NUMBERS"
     else:
@@ -604,8 +618,9 @@ def says(row: dict) -> str:
     return f"{short(row)}, {place(row)}{dev}" + (f" — {row['why']}" if row["why"] else "")
 
 
-def small_commands(rows: list[dict]) -> list[str]:
-    """What the person could run or change for the small raises, for each folder. Nothing here runs it."""
+def small_commands(rows: list[dict], quiet: set[str]) -> list[str]:
+    """What the person could run or change for the small raises, for each folder. Nothing here runs it. Where the tool
+    would send a name that stays here, the versions alone."""
     folders: dict[tuple[str, str], list[dict]] = {}
     for row in rows:
         for at in row["at"]:
@@ -618,9 +633,14 @@ def small_commands(rows: list[dict]) -> list[str]:
             pins = " ".join(f"'{row['name']}=={row['to']}'" for row in ones)
             ready.append(f"To change in {one_line(where)}: {pins}")
             continue
+        place = f", in {one_line(where)}" if where else ""
+        if registry in quiet:
+            versions = dict.fromkeys(f"{row['name']} {row['to']}" for row in ones)
+            ready.append(f"New versions{place}: {', '.join(versions)}")
+            continue
         tool, form = RAISE[registry]
         words = " ".join(dict.fromkeys(form.format(**row) for row in ones))
-        ready.append(f"Not run{f', in {one_line(where)}' if where else ''}: {tool} {words}")
+        ready.append(f"{NOT_RUN}{place}: {tool} {words}")
     return ready
 
 
@@ -638,15 +658,18 @@ def order(row: dict) -> tuple:
 
 
 def not_looked(project: Project) -> list[str]:
-    """One line for each reason, with the command that answers instead."""
+    """One line for each reason, those with a command that answers instead at the end."""
     groups: dict[tuple[str, str], list[str]] = {}
     for row in project.not_looked_at():
         groups.setdefault((row["why"], row["command"]), []).append(row["what"])
     lines = []
-    for (why, command), names in groups.items():
+    for (why, command), names in sorted(groups.items(), key=lambda item: bool(item[0][1])):
         names = sorted(names if why == OUT_OF_FORM else set(names))
         them = "it" if len(names) == 1 else "them"
-        lines.append(f"- {names_of(names)}: {why}. `{command}` answers for {them}.")
+        instead = f" `{command}` answers for {them}." if command else ""
+        if why == NO_SOURCE:
+            instead = f" `/claudna:audit deps` asks you about {them} first."
+        lines.append(f"- {names_of(names)}: {why}.{instead}")
     return lines
 
 
@@ -664,6 +687,7 @@ def look(hosts: tuple[str, ...], shown: str | None, private: str | None, left: l
         for row in rows:
             reason = PRIVATE if row["name"] in kept else why
             if reason:
+                project.quiet.add(row["registry"])
                 project.leave_out(row["registry"], row["name"], reason, row["at"][0])
             else:
                 wanted.append(row)
@@ -723,7 +747,8 @@ def report(project, count, looked, languages, left, notes, unsaid) -> dict:
         if rest:
             shown.append(f"and {several(len(rest), 'more jump') if kind == JUMP else f'{len(rest)} more'}")
             more += rest
-    ready = small_commands(small)
+    ready, missed = small_commands(small, project.quiet), not_looked(project)
+    by_tool = any(row.get("command") for row in project.not_looked_at())
     if small and "small" not in left:
         names = names_of([row["name"] for row in small])
         file = re.sub(r":[0-9]+$", "", small[0]["at"][0])
@@ -732,9 +757,10 @@ def report(project, count, looked, languages, left, notes, unsaid) -> dict:
         shown += ["", HEADS[SMALL], f"{len(findings)}. {names}", *(f"   {line}" for line in ready[:3])]
         if len(ready) > 3:
             shown.append(f"   and {several(len(ready) - 3, 'more folder')}")
-    missed = not_looked(project)
+        if not by_tool and any(line.startswith(NOT_RUN) for line in ready):
+            shown.append(TRUST)
     if missed:
-        shown += ["", "Not looked at", *missed]
+        shown += ["", "Not looked at", *missed, *[TRUST][:by_tool]]
     unnamed = [row for row in looked if not row["listed"] and row["kind"] != ENDED]
     if unnamed:
         notes.append(f"For {several(len(unnamed), 'package')} nobody names an end of support.")
