@@ -162,7 +162,7 @@ Use the assigned isolated branch or create `implement/<slug>` from the selected 
 
 ### Step 6: Verify
 
-**A. Deliverable Audit** — Account for each assigned criterion with evidence or report the gap. Keep shared plan status unchanged. Fix gaps. Never reword a step of the plan; ticking it or setting status is not rewording. Then set the plan beside the change, one row for each step or criterion assigned to this build:
+**A. Deliverable Audit** — Account for each assigned criterion with evidence or report the gap. Keep shared plan status unchanged. Fix gaps. Never reword a step of the plan; ticking it or setting status is not rewording. Then set the plan beside the change and present it to the person, one row for each step or criterion assigned to this build:
 
 `| Plan step | In the change | Evidence |`, where "In the change" is `as planned`, `done another way: what, and why`, or `not done: why`. Done another way is an answer, not a fault.
 

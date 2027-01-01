@@ -23,6 +23,10 @@ def test_the_table_has_a_fixed_shape():
     assert "one row for each step or criterion assigned to this build" in audit
 
 
+def test_the_table_is_presented_to_the_person():
+    assert "set the plan beside the change and present it to the person, one row" in step("Step 6: Verify")
+
+
 def test_what_no_step_names_is_read_from_the_change():
     audit = step("Step 6: Verify")
     assert "`Changed, named by no step:`" in audit
