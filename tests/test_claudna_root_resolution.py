@@ -133,8 +133,9 @@ def test_every_bundled_script_resolves_and_runs_without_claude_plugin_root(
 ) -> None:
     filled_in, env, owner, cache, expected = CASES[case]
     scripts = _bundled_scripts()
-    assert scripts == {"audit_list.py", "check_provenance.py", "crawl_page.py", "delegate.py", "env_from_file.py",
-                       "first_map.py", "redact.py", "resolve_memory_dir.py", "why_line.py", "worktree_prune.py"}
+    assert scripts == {"audit_list.py", "check_provenance.py", "crawl_page.py", "delegate.py", "deps.py",
+                       "env_from_file.py", "first_map.py", "redact.py", "resolve_memory_dir.py", "why_line.py",
+                       "worktree_prune.py"}
     run_env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_PLUGIN_ROOT", "CLAUDNA_ROOT")}
     run_env["HOME"] = str(tmp_path / "home")
     layout["work"].mkdir(exist_ok=True)
@@ -163,8 +164,8 @@ def test_every_bundled_script_resolves_and_runs_without_claude_plugin_root(
             )
             assert run.returncode == 0, run.stderr
             assert "hunter2" not in target.read_text() and "[REDACTED]" in target.read_text()
-        elif script in ("audit_list.py", "crawl_page.py", "delegate.py", "env_from_file.py", "first_map.py",
-                        "why_line.py"):
+        elif script in ("audit_list.py", "crawl_page.py", "delegate.py", "deps.py", "env_from_file.py",
+                        "first_map.py", "why_line.py"):
             # Run bare, it says how it is run and exits 2; it must get that far.
             run = subprocess.run(
                 [sys.executable, str(root / "scripts" / script)],

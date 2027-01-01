@@ -111,13 +111,9 @@ Identify meaningful behavior or contracts with no adequate verification, naming 
 
 #### 9. Outdated dependencies
 
-Detect the package manager and run the appropriate command:
-- Python: `pip list --outdated`
-- Node: `npm outdated` or check `package.json`
-- Rust: `cargo outdated` (if installed)
-- Go: check `go.mod` for old versions
+Run the `deps` command of the audit's first answer (`audit_list.py find`), then the `look` command that it gives, without asking its question. Report its `one_line` as it stands. It is the whole look at old packages here.
 
-Skip gracefully if the tool isn't installed.
+A scan that doesn't have the first answer begins with `python3 -B "<claudna-root>/scripts/deps.py" read` instead, with `<claudna-root>` per `../../_shared/claudna-root.md`.
 
 #### 10. Dead code
 

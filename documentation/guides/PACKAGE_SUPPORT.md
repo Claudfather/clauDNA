@@ -95,7 +95,7 @@ Source package version: **0.42.0**. Generated declarations; native certification
 | Skill | Claude Code | Cursor | Codex | Companion files | Context restriction |
 |---|:---:|:---:|:---:|---:|---|
 | [adversarial-review](../../skills/adversarial-review/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
-| [audit](../../skills/audit/SKILL.md) | Selected | Selected | Selected | 40 | None declared |
+| [audit](../../skills/audit/SKILL.md) | Selected | Selected | Selected | 41 | None declared |
 | [build](../../skills/build/SKILL.md) | Selected | Selected | Selected | 5 | None declared |
 | [capture](../../skills/capture/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [claudron](../../skills/claudron/SKILL.md) | Selected | Selected | Selected | 3 | None declared |

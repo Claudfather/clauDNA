@@ -665,10 +665,10 @@ def test_the_first_answer_has_every_command_ready(tmp_path):
     repo = _shop(tmp_path)
     answer = _find(tmp_path, repo, "--session", "0a1b2c3d-0000-4000-8000-000000000001")
     assert list(answer)[:2] == ["next", "commands"]
-    assert list(answer["commands"]) == ["folder", "issues", "page"]
+    assert list(answer["commands"]) == ["deps", "folder", "issues", "page"]
     for name, command in answer["commands"].items():
         assert command.startswith(f"python3 -B {SCRIPT.parents[1]}/"), name
-        assert "--lens tech-debt --folder \"<scratch>\"" in command or name == "folder"
+        assert "--lens tech-debt --folder \"<scratch>\"" in command or name in ("deps", "folder")
     made = subprocess.run(
         ["sh", "-ec", answer["commands"]["folder"].replace("python3", sys.executable, 1)],
         cwd=repo, env=_env(tmp_path), capture_output=True, text=True,
@@ -676,8 +676,16 @@ def test_the_first_answer_has_every_command_ready(tmp_path):
     folder = Path(made.stdout.strip())
     assert folder.is_dir() and "0a1b2c3d-0000-4000-8000-000000000001" in folder.parts, made.stderr
     for session in ("", "${CLAUDE_SESSION_ID}", "a b"):
-        assert list(_find(tmp_path, repo, "--session", session)["commands"]) == ["issues", "page"], session
-    assert list(_find(tmp_path, repo)["commands"]) == ["issues", "page"]
+        assert list(_find(tmp_path, repo, "--session", session)["commands"]) == ["deps", "issues", "page"], session
+    assert list(_find(tmp_path, repo, lens="docs")["commands"]) == ["issues", "page"]
+
+
+@pytest.mark.parametrize("lens", ["deps", "security", "tech-debt"])
+def test_the_audits_that_look_at_packages_get_that_command(tmp_path, lens):
+    repo = _shop(tmp_path)
+    command = _find(tmp_path, repo, lens=lens)["commands"]["deps"].replace("python3", sys.executable, 1)
+    done = subprocess.run(["sh", "-ec", command], cwd=repo, env=_env(tmp_path), capture_output=True, text=True)
+    assert json.loads(done.stdout)["next"].startswith("No package list was found"), done.stderr
 
 
 def test_a_secret_is_masked_before_a_finding_is_used(tmp_path):
