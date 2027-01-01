@@ -36,6 +36,17 @@ def test_the_table_reaches_the_pull_request():
     assert "the plan-and-change table from Step 6" in step("Step 7: Open the PR")
 
 
+def test_a_public_pull_request_quotes_only_a_plan_that_is_in_the_repository():
+    pr = step("Step 7: Open the PR")
+    assert (
+        "In a public PR, or when you can't tell, the plan-and-change table quotes a plan step only "
+        "if the plan is an issue of that repository or a file committed in it." in pr
+    )
+    assert "Otherwise it names the steps by number, with no text or quotation from the plan in any column" in pr
+    assert "says where the person finds the full table" in pr
+    assert "On screen and in the `--auto` result the table stays full." in pr
+
+
 def test_the_table_reaches_the_result():
     result = step("Step 9: Result")
     assert "the plan-and-change table" in result.split("In unattended mode", 1)[0]
