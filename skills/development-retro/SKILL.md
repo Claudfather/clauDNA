@@ -34,7 +34,7 @@ Default (no flag): write the canonical retro report to the current native sessio
 
 ## Did the Plan Work?
 
-Only when a plan is named. Answer this first, then go on with the retro below. When this conversation holds no work on that plan, there is no journey to look back on, and the answer is the whole retro.
+Only when a plan is named. Answer this first, then go on with the retro below. When this conversation holds no work on that plan, there is no journey to look back on, and the retro holds that answer alone. It still goes where `--output` says, by default into a file whose path you name.
 
 Select and read the plan as the [source guide](../_shared/source-guide.md) says, its checks before the reading included: `docs` for a file, a folder or a plan that a session kept, `github` for an issue. What it says about building from a plan, about an issue's form or about a closed issue doesn't apply here. When a check fails and the guide leaves the person nothing to confirm, or they don't confirm it, the answer is `can't be seen`, with that reason and without the line.
 
