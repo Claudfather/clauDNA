@@ -25,6 +25,7 @@ SIZES = {
 # The pages a call reads only in the case that the words on the right name.
 SIDE_PAGES = {
     "build": {
+        "../_shared/structured-result.md": r"`--auto`",
         "bug-report.md": r"A bug report in place of a plan|A report \(`bug-report\.md`\)",
         "on-it.md": r"When that read shows .*when the person asks who is on the issue",
         "test-first.md": r"When the person or the plan asks .*with `--auto` only when the plan asks",
@@ -38,6 +39,8 @@ SIDE_PAGES = {
         "investigation-note.md": r"Only when the person asks|When the arguments name an earlier investigation's note",
     },
     "ship": {
+        "../_shared/structured-result.md": r"`--auto`",
+        "../_shared/visual-evidence-capture.md": r"For selected media only",
         "notes.md": r"only for `/claudna:ship notes` or \"ship notes\"",
     },
 }
@@ -51,6 +54,13 @@ OTHER_PAGES = {
         "platform-detection-reference.md",
         "root-cause-tracing.md",
     },
+}
+
+# A section of a long shared page that stands on a page of its own, and the headings that stay behind.
+SHORT_PAGES = {
+    "plan-status.md": ("documentation-standard.md", ["## 5. Status Markers", "## 6. Archive Convention"]),
+    "structured-result.md": ("orchestration-guide.md", ["### Structured Result Shape"]),
+    "visual-evidence-capture.md": ("visual-evidence.md", ["## 2. Own the packet before capture"]),
 }
 
 
@@ -102,3 +112,27 @@ def test_editing_an_issue_body_is_read_only_before_an_edit():
     guide = (SKILLS / "_shared" / "source-guide.md").read_text(encoding="utf-8")
     lines = [line for line in guide.splitlines() if "editing-issue-bodies.md" in line]
     assert lines and all("Only when the body is about to change" in line for line in lines)
+
+
+@pytest.mark.parametrize(("page", "heading"), [(page, h) for page in SHORT_PAGES for h in SHORT_PAGES[page][1]])
+def test_the_long_page_keeps_the_heading_and_says_where_the_section_stands(page, heading):
+    long = (SKILLS / "_shared" / SHORT_PAGES[page][0]).read_text(encoding="utf-8")
+    assert long.count(f"\n{heading}\n") == 1
+    left = re.split(r"^(?:#{1,6} |---$)", long.split(f"\n{heading}\n", 1)[1], maxsplit=1, flags=re.M)[0]
+    assert f"]({page})" in left and len(left) < 400, left[:200]
+
+
+@pytest.mark.parametrize("page", ["build/SKILL.md", "build/bug-report.md", "ship/SKILL.md", "ship/notes.md",
+                                  "_shared/source-guide.md"])
+def test_a_step_names_the_short_page_itself(page):
+    text = (SKILLS / page).read_text(encoding="utf-8")
+    assert "10.C" not in text
+    assert not re.findall(r"documentation-standard\.md`?\)? §[56]", text)
+    assert not re.findall(r"visual-evidence\.md`(?! §1)", text)
+
+
+def test_the_retro_opens_the_output_guide_only_for_github_issues():
+    lines = [line for line in _page("development-retro").splitlines() if "output-guide.md" in line]
+    assert lines
+    for line in lines:
+        assert line.startswith("- For `github`:") and "output-guide.md` §4" in line, line

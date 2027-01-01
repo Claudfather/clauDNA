@@ -84,9 +84,9 @@ earlier owner.
 |---|---|
 | Receive plan | Read file from disk |
 | Challenge round updates | Edit the selected authority only when authorized; frozen-source adaptations go in current artifacts |
-| Mark in progress | Set the `IN PROGRESS` marker in the body; roll frontmatter `status:` up per `../_shared/documentation-standard.md` §5 |
-| Mark complete | Set the `✅ COMPLETE` marker in the body; roll frontmatter `status:` up per `../_shared/documentation-standard.md` §5 |
-| Archive | Explicit project/legacy plan: `git mv` to `documentation/archive/` per `../_shared/documentation-standard.md` §6. Session artifact: terminal in place, preserve its canonical path. |
+| Mark in progress | Set the `IN PROGRESS` marker in the body; roll frontmatter `status:` up per `../_shared/plan-status.md` §5 |
+| Mark complete | Set the `✅ COMPLETE` marker in the body; roll frontmatter `status:` up per `../_shared/plan-status.md` §5 |
+| Archive | Explicit project/legacy plan: `git mv` to `documentation/archive/` per `../_shared/plan-status.md` §6. Session artifact: terminal in place, preserve its canonical path. |
 
 ---
 

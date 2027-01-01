@@ -20,7 +20,7 @@ Parse `$ARGUMENTS` at invocation:
 - `<plan>` (optional): a plan as a file, its folder or its issue. Only then read [did the plan work](did-it-work.md) and follow it first.
 - `--output artifacts` (default): retain the final retro report under the current native session's canonical artifacts directory.
 - `--output session`: present findings in chat only, with no file persistence.
-- `--output github`: explicitly export selected findings as GitHub Issues. See output guide (`../_shared/output-guide.md`).
+- `--output github`: explicitly export selected findings as GitHub Issues.
 - `--output docs`: explicitly export a selected canonical retro to the project documentation tree.
 
 Default (no flag): write the canonical retro report to the current native session's artifacts, then present its path and summary. Research inputs remain in the current workflow's `<scratch>`; resolve both paths and the actual owning SID/provider through `../_shared/orchestration-guide.md` §1. If identity is missing or unverified, do not persist or fall back to OS temp; present only in chat.
@@ -151,8 +151,8 @@ Omit any section that genuinely has nothing — but challenge yourself before sk
 
 This skill supports the default `artifacts` destination and explicit `session`, `github`, and `docs` destinations.
 
-Follow the output guide at `../_shared/output-guide.md`:
-- For `github`: write each selected finding doc under `<artifacts>/development-retro/` (frontmatter + the Section 4 body skeleton), then delegate to `/claudna:publish <artifact-file> --to github-issue --repo <repo>` — publish validates, dedups, and applies labels from `tags:`. Keep each canonical source and the canonical retro report. Create one issue per systemic pattern or breadcrumb trail that warrants follow-up work. Label with `auto-audit` and `tech-debt` or `enhancement` as appropriate.
+By destination:
+- For `github`: write each selected finding doc under `<artifacts>/development-retro/` (frontmatter + the body skeleton of `../_shared/output-guide.md` §4), then delegate to `/claudna:publish <artifact-file> --to github-issue --repo <repo>` — publish validates, dedups, and applies labels from `tags:`. Keep each canonical source and the canonical retro report. Create one issue per systemic pattern or breadcrumb trail that warrants follow-up work. Label with `auto-audit` and `tech-debt` or `enhancement` as appropriate.
 - For `artifacts` (default): author `<artifacts>/development-retro/00_RETRO.md` in the family supplied by the shared orchestration contract and route it with `/claudna:publish <file> --to artifacts`. Preserve it on every outcome.
 - For `session`: present the retro in chat only; do not write a report file.
 - For `docs`: explicitly export a selected canonical retro with `/claudna:publish <artifacts-file> --to docs --dir documentation/planning/retros/<session_name>_<YYYY-MM-DD>/`; keep the canonical source. When a plan was named, publish the copy that [did the plan work](did-it-work.md) describes instead.

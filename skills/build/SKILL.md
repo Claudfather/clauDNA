@@ -41,7 +41,7 @@ Build owns one bounded change and its verification. Open one PR and hand off to 
 - A file or `--source github <number>` selects one plan. Follow `../_shared/source-guide.md`. Interactive browsing supports a directory, no argument, or `--source github` without a number. Paginate and select **one** item. Route a request for the entire set to /claudna:deliver.
 - A bug report in place of a plan (an issue, a file or pasted text) takes the route in [a bug report](bug-report.md). A bare number is `--source github <number>`.
 - `--fold <handoff>` selects a verified, owned assignment with an existing PR and review round. Read the fold rules below first.
-- `--auto` (alias `--autonomous`) requires an explicit selection. No prompts, picker, additional permissions or orchestrator plan mode. Finish with exactly one structured result per `../_shared/orchestration-guide.md` §10.C. For interactive work use the host's plan controls where available for deliberation.
+- `--auto` (alias `--autonomous`) requires an explicit selection. No prompts, picker, additional permissions or orchestrator plan mode. Finish with exactly one structured result per `../_shared/structured-result.md`. For interactive work use the host's plan controls where available for deliberation.
 
 For delegated private work use the [authorized transfer](../_shared/workflow-continuity.md#private-worker-inputs) for both original inputs and full reports. Verify the delivered bytes and evidence. Use the canonical path procedure only when directly selecting an artifact.
 
@@ -73,7 +73,7 @@ its master and selected phases individually. Missing evidence returns unavailabl
 not a different source. Native identity/write acceptance remains a merge/release
 gate; source routing and executable fixture results do not establish it.
 
-Resolve the plugin root per `../_shared/claudna-root.md`. For GitHub, read `gh issue view <number> --json number,title,body,labels,state,url,author,assignees,closedByPullRequestsReferences` (an older `gh` refuses the last field: read again without it). Apply the [trusted input gate](../_shared/trusted-input.md) using `python3 -B <claudna-root>/scripts/check_provenance.py <owner> <repo> issue <number>` (exit 0 required for automatic implementation). Unknown or untrusted sources block unattended work. In interactive mode require the user's confirmation of proposed steps before acting. Verify linked inputs individually.
+Resolve the plugin root per `../_shared/claudna-root.md`. For GitHub, read `gh issue view <number> --json number,title,body,labels,state,url,author,assignees,closedByPullRequestsReferences` (an older `gh` refuses the last field: read again without it, and say that linked pull requests weren't read). Apply the [trusted input gate](../_shared/trusted-input.md) using `python3 -B <claudna-root>/scripts/check_provenance.py <owner> <repo> issue <number>` (exit 0 required for automatic implementation). Unknown or untrusted sources block unattended work. In interactive mode require the user's confirmation of proposed steps before acting. Verify linked inputs individually.
 
 **Somebody on it?** When that read shows somebody else assigned (you are `gh api user --jq .login`, asked only when somebody is assigned), an in-progress label where you aren't assigned, or a linked pull request, follow [is somebody on it](on-it.md) before any other work; else go on without a word. Follow it too when the person asks who is on the issue. Not for `--fold` or a slice Deliver hands over.
 
@@ -142,7 +142,7 @@ For other interactive work ask one concrete question at a time with contextual o
 
 ### Step 4: Mark in progress
 
-Only after Step 3, record the start in the attempt. For an authorized standalone editable plan, update its marker, timestamp and frontmatter per `../_shared/documentation-standard.md` §5 or apply the issue's in-progress label. A composed assignment leaves parent labels, markers and overview alone.
+Only after Step 3, record the start in the attempt. For an authorized standalone editable plan, update its marker, timestamp and frontmatter per `../_shared/plan-status.md` §5 or apply the issue's in-progress label. A composed assignment leaves parent labels, markers and overview alone.
 
 ### Step 5: Branch and implement
 
@@ -175,11 +175,11 @@ Push the tested branch and open one PR within the authorized scope. Before creat
 
 - **Composed or partial work** — reference the parent without closing keywords. Keep the parent and its remaining criteria open. Deliver owns integrated completion and authorized archival.
 - **Complete standalone GitHub issue** — only for its entire verified scope, use the issue's normal closing reference and remove the authorized in-progress label. A label change is separate from the merge.
-- **Complete standalone editable project plan** — prepare the authorized status, PR reference and terminal frontmatter per `../_shared/documentation-standard.md` §6. When this makes a standalone plan doc due for archiving, include `git mv`, terminal status and link updates in a single commit on the same PR. Retest, push and read back any changed head before handoff. Subsequent fixes follow the archived paths.
+- **Complete standalone editable project plan** — prepare the authorized status, PR reference and terminal frontmatter per `../_shared/plan-status.md` §6. When this makes a standalone plan doc due for archiving, include `git mv`, terminal status and link updates in a single commit on the same PR. Retest, push and read back any changed head before handoff. Subsequent fixes follow the archived paths.
 
 **Canonical artifact exception:** authorized source edits stay at the selected
 artifact path, terminal in place; do not stage that private file into the code PR
-or archive it with `git mv` (`../_shared/documentation-standard.md` §6).
+or archive it with `git mv` (`../_shared/plan-status.md` §6).
 Report its path locally and use only an authorized source reference in a public PR. Frozen source plans remain unchanged; keep
 implementation adaptations and the run ledger in current-session artifacts. These rules override project archival for artifact sources.
 
@@ -189,6 +189,6 @@ Return the tested PR to the caller. On a standalone run hand it to /claudna:poli
 
 ### Step 9: Result
 
-Return the original plan selection and digest, slice, attempt, repo, branch, PR URL, base and head SHAs, actual checks, evidence locations, outstanding actions and next owner. For a fold include round, dispositions by stable ID and verified fixed head. In unattended mode put these fields in `artifacts`. Use `completed` only for a verified open PR or its verified update, `bypassed` for expanded scope, `needs-input` for a decision, `blocked` for unavailable prerequisites and `partial` for unfinished work. Include errors, next step and the exact reason on every non-completed exit. End with one §10.C JSON block.
+Return the original plan selection and digest, slice, attempt, repo, branch, PR URL, base and head SHAs, actual checks, evidence locations, outstanding actions and next owner. For a fold include round, dispositions by stable ID and verified fixed head. In unattended mode put these fields in `artifacts`. Use `completed` only for a verified open PR or its verified update, `bypassed` for expanded scope, `needs-input` for a decision, `blocked` for unavailable prerequisites and `partial` for unfinished work. Include errors, next step and the exact reason on every non-completed exit. End with one structured-result JSON block.
 
 **Example.** When the pricing slice of issue #10 passes, open its PR referencing #10. Return it to Deliver with the tested SHA. A later rounding fix on that PR returns directly to Polish with the finding ID and new SHA. Issue #10 stays open.

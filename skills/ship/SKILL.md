@@ -78,9 +78,9 @@ Example: `feat: add product search functionality`
 11. Include the shared evidence decision and reason in the PR verification note,
     written into the body file before the check in step 10. A later edit of the PR
     text goes through the same check first.
-    For selected media only, embed native attachment links and provenance/results,
-    then verify the saved PR's rendering and, for video, playback per
-    `../_shared/visual-evidence.md`. Do not claim delivered media from links alone
+    For selected media only, as `../_shared/visual-evidence-capture.md` says: embed
+    native attachment links and provenance/results, then verify the saved PR's rendering
+    and, for video, playback. Do not claim delivered media from links alone
     or block a `none` decision on absent media. Complete the owner's automatic
     finalizer for any owned resources on success and blocked/failed exits; a nested
     caller remains responsible for its borrowed root. Return the PR URL and actual
@@ -101,7 +101,7 @@ Use an existing PR. Never run the commit or PR pipeline here. This is the only s
 4. Require a method that enforces the actual landing candidate. Verify the repository’s configured queue rechecks the combined result and invalidates stale review, or use a supported guarded operation binding both expected tips. A head-only check such as `--match-head-commit` cannot protect a moving target by itself. Protect every mutable input required by joint approval and the approved intermediate order through landing, including cross-repository dependencies. Use enforced sequencing or reverify integrated, immutable prerequisites. Hold if a coupled input can still change unchecked. Never bypass these conditions. If the selected method lacks the guarantee, return the specific blocker.
 5. Record durable intent including expected tips before submission. Use the authorized repository method once. For queued work return `outcome: partial`, `artifacts.queue_state: pending`, identity and a readback-only next step. For a lost response do the same with state unknown. Never resubmit on a timeout. Confirm the PR's actual landing commit is present on the intended target, accounting for squash or rebase. Return a verified merge identity or outstanding evidence to the caller. Keep deployment, release and installation separate.
 
-In `--auto` mode emit only the terminal §10.C result from `../_shared/orchestration-guide.md`. For example, a ready transition can start an additional macOS job. A failure there keeps the PR open even if its draft checks passed.
+In `--auto` mode emit only the terminal result of `../_shared/structured-result.md`. For example, a ready transition can start an additional macOS job. A failure there keeps the PR open even if its draft checks passed.
 
 ## Red Flags — STOP
 

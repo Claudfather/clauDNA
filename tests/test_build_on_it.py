@@ -56,7 +56,8 @@ def test_the_signs_come_from_the_one_read_of_the_issue():
     step = raw("SKILL.md").split("\n### Step 1: ", 1)[1].split("\n### Step 1.5", 1)[0]
     [fields] = re.findall(r"`gh issue view <number> --json ([\w,]+)`", step)
     assert {"labels", "assignees", "closedByPullRequestsReferences"} <= set(fields.split(","))
-    assert "an older `gh` refuses the last field: read again without it" in step
+    assert ("an older `gh` refuses the last field: read again without it, "
+            "and say that linked pull requests weren't read") in step
     assert fields.endswith(",closedByPullRequestsReferences")
 
 

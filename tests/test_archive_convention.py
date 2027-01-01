@@ -1,4 +1,4 @@
-"""documentation-standard §6 owns the archive procedure (#441).
+"""documentation-standard §6 owns the archive procedure (#441); it stands in plan-status.md.
 
 Archiving a plan session was a bare `git mv` in five places, and none of them
 touched frontmatter, so archived plans kept saying `draft` or `active`
@@ -18,14 +18,15 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILLS = REPO_ROOT / "skills"
 STANDARD = SKILLS / "_shared" / "documentation-standard.md"
+STATUS = SKILLS / "_shared" / "plan-status.md"  # the standard's §5 and §6
 DOCUMENTATION = REPO_ROOT / "documentation"
 ARCHIVE = DOCUMENTATION / "archive"
 CONTRACT = REPO_ROOT / "contracts" / "claudron.json"
 
 
 def section(text: str, number: int) -> str:
-    """`## <number>.` up to the next `## ` heading."""
-    m = re.search(rf"^## {number}\..*?(?=^## )", text, re.M | re.S)
+    """`## <number>.` up to the next `## ` heading or the end."""
+    m = re.search(rf"^## {number}\..*?(?=^## |\Z)", text, re.M | re.S)
     assert m, f"§{number} not found"
     return m.group(0)
 
@@ -33,24 +34,38 @@ def section(text: str, number: int) -> str:
 def test_every_archive_move_points_at_section_6() -> None:
     seen, offenders = [], []
     for md in sorted(SKILLS.rglob("*.md")):
-        if md == STANDARD:
+        if md == STATUS:
             continue
         for n, line in enumerate(md.read_text(encoding="utf-8").splitlines(), 1):
             if "git mv" in line and "archive" in line.lower():
                 seen.append(f"{md.relative_to(REPO_ROOT)}:{n}")
-                if not ("documentation-standard" in line and "§6" in line):
+                if not (("documentation-standard" in line or "plan-status.md" in line) and "§6" in line):
                     offenders.append(seen[-1])
     assert seen, "no archive instruction found under skills/"
     assert offenders == [], offenders
 
 
 def test_section_6_closes_the_frontmatter() -> None:
-    six = section(STANDARD.read_text(encoding="utf-8"), 6)
+    six = section(STATUS.read_text(encoding="utf-8"), 6)
     assert "git mv" in six
     for token in ("terminal", "`status:`", "`updated:`", "`superseded_by:`"):
         assert token in six, token
     # audit, review and person have no `superseded`: the rule must check the type first.
     assert "its type has `superseded`" in six
+
+
+def test_what_a_plan_needs_is_what_publish_and_the_contract_ask() -> None:
+    """The page names a plan's fields and statuses itself, so a step that closes a plan reads no further."""
+    line = next(ln for ln in STATUS.read_text(encoding="utf-8").splitlines() if ln.startswith("**What a plan needs.**"))
+    plan = json.loads(CONTRACT.read_text(encoding="utf-8"))["statuses"]["plan"]
+    fields, rest = line.split(" Its `status:` is ")
+    still_open, closed = rest.split(", and at the end ")
+    assert set(re.findall(r"`(\w+)`", still_open)) == set(plan["canonical"]) - set(plan["terminal"])
+    assert set(re.findall(r"`(\w+)`", closed.split(".")[0])) == set(plan["terminal"])
+    publish = (SKILLS / "publish" / "SKILL.md").read_text(encoding="utf-8")
+    required = publish.split("Validate required fields exist", 1)[1].split("Optional fields:", 1)[0]
+    assert set(re.findall(r"`(\w+):", fields)) == set(re.findall(r"^\| `(\w+)` \|", required, re.M))
+    assert "`type: plan`" in fields
 
 
 def frontmatter(md: Path) -> dict:
@@ -115,7 +130,7 @@ def test_a_session_without_phases_is_never_due() -> None:
     """'Every phase complete' alone is vacuously true of a retro or a decision session."""
     text = STANDARD.read_text(encoding="utf-8")
     handoff = (SKILLS / "session" / "handoff.md").read_text(encoding="utf-8")
-    assert "at least one phase" in section(text, 6)
+    assert "at least one phase" in section(STATUS.read_text(encoding="utf-8"), 6)
     assert "at least one phase" in section(text, 8)  # the scan's comment states it too (#448)
     assert "at least one phase" in handoff
 
@@ -126,7 +141,7 @@ def test_a_standalone_plan_doc_has_an_archive_trigger() -> None:
     Both say it must carry `✅ COMPLETE`: "every marker is complete" alone is
     vacuously true of a doc with no markers, the hole "at least one phase" closes.
     """
-    six = section(STANDARD.read_text(encoding="utf-8"), 6)
+    six = section(STATUS.read_text(encoding="utf-8"), 6)
     handoff = (SKILLS / "session" / "handoff.md").read_text(encoding="utf-8")
     assert "a standalone plan doc when it carries `✅ COMPLETE` and no other marker" in six
     assert "carries `✅ COMPLETE` and neither of the others" in handoff
@@ -150,7 +165,7 @@ def step(text: str, number: int) -> str:
 
 def test_the_archive_lands_through_a_pull_request() -> None:
     """A protected main rejects a direct push (#447), so finished work carries its archive in its final PR."""
-    six = section(STANDARD.read_text(encoding="utf-8"), 6)
+    six = section(STATUS.read_text(encoding="utf-8"), 6)
     assert "through a pull request, never a direct push" in six
     assert "`/claudna:build` archives in Step 7" in six
     build = (SKILLS / "build" / "SKILL.md").read_text(encoding="utf-8")

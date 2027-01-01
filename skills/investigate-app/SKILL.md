@@ -106,7 +106,7 @@ Present summary: session, date, problem, platform, root causes, fix list, preven
 
 Only when the person asks, in the call or in words, now or later:
 
-- **Seen before?** At Step 1 or when asked, follow [earlier notes](../_shared/earlier-notes.md) and [seen before](../_shared/seen-before.md), with the failing part and the symptom as the words. What they find is a lead, not evidence.
+- **Seen before?** At Step 1 when the call asks for it, else when they ask, follow [earlier notes](../_shared/earlier-notes.md) and [seen before](../_shared/seen-before.md), with the failing part and the symptom as the words. What they find is a lead, not evidence.
 - **A note for whoever goes on.** Leave Plan Mode if you are still in it, then follow [`investigation-note.md`](./investigation-note.md).
 
 However an investigation ends, name both in one line: "On request: a look whether this was seen before, and a note for whoever goes on."

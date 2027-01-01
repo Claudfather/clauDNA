@@ -36,7 +36,7 @@ Choose pages, states and responsive boundaries from the agreed scope and claims,
 
 Use screenshots for appearance/layout claims, DOM/code/request evidence for claims they establish, and short video only when motion or transitions cannot be adequately shown statically. Record evidence and coverage limits in the existing findings. A standalone audit needs no PR base/head packet or GitHub upload/playback gate; use that protocol only when PR evidence is requested.
 
-Reuse `../../_shared/visual-evidence.md` §6 and `../../_shared/orchestration-guide.md` §1.1 for automatic finalization: track actual owned tab/context/recorder/server handles, observe their closure before returning, and preserve cited media as verified durable deliverables before deleting scratch. Borrowed roots/resources return to their existing owner; leave pre-existing user browsers/servers alone.
+Reuse `../../_shared/visual-evidence-capture.md` §6 and `../../_shared/orchestration-guide.md` §1.1 for automatic finalization: track actual owned tab/context/recorder/server handles, observe their closure before returning, and preserve cited media as verified durable deliverables before deleting scratch. Borrowed roots/resources return to their existing owner; leave pre-existing user browsers/servers alone.
 
 Classify pages: **MARKETING** (hero-driven), **APP UI** (data-dense), **HYBRID** (per-section rules). See `design-hard-rules.md`.
 

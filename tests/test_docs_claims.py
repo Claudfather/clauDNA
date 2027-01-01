@@ -87,7 +87,7 @@ def test_a_plans_status_follows_its_mended_marker(page):
     mend = part(page, "## 6. Mend what was picked")
     assert "roll its `status:` up in the same edit" in mend
     assert "`../../_shared/documentation-standard.md` §5" in mend
-    standard = (LENS / "../../_shared/documentation-standard.md").read_text(encoding="utf-8")
+    standard = (LENS / "../../_shared/plan-status.md").read_text(encoding="utf-8")
     assert "the skill that writes a marker updates `status:` in the same edit" in part(standard, "## 5. Status Markers")
 
 

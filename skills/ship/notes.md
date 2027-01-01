@@ -48,4 +48,4 @@ After a release (start from the tag before it: `since <tag>`), follow the draft 
 - Show at most 20 replies and count the rest.
 - A project without pull requests gets no replies: say so in one line.
 
-With `--auto`, ask nothing: show the same, and end with the §10.C result (`../_shared/orchestration-guide.md`) with `"skill": "ship"`: `blocked` when GitHub can't be read or a named tag, date or branch can't be used, `needs-input` when a question stands under the draft, else `completed`. When nothing was merged, that is `completed`, and the summary says so. The result's `summary` and `blocker_description` keep to the same "Never in the draft".
+With `--auto`, ask nothing: show the same, and end with the structured result (`../_shared/structured-result.md`) with `"skill": "ship"`: `blocked` when GitHub can't be read or a named tag, date or branch can't be used, `needs-input` when a question stands under the draft, else `completed`. When nothing was merged, that is `completed`, and the summary says so. The result's `summary` and `blocker_description` keep to the same "Never in the draft".
