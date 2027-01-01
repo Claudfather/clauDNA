@@ -124,7 +124,7 @@ Source package version: **0.42.0**. Generated declarations; native certification
 | [publish](../../skills/publish/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
 | [qa](../../skills/qa/SKILL.md) | Selected | Selected | Selected | 4 | None declared |
 | [railway](../../skills/railway/SKILL.md) | Selected | Selected | Selected | 3 | None declared |
-| [recall](../../skills/recall/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
+| [recall](../../skills/recall/SKILL.md) | Selected | Selected | Selected | 1 | None declared |
 | [review-work](../../skills/review-work/SKILL.md) | Selected | Selected | Selected | 7 | None declared |
 | [session](../../skills/session/SKILL.md) | Selected | Selected | Selected | 12 | None declared |
 | [ship](../../skills/ship/SKILL.md) | Selected | Selected | Selected | 0 | None declared |
