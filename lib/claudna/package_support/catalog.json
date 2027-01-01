@@ -929,7 +929,7 @@
     "scripts/check_provenance.py": "c03763a428189e22d59af246956bfbde8e8c8c021aab9253a815a8f0cf2ecbb4",
     "scripts/crawl_page.py": "7fed8259b1aa9ba711c737f39511da6074466b6ccdcf2e52b70da368f5daedd2",
     "scripts/delegate.py": "9ef137b59571433c65e847c792c85ffd2aeda7918c07a11cb9720280c52be94a",
-    "scripts/deps.py": "f1f5fbe7caa21dbf530051457dd7cff987080ecc12238b457a2412c4510d6dc4",
+    "scripts/deps.py": "bffc4a701e883ab707844fe92477c8b64eb6e7d360ae6b42549ce8366be8844b",
     "scripts/env_from_file.py": "ee2ff27f0a50caa7eb7ceff2959d411ea9846e1a3381c9acfa515adc14e7333f",
     "scripts/first_map.py": "87f18de3e59953a7d20575571cb97902ad1d09dcf211a5c87e0b7ce680d2279e",
     "scripts/redact.py": "bb196bc10acfdb31503ba0246103857babe411b1949e667b2176767aba9b010f",

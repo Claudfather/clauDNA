@@ -7,6 +7,7 @@ a limit. Of an answer only versions, days and marks are kept; no text by a packa
 
 from __future__ import annotations
 
+import http.client
 import json
 import queue
 import re
@@ -26,7 +27,7 @@ HOSTS = {
 SILENT, CALL, WHOLE = 10, 30, 60  # seconds: without a byte, for one call, for all of them
 LARGEST = 50_000_000  # bytes of one answer, unpacked
 AT_ONCE, GIVEN_UP = 8, 3  # calls at a time; failures after which a host that never answered is left alone
-VERSION = re.compile(r"v?[0-9]+(?:\.[0-9]+){0,3}(?:[-+._]?[0-9A-Za-z]+)*")
+VERSION = re.compile(r"v?[0-9]+[0-9A-Za-z]*(?:[-+._][0-9A-Za-z]+)*")
 DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 NO_ANSWER, UNKNOWN, NOT_ASKED = "gave no answer", "has no such package", "wasn't asked"
 TOO_LARGE, NOT_READ = "gave an answer that is too large", "gave an answer that can't be read"
@@ -79,7 +80,7 @@ class Asker:
                 raise NoAnswer(UNKNOWN) from None
             self.failed[host] += 1
             raise NoAnswer(NO_ANSWER) from None
-        except (OSError, ValueError, zlib.error) as problem:
+        except (OSError, ValueError, zlib.error, http.client.HTTPException) as problem:
             self.failed[host] += 1
             refused = isinstance(getattr(problem, "reason", problem), ssl.SSLCertVerificationError)
             raise NoAnswer(CERTIFICATE if refused else NO_ANSWER) from None
@@ -94,6 +95,8 @@ class Asker:
             while True:
                 part = answer.read1(65536)
                 if not part:
+                    if answer.length or (unpack and not unpack.eof):
+                        raise http.client.IncompleteRead(b"")
                     return bytes(whole)
                 whole += unpack.decompress(part, LARGEST + 1 - len(whole)) if unpack else part
                 if len(whole) > LARGEST:
@@ -120,7 +123,7 @@ def pypi(asker: Asker, name: str) -> dict:
     for row in answer["files"]:
         wheel = row["filename"].endswith(".whl")
         found = re.fullmatch(r"[^-]+-([^-]+)-.*" if wheel else r".+-([^-]+)\.(?:tar\.\w+|zip|tgz)", row["filename"])
-        if found:
+        if found and in_form([found[1]]):
             there[bare(found[1])] = there.get(bare(found[1]), False) or not row.get("yanked")
     versions = in_form(answer["versions"])
     status = answer.get("project-status", {}).get("status")

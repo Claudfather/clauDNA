@@ -252,6 +252,18 @@ def test_a_python_name_is_found_as_the_project_writes_it(tmp_path, written):
     assert answer["packages"][0]["at"] == ["pyproject.toml:4"]
 
 
+def test_a_long_package_name_is_found_where_the_project_writes_it(tmp_path):
+    name = "shop" + "-" * 40 + "tools"
+    entry = '[[package]]\nname = "{}"\nversion = "{}"\nsource = {}\n'
+    lock = entry.format(name, "4.12.0", PYPI) + entry.format("shop", "1", '{ virtual = "." }')
+    lock += f'dependencies = [\n    {{ name = "{name}" }},\n]\n'
+    manifest = f'[project]\ndependencies = [\n  "{name}-more",\n  "shop-tools>=4",\n]\n'
+    repo = _project(tmp_path, **{"uv.lock": lock, "pyproject.toml": manifest})
+    command = [sys.executable, "-B", str(SCRIPT), "read"]
+    done = subprocess.run(command, cwd=repo, env=_env(tmp_path), capture_output=True, text=True, timeout=20)
+    assert json.loads(done.stdout)["packages"][0]["at"] == ["pyproject.toml:4"], done.stderr
+
+
 def test_go_names_its_direct_modules_and_says_that_their_source_is_unknown(tmp_path):
     text = """module example.com/shop
 

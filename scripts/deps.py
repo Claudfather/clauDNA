@@ -246,7 +246,7 @@ class Project:
                     named.add(n)
                     line = rf'^\s*(?:"?{re.escape(name)}"?\s*[=.]|\[.*dependencies\.{re.escape(name)}\])'
                     if registry == "pypi":
-                        written = "[-_.]+".join(re.escape(part) for part in name.split("-"))
+                        written = "[-_.]+".join(re.escape(part) for part in re.split("[-_.]+", name))
                         line = rf"(?i)[\"']{written}(?![\w.-])"
                     places = {self.place(path, line) for path in self.names if self.below(path, folder, manifest)}
                     at = sorted(place for place in places if ":" in place) or [lock]

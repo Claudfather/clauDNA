@@ -287,6 +287,56 @@ def test_an_answer_that_cannot_be_read(registry, ask, body):
     assert ask("npm", "ms") == "gave an answer that can't be read"
 
 
+LONG_NAMES = """
+import json, registries
+
+class One:
+    def get(self, *_):
+        row = {"filename": "shop-1" + ".0" * 200_000 + "x.tar.gz", "yanked": True}
+        return json.dumps({"versions": ["1.0", "1.0.0-" + "a" * 40 + "--b"], "files": [row]})
+
+print(registries.pypi(One(), "shop"))
+"""
+
+
+def test_a_long_version_name_is_out_of_form():
+    """In a process of its own, with a limit on its time."""
+    command = [sys.executable, "-B", "-c", LONG_NAMES]
+    done = subprocess.run(command, cwd=Path(registries.__file__).parent, capture_output=True, text=True, timeout=20)
+    assert done.stdout == "{'versions': ['1.0'], 'marked': {}, 'project': None}\n", done.stderr
+
+
+def _says(*parts: bytes):
+    def answer(handler) -> None:
+        for part in parts:
+            handler.wfile.write(part)
+
+    return answer
+
+
+OK = b"HTTP/1.1 200 OK\r\n"
+BROKEN = {
+    "before its length": _says(OK, b"Content-Length: 90\r\n\r\n", b"v1.0.0\nv1.1.0\n"),
+    "between two parts": _says(OK, b"Transfer-Encoding: chunked\r\n\r\n", b"7\r\nv1.0.0\n\r\n"),
+    "inside a part": _says(OK, b"Transfer-Encoding: chunked\r\n\r\n", b"40\r\nv1.0.0\n"),
+    "while packed": _says(OK, b"Content-Encoding: gzip\r\n\r\n", gzip.compress(b"v1.0.0\n" * 9)[:-9]),
+    "before it begins": _says(),
+    "without being HTTP": _says(b"v1.0.0\n"),
+}
+
+
+@pytest.mark.parametrize("answer", BROKEN.values(), ids=BROKEN)
+def test_an_answer_that_breaks_off(registry, ask, answer):
+    """It counts as none, and what is asked after it is still asked."""
+    wanted = [("go", f"example.com/part-{n}") for n in range(registries.AT_ONCE)]
+    for _, module in wanted:
+        registry.server.answers[f"proxy.golang.org/{module}/@v/list"] = (200, {}, answer)
+    registry.npm("ms", "1.0.0")
+    told = registries.ask([*wanted, ("npm", "ms")], tuple(registries.HOSTS.values()))
+    assert [told[one] for one in wanted] == ["gave no answer"] * len(wanted)
+    assert told["npm", "ms"]["versions"] == ["1.0.0"]
+
+
 @pytest.mark.parametrize("status, why", [(404, "has no such package"), (410, "has no such package"), (403, "gave no answer")])
 def test_a_package_that_the_registry_does_not_give(registry, ask, status, why):
     registry.says("registry.npmjs.org/ms", b"{}", status)
