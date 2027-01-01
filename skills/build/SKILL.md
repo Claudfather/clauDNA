@@ -160,7 +160,11 @@ Use the assigned isolated branch or create `implement/<slug>` from the selected 
 
 ### Step 6: Verify
 
-**A. Deliverable Audit** — Account for each assigned criterion with evidence or report the gap. Keep shared plan status unchanged. Present audit table. Fix gaps.
+**A. Deliverable Audit** — Account for each assigned criterion with evidence or report the gap. Keep shared plan status unchanged. Fix gaps. Then set the plan beside the change, one row for each step or criterion assigned to this build:
+
+`| Plan step | In the change | Evidence |`, where "In the change" is `as planned`, `done another way: what, and why`, or `not done: why`. Done another way is an answer, not a fault.
+
+Under it, `Changed, named by no step:` one line for each file that `git diff --stat <base>...HEAD` lists and no row covers, and for a change inside a planned file that no step asked for; or `nothing`. Past 20 files, list the first 20 and then `and N more`. Read the files from that command, never from memory. A file name stands on its own line and goes into no command. Leave out the plan file's own status and archive edits.
 
 Apply `../_shared/visual-evidence.md` §1's shared evidence decision and reason before
 capture. `none` uses relevant checks without media gates; screenshots need no video.
@@ -179,7 +183,7 @@ If verification exposes a lapsed exemption, silent safeguard or a CI failure app
 
 ### Step 7: Open the PR
 
-Push the tested branch and open one PR within the authorized scope. Before creation record repository, branch, expected head and action identity. On an unknown result look up that branch and head. Adopt a unique match or hold. Never repeat an uncertain creation. Include the source reference permitted for public use, scope, exclusions, actual verification, open checks and visual evidence decision. Read back the open PR and verify the remote head equals the tested commit. Missing push or PR authority leaves a local handoff with the unmet step.
+Push the tested branch and open one PR within the authorized scope. Before creation record repository, branch, expected head and action identity. On an unknown result look up that branch and head. Adopt a unique match or hold. Never repeat an uncertain creation. Include the source reference permitted for public use, scope, exclusions, actual verification, the plan-and-change table from Step 6, open checks and visual evidence decision. Read back the open PR and verify the remote head equals the tested commit. Missing push or PR authority leaves a local handoff with the unmet step.
 
 - **Composed or partial work** — reference the parent without closing keywords. Keep the parent and its remaining criteria open. Deliver owns integrated completion and authorized archival.
 - **Complete standalone GitHub issue** — only for its entire verified scope, use the issue's normal closing reference and remove the authorized in-progress label. A label change is separate from the merge.
@@ -197,6 +201,6 @@ Return the tested PR to the caller. On a standalone run hand it to /claudna:poli
 
 ### Step 9: Result
 
-Return the original plan selection and digest, slice, attempt, repo, branch, PR URL, base and head SHAs, actual checks, evidence locations, outstanding actions and next owner. For a fold include round, dispositions by stable ID and verified fixed head. In unattended mode put these fields in `artifacts`. Use `completed` only for a verified open PR or its verified update, `bypassed` for expanded scope, `needs-input` for a decision, `blocked` for unavailable prerequisites and `partial` for unfinished work. Include errors, next step and the exact reason on every non-completed exit. End with one §10.C JSON block.
+Return the original plan selection and digest, slice, attempt, repo, branch, PR URL, base and head SHAs, actual checks, the plan-and-change table, evidence locations, outstanding actions and next owner. For a fold include round, dispositions by stable ID and verified fixed head. In unattended mode put these fields in `artifacts`. The table goes there as `plan_vs_change` (step, outcome, why, evidence) and `unplanned` (a list). Use `completed` only for a verified open PR or its verified update, `bypassed` for expanded scope, `needs-input` for a decision, `blocked` for unavailable prerequisites and `partial` for unfinished work. Include errors, next step and the exact reason on every non-completed exit. End with one §10.C JSON block.
 
 **Example.** When the pricing slice of issue #10 passes, open its PR referencing #10. Return it to Deliver with the tested SHA. A later rounding fix on that PR returns directly to Polish with the finding ID and new SHA. Issue #10 stays open.
