@@ -344,6 +344,61 @@ def test_names_that_nobody_was_asked_about_are_sent_by_no_tool(tmp_path, registr
     ]
 
 
+def test_after_a_yes_a_name_that_stood_in_no_question_gets_its_reason_alone(tmp_path, registry):  # noqa: F811
+    text = "idna==3.0\nacme-mailer>=1.4\nflask==3.1.2\n"
+    repo = _project(tmp_path, **{"requirements.txt": text, "docs/poetry.lock": "x\n", "yarn.lock": "x\n"})
+    registry.pypi("idna", "3.0", "3.7")
+    assert "acme-mailer" not in _read(tmp_path, repo)["question"]
+    assert _yes(tmp_path, repo, registry)["show"][2:-3] == [
+        "Small raises, together (the first number stays, which is no promise)",
+        "1. idna",
+        "   To change in requirements.txt: 'idna==3.7'",
+        "",
+        "Not looked at",
+        "- docs/poetry.lock: this look doesn't read such a file.",
+        "- acme-mailer: no file says which version is in use.",
+        "- flask: pypi.org has no such package.",
+        "- yarn.lock: this look doesn't read such a file. `yarn outdated` answers for it.",
+        TRUST,
+    ]
+
+
+def test_a_package_with_a_source_of_its_own_gets_its_reason_alone(tmp_path, registry):  # noqa: F811
+    uv = '[[package]]\nname = "shop"\nsource = { virtual = "." }\n'
+    uv += 'dependencies = [\n    { name = "acme-mailer" },\n    { name = "idna" },\n]\n'
+    uv += '\n[[package]]\nname = "acme-mailer"\nversion = "1.0.0"\n'
+    uv += 'source = { registry = "https://pkgs.shop.example/simple" }\n'
+    uv += '\n[[package]]\nname = "idna"\nversion = "1.0.0"\nsource = { registry = "https://pypi.org/simple" }\n'
+    index = "registry+https://github.com/rust-lang/crates.io-index"
+    cargo = '[[package]]\nname = "shop"\nversion = "0.1.0"\ndependencies = [\n "acme-pay",\n "serde",\n]\n'
+    cargo += '\n[[package]]\nname = "acme-pay"\nversion = "1.0.0"\n'
+    cargo += 'source = "registry+https://pkgs.shop.example/index"\n'
+    cargo += f'\n[[package]]\nname = "serde"\nversion = "1.0.0"\nsource = "{index}"\n'
+    lock = _lock(root={"dependencies": {"acme-ui": "1", "ms": "1"}}, **{
+        "node_modules/acme-ui": {"version": "1.0.0", "resolved": "https://npm.shop.example/acme-ui-1.0.0.tgz"},
+        "node_modules/ms": _npm("ms", "1.0.0"),
+    })
+    files = {"package-lock.json": lock, "web/yarn.lock": "x\n", "uv.lock": uv, "Cargo.lock": cargo}
+    files["Cargo.toml"] = '[dependencies]\nacme-pay = "1"\nserde = "1"\n'
+    registry.npm("ms", "1.0.0", "1.1.0")
+    registry.pypi("idna", "1.0.0", "1.1.0")
+    registry.crate("se/rd/serde", "1.0.0", "1.1.0")
+    repo = _project(tmp_path, **files)
+    assert _look(tmp_path, repo, registry)["show"][2:-3] == [
+        "Small raises, together (the first number stays, which is no promise)",
+        "1. idna, ms, serde",
+        "   Not run: cargo update -- 'serde@1.0.0'",
+        "   Not run: npm install -- 'ms@1.1.0'",
+        "   Not run: uv lock --upgrade-package 'idna==1.1.0'",
+        TRUST,
+        "",
+        "Not looked at",
+        "- acme-mailer, acme-pay, acme-ui: from another address than the public registry.",
+        "- web/yarn.lock: this look doesn't read such a file.",
+    ]
+    assert not any("acme" in path for path in registry.asked)
+
+
 def test_without_a_command_nothing_is_said_about_tools(tmp_path, registry):  # noqa: F811
     repo = _project(tmp_path, **{"requirements.txt": "flask==3.0.0\n"})
     registry.pypi("flask", "3.0.0", "3.1.2")

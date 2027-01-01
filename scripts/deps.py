@@ -151,9 +151,10 @@ class Project:
                 return f"{manifest}:{number}"
         return manifest
 
-    def leave_out(self, registry: str, name: str, why: str, at: str) -> None:
-        row = {"registry": registry, "what": name, "why": why, "at": at, "command": COMMANDS[registry]}
-        self.left_out.append(row)
+    def leave_out(self, registry: str, name: str, why: str, at: str, unasked: bool = False) -> None:
+        """`unasked` is a name that no question shows: its source is none of the public registries, or unknown."""
+        row = {"registry": registry, "unasked": unasked, "what": name, "why": why, "at": at}
+        self.left_out.append(row | {"command": COMMANDS[registry]})
 
     def add(self, registry: str, name: object, version: object, source: str | None, at: str, dev: bool) -> None:
         """One package that the project names. `source` is "public", None where no file says it, or the reason why
@@ -161,9 +162,9 @@ class Project:
         if not isinstance(name, str) or len(name) > 214 or not NAMES[registry].fullmatch(name):
             return self.leave_out(registry, "", OUT_OF_FORM, at.split(":")[0])
         if source not in ("public", None):
-            return self.leave_out(registry, name, source, at)
+            return self.leave_out(registry, name, source, at, unasked=True)
         if version == "":
-            return self.leave_out(registry, name, NO_VERSION, at)
+            return self.leave_out(registry, name, NO_VERSION, at, unasked=source is None)
         if not isinstance(version, str) or len(version) > 64 or not VERSION.fullmatch(version):
             return self.leave_out(registry, "", OUT_OF_FORM, at.split(":")[0])
         row = {"registry": registry, "name": name, "version": version, "at": [], "development": True}
@@ -337,8 +338,8 @@ class Project:
                 reader = self.requirements
             if last in NOT_READ:
                 registry, command = NOT_READ[last]
-                row = {"registry": registry, "what": shown, "why": NOT_OURS, "at": shown, "command": command}
-                self.left_out.append(row)
+                row = {"registry": registry, "unasked": False, "what": shown, "why": NOT_OURS, "at": shown}
+                self.left_out.append(row | {"command": command})
             elif reader:
                 before = {key: dict(row) for key, row in self.rows.items()}, self.brought, len(self.left_out)
                 try:
@@ -355,9 +356,10 @@ class Project:
         """What isn't looked at, with the command that answers instead, where one may be named. Names out of form are
         counted, for each file."""
         counts: dict[tuple, int] = {}
-        left_out = [{key: row[key] for key in row if key != "registry"} for row in self.left_out]
+        quiet = self.quiet | {row["registry"] for row in self.left_out if row["unasked"]}
+        left_out = [{key: row[key] for key in ("what", "why", "at", "command")} for row in self.left_out]
         for row, whole in zip(left_out, self.left_out):
-            if whole["registry"] in self.quiet:
+            if whole["registry"] in quiet:
                 row["command"] = ""
             if not row["what"]:
                 key = (row["at"], row["command"])

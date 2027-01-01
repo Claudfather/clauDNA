@@ -126,7 +126,7 @@ def test_a_package_under_another_name_is_the_real_one(tmp_path):
 def test_a_package_from_elsewhere_is_not_looked_at(tmp_path, resolved, why):
     answer = _node(tmp_path, ui={"version": "1.0.0", "resolved": resolved}, ms=_npm("ms", "2.0.0"))
     assert _rows(answer) == [("npm", "ms", "2.0.0")]
-    assert _left_out(answer, "ui") == {"what": "ui", "why": why, "at": "package.json:3", "command": "npm outdated"}
+    assert _left_out(answer, "ui") == {"what": "ui", "why": why, "at": "package.json:3", "command": ""}
     assert "shop.example" not in json.dumps(answer) and "git@" not in json.dumps(answer)
     assert answer["named"] == 2
 
