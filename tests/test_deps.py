@@ -410,6 +410,8 @@ def test_a_folder_outside_git_is_read_too(tmp_path):
     folder = tmp_path / "plain"
     _write(folder, "go.mod", "module x.example/y\n\nrequire x.example/z v1.0.0\n")
     _write(folder, "deeper/go.mod", "module x.example/y\n\nrequire x.example/w v1.0.0\n")
+    _write(tmp_path, "elsewhere.txt", "idna==3.4\n")
+    (folder / "requirements.txt").symlink_to(tmp_path / "elsewhere.txt")
     answer = _read(tmp_path, folder)
     assert [row["name"] for row in answer["source_unknown"]] == ["x.example/z"]
     assert answer["only_this_folder"] is True

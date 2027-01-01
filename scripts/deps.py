@@ -117,7 +117,9 @@ class Project:
 
     def __init__(self, top: str | None):
         self.top = top or os.getcwd()
-        names = Files(top).names if top else sorted(n for n in os.listdir() if os.path.isfile(n))
+        # Outside Git only this folder's own files: as with Git, none that a link brings in from elsewhere.
+        here = [n for n in sorted(os.listdir()) if os.path.isfile(n) and not os.path.islink(n)]
+        names = Files(top).names if top else here
         self.names = [name for name in names if not INSTALLED & set(name.split("/")[:-1])]
         self.rows: dict[tuple[str, str, str, str], dict] = {}
         self.brought = 0
