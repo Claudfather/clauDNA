@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shlex
 import subprocess
 import sys
@@ -25,6 +26,14 @@ def _run(tmp_path, repo, registry, *args, code=0):  # noqa: F811
 
 def _look(tmp_path, repo, registry, *args, ask=ALL):  # noqa: F811
     return _run(tmp_path, repo, registry, "look", "--ask", ask, *args)
+
+
+def _yes(tmp_path, repo, registry, private=None, code=0):  # noqa: F811
+    """The look after a yes, by the command that `read` gives. With `private`, after an answer in numbers."""
+    commands = _read(tmp_path, repo)["commands"]
+    command = commands["with_unknown" if private is None else "with_private"]
+    command = command if private is None else command.replace("NUMBERS", shlex.quote(private))
+    return _run(tmp_path, repo, registry, *shlex.split(command)[3:], code=code)
 
 
 def _node(tmp_path, dev=(), **versions):
@@ -59,7 +68,7 @@ def test_the_whole_list(tmp_path, registry):  # noqa: F811
     registry.pypi("django", "3.2.25", "6.1")
     registry.ends("django", **{"6.1": False, "5.2": False, "3.2": "2024-04-01"})
     registry.ends("react", **{"19": False, "17": False})
-    answer = _look(tmp_path, repo, registry, "--with-unknown")
+    answer = _yes(tmp_path, repo, registry)
     assert answer["show"] == [
         "7 packages named by this project, 1 of them current.",
         "",
@@ -150,13 +159,20 @@ def test_names_from_an_unknown_source_are_asked_about_only_after_a_yes(tmp_path,
     repo = _project(tmp_path, **{"go.mod": text, "requirements.txt": "django==5.2\n"})
     answer = _read(tmp_path, repo)
     assert answer["question"] == (
-        "No file says where these 3 packages come from: x.example/Mail, x.example/pay (proxy.golang.org), django "
-        "(pypi.org and endoflife.date). May I ask these public sites about them? Only the names are sent. If one of "
-        "them should stay private, say no: then none of them is looked at."
+        "No file says where these 3 packages come from: 1 x.example/Mail, 2 x.example/pay, 3 django. May I ask "
+        "proxy.golang.org about 1 and 2, pypi.org about 3, and endoflife.date about django? Only the names are sent. "
+        "Say yes, no, or the numbers that should stay private."
     )
-    assert "`question`" in answer["next"] and "`--auto`" in answer["next"]
-    assert answer["commands"]["look"].endswith(" look")
-    assert answer["commands"]["with_unknown"].endswith(f" look --ask {PYPI},proxy.golang.org,{END} --with-unknown")
+    assert answer["next"] == (
+        "Ask the person `question` as it stands, once. After a clear yes run `with_unknown`. After clear numbers of "
+        "what stays private run `with_private`, with them in place of NUMBERS, such as 2,5 or 4-9. After any other "
+        "answer, with `--auto`, or where nobody can answer, run `look`."
+    )
+    commands = answer["commands"]
+    assert commands["look"].endswith(" look")
+    asks = rf" look --ask {PYPI},proxy.golang.org,{END} --with-unknown [0-9a-f]{{8}}"
+    assert re.search(asks + "$", commands["with_unknown"])
+    assert commands["with_private"] == commands["with_unknown"] + " --private NUMBERS"
     without = _run(tmp_path, repo, registry, "look")
     assert registry.server.connects == []
     assert without["show"][0] == "3 packages named by this project, none of them looked at."
@@ -167,7 +183,7 @@ def test_names_from_an_unknown_source_are_asked_about_only_after_a_yes(tmp_path,
     registry.go("x.example/!mail", "v1.2.0", "v1.3.0")
     registry.pypi("django", "5.2")
     registry.ends("django", **{"5.2": False})
-    answer = _look(tmp_path, repo, registry, "--with-unknown")
+    answer = _yes(tmp_path, repo, registry)
     assert _numbered(answer) == ["1. x.example/Mail"]
     assert "   Not run: go get -- 'x.example/Mail@v1.3.0'" in answer["show"]
 
@@ -177,8 +193,100 @@ def test_the_question_names_a_package_once(tmp_path):
     answer = _read(tmp_path, repo)
     assert len(answer["source_unknown"]) == 2
     assert answer["question"] == (
-        "No file says where this package comes from: flask (pypi.org). May I ask this public site about it? Only the "
-        "name is sent. If it should stay private, say no: then it isn't looked at."
+        "No file says where this package comes from: flask. May I ask pypi.org about it? Only the name is sent. If it "
+        "should stay private, say no: then it isn't looked at."
+    )
+    assert "with_private" not in answer["commands"] and "NUMBERS" not in answer["next"]
+
+
+def test_a_package_that_both_sites_know(tmp_path):
+    answer = _read(tmp_path, _project(tmp_path, **{"requirements.txt": "django==5.2\n"}))
+    assert ": django. May I ask pypi.org and endoflife.date about it? " in answer["question"]
+
+
+SHOP = "acme-mailer==1.4.0\ndjango==5.2\nflask==3.0.0\n"
+
+
+def test_an_answer_in_numbers_keeps_those_names_here(tmp_path, registry):  # noqa: F811
+    repo = _project(tmp_path, **{"requirements.txt": SHOP})
+    assert _read(tmp_path, repo)["question"] == (
+        "No file says where these 3 packages come from: 1 acme-mailer, 2 django, 3 flask. May I ask pypi.org about "
+        "them, and endoflife.date about django? Only the names are sent. Say yes, no, or the numbers that should stay "
+        "private."
+    )
+    registry.pypi("django", "5.2")
+    registry.pypi("flask", "3.0.0", "3.1.2")
+    registry.ends("django", **{"5.2": False})
+    answer = _yes(tmp_path, repo, registry, private="1")
+    assert len(registry.asked) == 3 and "acme" not in " ".join(registry.asked)
+    assert _numbered(answer) == ["1. flask"]
+    assert answer["show"][0] == "3 packages named by this project, 1 of them current, 1 not looked at."
+    assert "- acme-mailer: kept private, as you asked. `pip list --outdated` answers for it." in answer["show"]
+
+
+def test_what_stays_private_is_sent_from_no_other_file(tmp_path, registry):  # noqa: F811
+    def lock(**rows):
+        installed = {f"node_modules/{name}": row for name, row in rows.items()}
+        return _lock(root={"dependencies": dict.fromkeys(rows, "1")}, **installed)
+
+    files = {
+        "a/package-lock.json": lock(ms={"version": "1.0.0"}, zod={"version": "1.0.0"}),
+        "b/package-lock.json": lock(ms={"version": "1.1.0"}),
+        "c/package-lock.json": lock(ms=_npm("ms", "1.2.0")),
+    }
+    repo = _project(tmp_path, **files)
+    answer = _read(tmp_path, repo)
+    assert [(row["n"], row["name"], row["version"]) for row in answer["source_unknown"] + answer["packages"]] == [
+        (1, "ms", "1.0.0"),
+        (2, "zod", "1.0.0"),
+        (3, "ms", "1.1.0"),
+        (4, "ms", "1.2.0"),
+    ]
+    registry.npm("zod", "1.0.0")
+    answer = _yes(tmp_path, repo, registry, private="1")
+    assert registry.asked == [f"{NPM}/zod"]
+    assert "- ms: kept private, as you asked. `npm outdated` answers for it." in answer["show"]
+
+
+@pytest.mark.parametrize("private", ["0", "4", "1,4", "2-4", "3-2", "1,,2", "", "NUMBERS", "flask", "-1"])
+def test_only_numbers_of_the_question_are_taken_and_else_nothing_is_sent(tmp_path, registry, private):  # noqa: F811
+    repo = _project(tmp_path, **{"requirements.txt": SHOP})
+    error = _yes(tmp_path, repo, registry, private=private, code=2)["error"]
+    assert registry.server.connects == []
+    assert "nothing was sent: the numbers in the question go from 1 to 3, and " in error
+    assert "Tell the person, and run `look`" in error
+
+
+def test_numbers_without_the_yes_they_belong_to_send_nothing(tmp_path, registry):  # noqa: F811
+    repo = _project(tmp_path, **{"requirements.txt": SHOP})
+    error = _run(tmp_path, repo, registry, "look", "--ask", ALL, "--private", "1", code=2)["error"]
+    assert registry.server.connects == [] and "nothing was sent: --private goes with --with-unknown" in error
+
+
+def test_an_answer_counts_for_the_list_that_was_shown(tmp_path, registry):  # noqa: F811
+    repo = _project(tmp_path, **{"requirements.txt": SHOP})
+    commands = _read(tmp_path, repo)["commands"]
+    (repo / "requirements.txt").write_text("acme-api==1.0\n" + SHOP)
+    for command in (commands["with_unknown"], commands["with_private"].replace("NUMBERS", "1")):
+        error = _run(tmp_path, repo, registry, *shlex.split(command)[3:], code=2)["error"]
+        assert "nothing was sent: the packages aren't those of the question any more. Run `read` again" in error
+    assert registry.server.connects == []
+
+
+def test_many_names_stand_in_lines_with_their_numbers(tmp_path, registry):  # noqa: F811
+    names = [f"acme-part-{n:02}" for n in range(1, 31)]
+    repo = _project(tmp_path, **{"requirements.txt": "".join(f"{name}==1.0\n" for name in names)})
+    first, *lines, last = _read(tmp_path, repo)["question"].split("\n")
+    assert first == "No file says where these 30 packages come from:"
+    assert " ".join(lines).split(", ") == [f"{n} {name}" for n, name in enumerate(names, 1)]
+    assert len(lines) > 3 and all(line[0].isdigit() and len(line) <= 100 for line in lines)
+    assert last == (
+        "May I ask pypi.org about them? Only the names are sent. Say yes, no, or the numbers that should stay private."
+    )
+    answer = _yes(tmp_path, repo, registry, private="2-10,12-30")
+    assert sorted(re.findall("acme-part-[0-9]+", " ".join(registry.asked))) == ["acme-part-01", "acme-part-11"]
+    assert "- acme-part-02, acme-part-03, acme-part-04 and 25 more: kept private, as you asked. " in (
+        " ".join(answer["show"])
     )
 
 
@@ -264,7 +372,7 @@ def test_a_marked_version_and_a_marked_package(tmp_path, registry):  # noqa: F81
     registry.pypi("idna", "3.0", "3.7", withdrawn=("3.0",))
     registry.pypi("rsa", "1.0", "1.1", status="archived")
     registry.pypi("six", "1.0", status="quarantined")
-    lines = _numbered(_look(tmp_path, repo, registry, "--with-unknown"))
+    lines = _numbered(_yes(tmp_path, repo, registry))
     assert [line.split(" — ")[1] for line in lines] == [
         "the registry marks this version as withdrawn. Newest without that mark: 3.7.",
         "the registry marks this version as deprecated. Newest without that mark: 2.0.1.",
@@ -356,7 +464,7 @@ def test_every_folder_gets_its_own_command(tmp_path, registry):  # noqa: F811
     registry.npm("ms", "1.0.0", "1.1.0")
     registry.npm("zod", "1.0.0", "1.2.0")
     registry.pypi("idna", "3.0", "3.7")
-    answer = _look(tmp_path, repo, registry, "--with-unknown")
+    answer = _yes(tmp_path, repo, registry)
     assert _numbered(answer) == ["1. idna, ms, zod"]
     assert answer["raises"] == [
         "Not run, in apps/api: npm install -- 'ms@1.1.0'",
@@ -387,7 +495,7 @@ def test_one_package_in_several_places_is_one_line(tmp_path, registry):  # noqa:
     files = {f"{folder}/go.mod": "module x.example/y\n\nrequire x.example/pay v1.0.0\n" for folder in "abc"}
     registry.go("x.example/pay", "v1.0.0")
     registry.go("x.example/pay/v2", "v2.0.0")
-    answer = _look(tmp_path, _project(tmp_path, **files), registry, "--with-unknown")
+    answer = _yes(tmp_path, _project(tmp_path, **files), registry)
     assert _numbered(answer) == [
         "1. x.example/pay v1.0.0 to v2.0.0, a/go.mod:3 and 2 more places — 1 major version."
     ]

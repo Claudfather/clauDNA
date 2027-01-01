@@ -17,11 +17,13 @@ It prints one JSON object.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import shlex
 import sys
+import textwrap
 from posixpath import basename, dirname, join, normpath
 
 from audit_list import Files
@@ -96,8 +98,8 @@ PRODUCTS = {
     | {name: name for name in ("svelte", "vue", "vuetify", "yarn")},
     "pypi": {name: name for name in ("ansible", "apache-airflow", "django", "numpy", "wagtail")},
 }
-NO_SOURCE = "no file names a source"
-MOST = 10  # numbered lines
+NO_SOURCE, PRIVATE = "no file names a source", "kept private, as you asked"
+MOST, FEW = 10, 8  # numbered lines; names that stand within the question's sentence
 ENDED, JUMP, SMALL, CURRENT = "without support", "jump", "small raises", "current"
 HEADS = {
     ENDED: "Without support",
@@ -407,14 +409,19 @@ def hosts_for(rows: list[dict]) -> list[str]:
 
 
 def gathered() -> tuple[Project, list[dict], list[dict], list[dict], bool]:
-    """The project and its packages, those of an unknown source, and its languages. `n` numbers them in one row."""
+    """The project and its packages, those of an unknown source, and its languages. `n` numbers them in one row: first
+    one of each package in the question, so that the person's numbers are the same ones."""
     top = this_project()[0]
     project = Project(top)
     project.look()
-    rows = sorted(project.rows.items())
-    public, unknown = ([{"n": 0} | row for key, row in rows if bool(key[3]) is known] for known in (True, False))
+    keys = sorted(project.rows)
+    first = {key[:2]: key for key in reversed(keys) if not key[3]}
+    sourceless = sorted((key for key in keys if not key[3]), key=lambda key: first[key[:2]] != key)
+    public, unknown = (
+        [{"n": 0} | project.rows[key] for key in some] for some in ([key for key in keys if key[3]], sourceless)
+    )
     languages = [{"n": 0} | row for row in project.languages()]
-    for n, row in enumerate([*public, *unknown, *languages], 1):
+    for n, row in enumerate([*unknown, *public, *languages], 1):
         row["n"] = n
     return project, public, unknown, languages, bool(top)
 
@@ -426,40 +433,92 @@ def named(project: Project) -> int:
     )
 
 
-def question(unknown: list[dict]) -> str:
-    """What the person decides: which names go where, and what a no means."""
-    places: dict[str, dict[str, None]] = {}
-    for row in unknown:
-        places.setdefault(" and ".join(hosts_for([row])), {})[row["name"]] = None
-    asked = ", ".join(f"{', '.join(names)} ({hosts})" for hosts, names in sorted(places.items()))
-    sites = "this public site" if len(hosts_for(unknown)) == 1 else "these public sites"
-    count = sum(len(names) for names in places.values())
-    if count == 1:
+def in_question(unknown: list[dict]) -> list[dict]:
+    """One row for each package, whatever versions of it there are. `gathered` put these first."""
+    return unknown[: len({(row["registry"], row["name"]) for row in unknown})]
+
+
+def mark(asked: list[dict]) -> str:
+    """Stands for the list that the person saw, so that a yes or a number never counts for another one."""
+    return hashlib.sha256(json.dumps([(row["registry"], row["name"]) for row in asked]).encode()).hexdigest()[:8]
+
+
+def joined(words: list[str], last: str = " and ") -> str:
+    return last.join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
+
+
+def sites(asked: list[dict]) -> str:
+    """Which site would hear about which of these packages."""
+    them = "it" if len(asked) == 1 else "them"
+    listed = [row["name"] for row in asked if product(row)]
+    numbered: dict[str, list[int]] = {}
+    for row in asked:
+        numbered.setdefault(HOSTS[row["registry"]], []).append(row["n"])
+    if len(numbered) == 1 and len(listed) == len(asked):
+        return f"{joined(hosts_for(asked))} about {them}"
+    parts = []
+    for host, ns in numbered.items():
+        span = f"{ns[0]} to {ns[-1]}" if len(ns) > 2 else joined([str(n) for n in ns])
+        parts.append(f"{host} about {them if len(numbered) == 1 else span}")
+    return joined([*parts, *[f"{HOSTS['end']} about {joined(listed)}"][: len(listed)]], ", and ")
+
+
+def question(asked: list[dict]) -> str:
+    """What the person decides: which names go where. Many names stand in lines of their own."""
+    if len(asked) == 1:
         return (
-            f"No file says where this package comes from: {asked}. May I ask {sites} about it? Only the name is sent. "
-            "If it should stay private, say no: then it isn't looked at."
+            f"No file says where this package comes from: {asked[0]['name']}. May I ask {sites(asked)}? Only the name "
+            "is sent. If it should stay private, say no: then it isn't looked at."
         )
+    names = ", ".join(f"{row['n']}\xa0{row['name']}" for row in asked)
+    if len(asked) > FEW:
+        names = f"\n{textwrap.fill(names, 100, break_long_words=False, break_on_hyphens=False)}\n"
+    else:
+        names = f" {names}. "
+    names = names.replace("\xa0", " ")
     return (
-        f"No file says where these {count} packages come from: {asked}. May I ask {sites} about them? Only the names "
-        "are sent. If one of them should stay private, say no: then none of them is looked at."
+        f"No file says where these {len(asked)} packages come from:{names}May I ask {sites(asked)}? Only the names are "
+        "sent. Say yes, no, or the numbers that should stay private."
     )
+
+
+def kept_private(given: str, asked: list[dict], refuse) -> set[str]:
+    """The names behind the numbers in the person's answer. One that the question doesn't have stops the look."""
+    names = set()
+    for part in given.split(","):
+        found = re.fullmatch(r"([0-9]{1,5})(?:-([0-9]{1,5}))?", part)
+        first, last = (int(found[1]), int(found[2] or found[1])) if found else (0, 0)
+        if not 1 <= first <= last <= len(asked):
+            refuse(
+                f"nothing was sent: the numbers in the question go from 1 to {len(asked)}, and '{part}' isn't one of "
+                "them. Tell the person, and run `look`"
+            )
+        names |= {row["name"] for row in asked[first - 1 : last]}
+    return names
 
 
 def read() -> dict:
     project, public, unknown, languages, in_git = gathered()
     left_out = project.not_looked_at()
     answer: dict = {"next": "Run `look`. It asks the registries that stand in the command, and nobody else."}
-    command = ["python3", "-B", os.path.abspath(__file__), "look"]
+    command, asked = ["python3", "-B", os.path.abspath(__file__), "look"], in_question(unknown)
     ready = {}
     for step, rows in (("look", [*public, *languages]), ("with_unknown", [*public, *unknown, *languages])):
         hosts = ["--ask", ",".join(hosts_for(rows))] if hosts_for(rows) else []
-        ready[step] = shlex.join([*command, *hosts, *["--with-unknown"][: step == "with_unknown"]])
+        ready[step] = shlex.join([*command, *hosts, *["--with-unknown", mark(asked)][: 2 * (step == "with_unknown")]])
     if unknown:
-        answer["next"] = (
-            "Ask the person `question` as it stands. After a clear yes run `with_unknown`, otherwise `look`. "
-            "With `--auto`, or where nobody can answer, run `look`."
+        numbers_too = (
+            "After clear numbers of what stays private run `with_private`, with them in place of NUMBERS, such as 2,5 "
+            "or 4-9. "
         )
-        answer["question"] = question(unknown)
+        answer["next"] = (
+            "Ask the person `question` as it stands, once. After a clear yes run `with_unknown`. "
+            f"{numbers_too if len(asked) > 1 else ''}After any other answer, with `--auto`, or where nobody can "
+            "answer, run `look`."
+        )
+        answer["question"] = question(asked)
+        if len(asked) > 1:
+            ready["with_private"] = f"{ready['with_unknown']} --private NUMBERS"
     else:
         del ready["with_unknown"]
     if public or unknown or languages or left_out:
@@ -585,19 +644,30 @@ def not_looked(project: Project) -> list[str]:
         groups.setdefault((row["why"], row["command"]), []).append(row["what"])
     lines = []
     for (why, command), names in groups.items():
+        names = sorted(names if why == OUT_OF_FORM else set(names))
         them = "it" if len(names) == 1 else "them"
-        lines.append(f"- {names_of(sorted(names))}: {why}. `{command}` answers for {them}.")
+        lines.append(f"- {names_of(names)}: {why}. `{command}` answers for {them}.")
     return lines
 
 
-def look(hosts: tuple[str, ...], with_unknown: bool, left: list[str], refuse) -> dict:
+def look(hosts: tuple[str, ...], shown: str | None, private: str | None, left: list[str], refuse) -> dict:
+    """`shown` is the mark of the list that the person said yes to, `private` the numbers they kept out of it."""
     project, public, unknown, languages, _ = gathered()
-    everything = [*public, *unknown, *languages]
+    everything, asked = [*public, *unknown, *languages], in_question(unknown)
     if any(one != "small" and not 1 <= int(one) <= len(everything) for one in left):
         refuse("--left takes the `n` of the packages in the answer of `read`, and the word small")
-    count, wanted = named(project), [*public, *(unknown if with_unknown else []), *languages]
-    for row in [] if with_unknown else unknown:
-        project.leave_out(row["registry"], row["name"], NO_SOURCE, row["at"][0])
+    if shown is not None and shown != mark(asked):
+        refuse("nothing was sent: the packages aren't those of the question any more. Run `read` again")
+    kept = kept_private(private, asked, refuse) if private is not None else set()
+    count, wanted = named(project), []
+    for rows, why in ((public, None), (unknown, NO_SOURCE if shown is None else None)):
+        for row in rows:
+            reason = PRIVATE if row["name"] in kept else why
+            if reason:
+                project.leave_out(row["registry"], row["name"], reason, row["at"][0])
+            else:
+                wanted.append(row)
+    wanted += languages
     calls = {(row["registry"], row["name"]): None for row in wanted if "registry" in row}
     calls |= {("end", product(row)): None for row in wanted if product(row)}
     told = ask(list(calls), hosts)
@@ -715,7 +785,9 @@ def main(argv: list[str] | None = None) -> int:
     steps.add_parser("read", help="what the project's lock files say")
     asks = steps.add_parser("look", help="what the registries say about them")
     asks.add_argument("--ask", default=None, help="the registries that may be asked, with commas between them")
-    asks.add_argument("--with-unknown", action="store_true", help="also about names that no file gives a source for")
+    mark_help = "also about names that no file gives a source for; MARK stands for the list that the person saw"
+    asks.add_argument("--with-unknown", metavar="MARK", help=mark_help)
+    asks.add_argument("--private", metavar="NUMBERS", help="the numbers in the question that stay private: 2,5 or 4-9")
     asks.add_argument("--left", default="", help="what the person left: the `n` of each in `read`, or the word small")
     args = parser.parse_args(argv)
     if args.step == "read":
@@ -727,7 +799,9 @@ def main(argv: list[str] | None = None) -> int:
         left = [one for one in args.left.split(",") if one]
         if not all(one == "small" or re.fullmatch(r"[0-9]{1,5}", one, re.ASCII) for one in left):
             parser.error("--left takes numbers and the word small, with commas between them")
-        answer = look(hosts, args.with_unknown, left, parser.error)
+        if args.private is not None and args.with_unknown is None:
+            parser.error("nothing was sent: --private goes with --with-unknown, as `with_private` has it")
+        answer = look(hosts, args.with_unknown, args.private, left, parser.error)
     print(json.dumps(answer, indent=2, ensure_ascii=False))
     return 0
 

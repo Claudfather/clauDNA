@@ -135,7 +135,7 @@ def test_a_package_without_a_source_is_named_apart(tmp_path):
     answer = _node(tmp_path, ui={"version": "1.0.0"}, ms=_npm("ms", "2.0.0"))
     assert _rows(answer) == [("npm", "ms", "2.0.0")]
     row = {"registry": "npm", "name": "ui", "version": "1.0.0", "at": ["package.json:3"], "development": False}
-    assert answer["source_unknown"] == [{"n": 2} | row]
+    assert answer["source_unknown"] == [{"n": 1} | row] and answer["packages"][0]["n"] == 2
 
 
 def test_cargo_names_what_its_own_packages_use(tmp_path):
