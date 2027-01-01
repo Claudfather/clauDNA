@@ -75,6 +75,7 @@ ONLY_HERE = "This folder isn't under Git, so only its own files were read."
 NO_VERSION, NO_VERSIONS = "no file says which version is in use", "no file says which versions are in use"
 OUT_OF_FORM = "a name or version out of the registry's form"
 UNREADABLE, NOT_OURS = "the file can't be read", "this look doesn't read such a file"
+REQUIREMENTS = re.compile(r"(?:.*/)?(?:requirements[\w.-]*|requirements/[\w.-]+)\.txt", re.ASCII)
 # A line of what a package needs: `{ name = "idna", version = "3.4" },` of uv, `"rand 0.8.5",` of Cargo.
 NEED = re.compile(r'\s+(?:\{ name = "([^"]+)"(?:, version = "([^"]+)")?.*\}|"([^" ]+)(?: ([^" ]+))?.*"),')
 LANGUAGES = {".nvmrc": "nodejs", ".node-version": "nodejs", ".python-version": "python"}
@@ -133,6 +134,7 @@ class Project:
         self.left_out: list[dict] = []
         self.quiet: set[str] = set()  # registries whose tools aren't named: they would send a name that stays here
         self.texts: dict[str, str] = {}
+        self.further: set[str] = set()  # what requirements files bring in and nobody reads, each named once
         self.locked: dict[str, dict] = {}  # what the uv.lock of a folder says: each version's source, by package
 
     def text(self, name: str) -> str:
@@ -320,6 +322,9 @@ class Project:
         for number, line in enumerate(lines, 1):
             starts, continued = not continued, line.endswith("\\")
             line, at = re.sub(r"^(?:-e|--editable)(?:\s+|=)", "", line), f"{name}:{number}"
+            further = re.match(r"(?:-r|--requirement|-c|--constraint)[\s=]*(.+)", line)
+            if starts and further:
+                self.further_file(further[1].strip("\"'"), at)
             if not starts or not line or line.startswith("-"):
                 continue
             need = re.match(r"([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(.*)", line)
@@ -352,6 +357,18 @@ class Project:
             pins.append(pin)
         if pins and not any(pins):  # nothing to compare, so no question comes that shows the names first
             self.quiet.add("pypi")
+
+    def further_file(self, written: str, at: str) -> None:
+        """A file that a requirements file brings in with `-r` or `-c`, where it isn't one that is read."""
+        name, number = at.rsplit(":", 1)
+        path = normpath(join(dirname(name), written))
+        if REQUIREMENTS.fullmatch(path) and path in self.names:
+            return
+        named = len(path) <= 214 and not re.match(r"[\w.+-]+:", written)
+        shown = one_line(path) if named else f"line {number} of {one_line(name)}"
+        if shown not in self.further:
+            self.further.add(shown)
+            self.leave_out("pypi", shown, NOT_OURS, at, unasked=True)
 
     @staticmethod
     def address_source(text: str) -> str | None:
@@ -386,7 +403,7 @@ class Project:
         for name in sorted(self.names, key=lambda name: basename(name) != "uv.lock"):  # it speaks for the others
             last, shown = basename(name), one_line(name)
             reader = readers.get(last)
-            if re.fullmatch(r"(?:.*/)?(?:requirements[\w.-]*|requirements/[\w.-]+)\.txt", name, re.ASCII):
+            if REQUIREMENTS.fullmatch(name):
                 reader = self.requirements
             if last in NOT_READ:
                 registry, command = NOT_READ[last]

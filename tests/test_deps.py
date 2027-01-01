@@ -336,6 +336,7 @@ def test_lines_of_a_requirements_file_with_an_address_are_named(tmp_path):
     ]
     answer = _read(tmp_path, _project(tmp_path, **{"requirements.txt": "\n".join(lines) + "\n"}))
     assert [(row["what"], row["why"], row["command"]) for row in answer["not_looked_at"]] == [
+        ("more.txt", "this look doesn't read such a file", ""),
         ("acme-ledger", "from Git", ""),
         ("line 3 of requirements.txt", "from Git", ""),
         ("line 4 of requirements.txt", "from another address than the public registry", ""),
@@ -354,6 +355,20 @@ def test_a_line_out_of_form_is_counted(tmp_path):
     assert [(row["name"], row["at"]) for row in answer["source_unknown"]] == [("idna", ["requirements.txt:1"])]
     assert _left_out(answer, "1 package")["why"] == "a name or version out of the registry's form"
     assert answer["named"] == 2
+
+
+def test_a_further_file_of_a_requirements_file_is_named(tmp_path):
+    lines = ["-r base.txt", "--constraint=../limits/constraints.txt", "-c https://token@files.shop.example/limits.txt"]
+    lines += ["-r requirements-dev.txt", "-rbase.txt", "--require-hashes", "-r 'more lists.txt'", "idna==3.4"]
+    files = {"api/requirements.txt": "\n".join(lines) + "\n", "api/requirements-dev.txt": "six==1.16.0\n"}
+    answer = _read(tmp_path, _project(tmp_path, **files, **{"api/base.txt": "flask==3.0.0\n"}))
+    assert [(row["what"], row["why"], row["command"]) for row in answer["not_looked_at"]] == [
+        ("api/base.txt", "this look doesn't read such a file", ""),
+        ("limits/constraints.txt", "this look doesn't read such a file", ""),
+        ("line 3 of api/requirements.txt", "this look doesn't read such a file", ""),
+        ("api/more lists.txt", "this look doesn't read such a file", ""),
+    ]
+    assert answer["named"] == 2 and "shop.example" not in json.dumps(answer)
 
 
 def _locked(name: str, version: str, source: str = "https://pypi.org/simple") -> str:
