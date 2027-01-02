@@ -23,7 +23,7 @@ Validate the envelope (claudron-engine.md §2): `data.query` and `data.results` 
 
 - **Results present** → render each entry (title, path, tier, and score), most-relevant first. (The result shape is `title` / `score` / `match_type` / `tier` / `path` / `tags` — there is no `status` field.)
 - **Empty `results`** (exit 0) → report **"no results for '<terms>'"**. Claudron has no nearest-title / "did-you-mean" fallback — do **not** fabricate candidates. Suggest broadening the terms or adding `--include-archived`.
-- **`data.external_withheld` above 0** → end with one line: `<N> drafts from sessions or web pages not shown`.
+- **`data.external_withheld` above 0** → end with one line: `<N> drafts from sessions or web pages not shown`, for one `1 draft from a session or web page not shown`.
 
 Optionally, for a single clearly-top match, read and show its note body from that entry's `path` (resolve relative to the vault `root` already in the pre-flight status envelope — claudron-engine.md §1; no fresh `claudron status` call).
 
